@@ -178,11 +178,24 @@ JSON key name from strings alone. Three possibilities: a singular/plural pair (l
 `allowedMcpServers`), a rename with back-compat, or one being an internal variable rather than a
 settings key.
 
-**Recommended: mark for empirical test.** A `CLAUDE_CONFIG_DIR` sandbox probe setting each in
-turn and observing whether a workflow in a non-default directory is discovered resolves it in one
-run. **Do not guess** — documenting the wrong one produces a settings editor that writes a key
-Claude Code ignores, which is exactly the silent-no-op class of bug `permissions.md` §3.4 calls
-out.
+**RESOLVED 2026-07-20 by the orchestrator — no sandbox probe needed.** Decompiled context from
+the binary settles it; both are **plugin-manifest fields, not user settings keys**:
+
+```js
+if (D) u.workflowsPath = Rs.join(e, "workflows");        // default dir, set automatically
+… "specified in manifest but" … if (Q.length > 0) u.workflowsPaths = Q;   // extra paths from manifest
+if (o.workflowsPath) … ; if (o.workflowsPaths) for (let s of o.workflowsPaths) …  // both consumed
+```
+
+They sit beside `themesPaths` and `outputStylesPaths` in the same manifest-parsing routine, and
+the final guard reads
+`e.outputStylesPaths?.length || e.monitors?.length || e.workflowsPath || e.workflowsPaths?.length`
+— a plugin-capability check, not a settings read. Neither key is quoted anywhere in the binary,
+consistent with never being parsed as JSON settings.
+
+**Conclusion: remove both from the missing-settings-keys list** (§3 count drops 8 → 6) and
+document them in `plugins.md` as manifest component-path fields instead. `workflowsPath` is the
+singular default; `workflowsPaths` is the plural manifest-declared extras — not a rename pair.
 
 ### 3.2 Three of the eight belong in a different table
 
