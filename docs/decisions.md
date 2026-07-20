@@ -7,6 +7,88 @@
 
 ---
 
+## D8 — Foundation tech stack · 2026-07-20
+
+**Decision.** Most of this was already pinned by `spec.md` §7 and agrees with the stack KB
+(`~/code/projects/stack/platforms/web/defaults.md` → *Interactive app: React + Vite + TanStack*,
+*Tailwind v4*). Recorded here in full so builders do not re-litigate, with the genuinely open
+choices decided and reasoned.
+
+### Already pinned — use as-is
+
+| Layer | Choice | Source |
+|---|---|---|
+| Runtime | **Bun** (1.3.10 verified present) | spec §7 |
+| Server | **Hono**, serving the built web app; single process | spec §7 |
+| Web | **Vite + React + TypeScript** | spec §7 + KB |
+| Styling | **Tailwind v4**, CSS-first `@theme` from the locked role tokens | spec §7 + KB `styling.md` |
+| Data / routing | **TanStack Query + Router** | spec §7 |
+| Editor | **CodeMirror 6** (markdown / YAML / JSON) | spec §7 |
+| Cache | **bun:sqlite** — rebuildable, never truth | spec §3, §7 |
+| Watcher | **chokidar** | spec §7 |
+| Git | **plain `git` CLI** over simple-git — one less dependency, and we already shell out for `claude` | spec §7 (either allowed) |
+
+### Decided now
+
+**1. CLI: Bun + a hand-rolled arg parser, shipped via `bun build --compile`.**
+The CLI surface is tiny — `claude-stack [--claude-dir <path>] [--port <n>] [--no-open]` plus
+`--version`/`--help`. A framework (commander/yargs) is more API than the whole surface needs.
+`bun build --compile` produces a standalone executable, so distribution does not assume a Bun
+install on the target machine. The `bin` lives in the truth repo and goes on PATH (spec §2).
+
+*Behaviour:* resolve `ConfigRoot` (D5) → single-instance check on a stable port → start Hono on
+localhost only → open the browser → cwd determines initial scope. A second invocation focuses the
+running instance rather than starting a rival server.
+
+**2. Tests: `bun test` + Playwright.**
+The KB does not pin a runner, so this is a real choice. `bun test` is built in (no extra
+dependency, Vitest-compatible API) and fast, which matters because **golden fixtures are the only
+verification path** — there is no CLI oracle for merged settings. Playwright covers the
+browser-assertion flows the spec requires (§8) and the operating manual's "verified working, not
+compiles" bar. Not adding Vitest alongside `bun test`: two runners is a tax with no gain here.
+
+**3. Validation: Zod at the boundary, and only at the boundary.**
+Every config file we read is *someone else's* JSON/YAML. Zod gives parse-time errors that name
+the offending field, which the Errata screen needs. But — this is the important constraint —
+**parsing must never be lossy**: unknown keys are preserved byte-faithfully on round-trip
+(`skills.md` §8.1, and the whole forward-compat rule in `settings.md`). So Zod *validates* and
+*reports*; it never becomes the serialisation path. Writes go back through the original text
+where possible.
+
+**4. YAML/JSON handling: `yaml` (eemeli) for frontmatter, and a comment-preserving JSON path.**
+Frontmatter must survive block scalars, unicode, CRLF, and unknown keys. `settings.json` files
+are git-tracked, so a reformat is a noisy team diff — writes preserve key order and formatting,
+and JSONC/trailing commas must not crash the reader.
+
+**5. Icons: Lucide.** KB default, and it resolved from "undecided" to "drafted" this month.
+Monochrome line icons suit the locked no-accent design.
+
+**6. Components: KB default first, hand-roll where the design demands it** (owner decision).
+**shadcn/ui on Base UI** is the default and we follow it — so this is *not* a KB deviation and
+needs no ADR. Where a control genuinely has no library equivalent, hand-roll it against the
+locked tokens.
+
+The split, decided per-control rather than wholesale:
+
+| Take from the library | Hand-roll |
+|---|---|
+| Dialog / focus trap, combobox, dropdown, tooltip, popover — anything where accessibility is hard to get right | **Row** (36px grid, zero dead zones) |
+| Form primitives behind the frontmatter-as-form panel | **Switch** — binary *plus* the 4-state `skillOverrides` variant, which exists in no library (D1) |
+| | **Chip** — scope · state · effect-status |
+| | **Diff view** — the only place hues appear |
+
+Rule of thumb: **reach for the library when the hard part is behaviour (focus, keyboard, ARIA);
+hand-roll when the hard part is that our design is specific.** Restyle shadcn components through
+the `@theme` tokens rather than forking them, so upstream updates stay mergeable.
+
+### Not now
+
+No monorepo tooling (single package, `app/server` + `app/web`). No Docker — this is a local-first
+app that reads the user's home directory. No auth — localhost, single user. Agent SDK arrives
+only with the deferred AI phases (`future-scope.md` FS-6).
+
+---
+
 ## D7 — Audit is a product surface, not a chore list · 2026-07-20
 
 **Decision.** The setup problems research found in the owner's live config become an **Audit**
