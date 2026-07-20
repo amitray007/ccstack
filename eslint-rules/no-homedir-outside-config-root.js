@@ -38,11 +38,28 @@ export default {
       return {};
     }
 
+    // Local names bound to os.homedir, including renamed imports
+    // (`import { homedir as h } from "node:os"`), which a name-only match would miss.
+    const homedirAliases = new Set(["homedir"]);
+
     return {
+      ImportDeclaration(node) {
+        const src = node.source.value;
+        if (src !== "os" && src !== "node:os") return;
+        for (const spec of node.specifiers) {
+          if (
+            spec.type === "ImportSpecifier" &&
+            spec.imported.type === "Identifier" &&
+            spec.imported.name === "homedir"
+          ) {
+            homedirAliases.add(spec.local.name);
+          }
+        }
+      },
       CallExpression(node) {
         const callee = node.callee;
-        // homedir()  — imported directly: import { homedir } from "node:os"
-        if (callee.type === "Identifier" && callee.name === "homedir") {
+        // homedir() — imported directly, or under any local alias of os.homedir
+        if (callee.type === "Identifier" && homedirAliases.has(callee.name)) {
           context.report({ node, messageId: "noHomedir" });
           return;
         }
