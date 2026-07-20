@@ -88,6 +88,24 @@ team), *gitignored*, *local only*, *Claude writes* (runtime — ccstack must not
 | Channels | `allowedChannelPlugins` is tri-state |
 | Scheduled tasks / routines | May be runtime/session-scoped, not config |
 
+### 2.2b Tier verdicts from wave 2 — the classification the scanner must encode
+
+Getting a surface into the wrong tier is a **data-loss bug**, so these verdicts belong in the
+scanner's type model, not the UI. Established so far:
+
+| Surface | Tier | Note |
+|---|---|---|
+| Skills, agents, settings, hooks, MCP (`.mcp.json`), commands, output styles, statusline, themes, keybindings, LSP, monitors, `.worktreeinclude` | **Editable config** | ccstack owns the write path |
+| Workflows (`.claude/workflows/*.js`) | **Editable config** — but **JavaScript**, not markdown | Effect timing is **next session**, not live |
+| Managed settings / `managed-settings.d/` | **Read-only policy** | Must render as *locked by policy*, never editable |
+| `~/.claude.json` | **Read-only** (D3) | Credentials + verbatim prompt text; never write, never back up |
+| Agent memory (`.claude/agent-memory/`) | **Runtime — Claude writes** | Display only; ccstack must not author |
+| Auto memory (`~/.claude/projects/<enc>/memory/`) | **Runtime — Claude writes** | Display only |
+| Transcripts, session `workflows/scripts/` | **Runtime** | Never write (`transcripts.md` §4) |
+| Cloud routines | **Out of scope** | Pure server-side state, no local file. Link out |
+| Desktop scheduled tasks | **Read-only** | App-managed; direct users to the Desktop app |
+| Session `/loop` crons | **Out of scope** | Session-scoped, expire |
+
 ### 2.3 Known gaps — not yet commissioned
 
 | Surface | Note |
