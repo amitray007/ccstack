@@ -1,0 +1,119 @@
+# Decisions log
+
+> Owner decisions that amend or extend the locked docs (`spec.md`, `design-guidelines.md`).
+> Each entry states the decision, why, and what it changes. Newest first.
+> Research backing lives in `docs/formats/` — see `formats/README.md` §1 for the findings
+> that forced D1–D4.
+
+---
+
+## D5 — Configurable config root (`--claude-dir`) · 2026-07-20
+
+**Decision.** ccstack never hardcodes `~/.claude`. The config root is a first-class,
+user-supplied parameter, resolved once at startup and threaded through every path in the app.
+
+**Resolution order** (first hit wins):
+1. `--claude-dir <path>` CLI flag
+2. `CCSTACK_CLAUDE_DIR` env var
+3. `CLAUDE_CONFIG_DIR` env var — *the same lever Claude Code itself honours*
+4. `~/.claude` (default)
+
+**Why this is right, beyond convenience:**
+- **It matches reality.** Claude Code resolves its own user config through a single choke
+  point — `process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude")` — verified in the
+  2.1.215 binary. Honouring the same variable means ccstack scopes to whatever config root
+  the user's Claude Code is actually using, instead of guessing.
+- **It makes the app testable end-to-end.** Golden-fixture tests are *mandatory* (there is no
+  CLI oracle for merged settings — `formats/README.md` §1.9), and this is what lets the whole
+  app run against a fixture tree instead of the developer's live setup. The merge-semantics
+  research already proved the technique works: a full sandbox at
+  `merge-lab/cfg` with a real `claude` binary, zero mutations to the live config.
+- **It removes the biggest safety hazard in development.** Every "oops I toggled my real
+  skills while testing" class of bug becomes structurally impossible.
+- **It supports non-standard layouts** — users with a relocated or symlinked `.claude`, or
+  multiple roots per machine/client, integrate without special-casing.
+
+**Consequences for the build:**
+- The scanner takes a `ConfigRoot` value object; **no module may call `homedir()` directly.**
+  A lint rule should enforce this — it is the single easiest way for the hazard to creep back.
+- Project scope stays independent of this: project `.claude/` dirs resolve from cwd, not from
+  the config root. The two axes are separate (see D6's note on ancestor scopes).
+- The scope selector displays the active root when it is not the default, so the user always
+  knows which setup they are editing. Editing a non-default root must never look identical to
+  editing the real one.
+- **Auth caveat, verified:** the macOS Keychain service name is *derived from*
+  `CLAUDE_CONFIG_DIR`. Any ccstack feature that shells out to `claude` with a modified config
+  dir silently loses auth unless it also sets `CLAUDE_SECURESTORAGE_CONFIG_DIR=""`. This bit
+  the research agent; it must not bite the build.
+
+---
+
+## D4 — Hooks effect-status says "live", not "new session" · 2026-07-20
+
+**Decision.** Effect-status copy for hooks in settings files reads **applies live**.
+
+**Why.** Hooks in settings files live-reload in 2.1.215 — they do *not* require a new session.
+Verified against the binary and corroborated empirically (`ConfigChange` fired on mid-session
+edits). `spec.md` §4's control-mechanics table and `cc-surface-facts.md` §8 are both wrong.
+
+**Consequences.** Only *plugin* `hooks/hooks.json` still needs a reload or new session; the UI
+must distinguish the two cases rather than showing one pessimistic label. Amends `spec.md` §4.
+
+---
+
+## D3 — ccstack never writes `~/.claude.json` · 2026-07-20
+
+**Decision.** `~/.claude.json` is **read-only** to ccstack, and is **excluded from any backup
+or export**, including the spec's pre-adoption backup commit.
+
+**Why.** 206KB, 96 top-level keys, `migrationVersion: 13`. It mixes the handful of config keys
+ccstack needs with `oauthAccount` (credentials), `userID`/`machineID`, and
+`lastSessionFirstPrompt` — **verbatim prompt text**. It is rewritten constantly by any live
+session, so read-modify-write races destroy CLI-written fields. Backing it up would commit
+credentials and prompt content to git, violating the owner's global hard rule on secrets.
+
+**Consequences.** Amends `spec.md` §5, whose "automatic backup commit of current live state"
+rule must carve this file out. Every mutation routes elsewhere (`formats/mcp.md` §6):
+project `.mcp.json` written directly; `enabledMcpjsonServers`/`disabledMcpjsonServers` written
+into ccstack-owned settings files; `claude mcp add|remove` shelled out for user/local servers.
+
+---
+
+## D2 — Nested ancestor scopes deferred · 2026-07-20
+
+**Decision.** The first build assumes a two-level scope model (config root + project). Walking
+the full ancestor chain from cwd upward is **deferred** — see `future-scope.md` FS-1.
+
+**Why.** Nested scopes are real on this machine (`~/code/projects/.claude/settings.local.json`
+sits above ~50 repos; `scaleup-studio` has nested `.mcp.json` and a nested project). But
+supporting them expands the scanner, the fixture matrix, and the scope-selector UI at the same
+time as the foundation is being laid. Ship the common case first.
+
+**Consequences.** The `ConfigRoot`/scope resolver must be written so the scope list is a
+**sequence**, not a pair — even though the first build only ever puts two entries in it.
+Retrofitting a pair into a chain later is the expensive version of this change. When an
+un-modelled ancestor scope is detected, the app must say so rather than silently show a wrong
+effective value.
+
+---
+
+## D1 — Skill toggle: binary switch + partial state · 2026-07-20
+
+**Decision.** `space` stays a **binary** on↔off toggle. The two intermediate `skillOverrides`
+states (`name-only`, `user-invocable-only`) render as a **partial** switch plus a mono state
+chip, and are reachable only from the row menu (`⋯`) or the detail panel.
+
+Mockup: `render-skill-toggle.html` (verified by screenshot).
+
+**Why.** `skillOverrides` has four states, but the locked design specifies a binary
+space-toggle and the "no ambiguity on high-frequency keyboard actions" rule. Cycling four
+states would make the most common action — turn it off — take up to three presses. The
+intermediates are context-budget tuning: rare, deliberate edits that belong behind a menu.
+
+**Visual.** Partial = knob at mid-track on a `--text-faint` track. It sits between `off`
+(dark track, knob left) and `on` (bright track, knob right). One component, no new token,
+no accent hue — consistent with the monochrome rule.
+
+**Consequences.** Amends `design-guidelines.md` (which describes only a binary switch). Plugin
+skills are **not** reachable by `skillOverrides`: their row still appears, with an inert switch
+and a chip explaining why, because hiding it would be the dishonesty the spec forbids.

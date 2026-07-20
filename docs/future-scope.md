@@ -1,0 +1,137 @@
+# Future scope
+
+> Everything deliberately **not** in the first build, with the reason and the trigger that
+> should pull it forward. Ordered by tier: tier 1 items are next in line, tier 3 may never
+> happen. Each item names what must exist before it can start, so nothing gets built out of
+> order.
+>
+> Rule for this file: an item lands here **only** with a reason and a trigger. "Someday maybe"
+> without either is noise — delete it instead.
+
+---
+
+## How to read the tiers
+
+| Tier | Meaning |
+|---|---|
+| **T1 — next** | Deferred only for sequencing. Expected to land shortly after the first build. |
+| **T2 — later** | Genuinely wanted, but blocked on something (proof, usage, an upstream capability). |
+| **T3 — speculative** | Might never be right. Recorded so it stops being re-litigated. |
+| **BLOCKED** | Wanted, but impossible today — upstream limitation. Revisit on a CC release. |
+
+---
+
+## T1 — Next in line
+
+### FS-1 · Nested ancestor scopes
+**Deferred by** D2. **Blocked on** the scanner + effective-config engine shipping.
+
+The first build models two scopes (config root + project). Reality has more: a
+`.claude/settings.local.json` can sit above many repos (`~/code/projects/` does, above ~50),
+and projects nest inside projects (`scaleup-studio/website`). Effective config must eventually
+walk the ancestor chain from cwd upward.
+
+**Trigger to pull forward:** the first time a computed effective value is wrong because of an
+ancestor scope — or immediately, if the owner works primarily in a nested layout.
+**Prerequisite already handled:** the scope list is a sequence from day one (D2), so this is an
+extension, not a rewrite.
+
+### FS-2 · Orphan + collision remediation actions
+**Deferred by** scope, not doubt. **Blocked on** read paths + the detection they depend on.
+
+Detection ships in the first build (it is a named acceptance check). The *fix* actions —
+"remove stale `enabledPlugins` key", "rename colliding agent" — are mutations, so they follow
+the materializer and its dry-run diff.
+
+**Live examples already found:** an orphan key `frontend-design@claude-code-plugins` pointing
+at a renamed marketplace, and four agent name collisions in `wok/.claude/agents/`.
+**Trigger:** the materializer landing.
+
+### FS-3 · `skills-disabled/` move, as an explicit escape hatch
+**Superseded** as the primary mechanism by `skillOverrides` (D1), not deleted.
+
+`skillOverrides: "off"` still leaves the skill occupying a name slot in the listing. Moving the
+directory is the only way to reclaim that budget entirely.
+
+**Trigger:** a user hitting the skill-listing budget.
+**Must ship with it:** the risks documented in `formats/skills.md` §9.2 — non-atomic move,
+breaks absolute-path references (gstack's own preamble references
+`~/.claude/skills/gstack/bin/…`), symlinked skills silently re-enable on reinstall, and the
+move is invisible to `/skills`. Label it destructive and make it reversible in one click.
+
+---
+
+## T2 — Later
+
+### FS-4 · Analytics
+**Deferred by** the spec (priority 5). **Cheaper than assumed** — see below.
+
+`~/.claude.json` already carries `skillUsage` (117 entries: `usageCount` + `lastUsedAt`),
+`pluginUsage` (29), and `agentLastUsed`. Basic "what do I actually use" needs **no transcript
+mining at all** — it is a read of a file ccstack already reads.
+
+**Do first (cheap):** surface the existing counters. **Only then** consider transcript mining.
+**Caveat:** the `skillUsage` keyspace mixes bare (`brainstorming`) and namespaced
+(`superpowers:brainstorming`) ids, so skill identity must be reconciled — which the scanner
+must do anyway.
+**Trigger:** read paths proven and the owner asking "what am I not using?"
+**Do not:** over-build the SQLite index for a problem mostly already solved.
+
+### FS-5 · Transcript mining
+**Blocked on** FS-4's cheap path proving insufficient.
+
+Layout and record schema are already mapped (`formats/transcripts.md`). Two traps recorded
+there: the path encoding is **lossy** (never invert a directory name — read `cwd` from a
+record), and in git worktrees the directory encodes the *worktree* path while `cwd` holds the
+*git root*, so grouping must key on `cwd` or one repo scatters across directories. Relevant
+given the owner's worktree-heavy workflow.
+**Hard constraint:** these are runtime dirs — ccstack **never writes** them, and never
+persists message content into its cache.
+
+### FS-6 · AI curation (Agent SDK)
+**Deferred by** the spec (priority 6). **Blocked on** FS-4/FS-5 — proposals need usage data to
+be worth anything.
+**Invariant:** outputs are proposals requiring explicit approval. Never auto-applied.
+
+### FS-7 · Light theme
+Tokens are defined in `design-guidelines.md`; only dark is validated.
+**Trigger:** dark ships and someone asks.
+
+### FS-8 · Multi-machine sync of the truth repo
+It is a git repo, so this is a process question, not a build blocker.
+**Trigger:** a second machine.
+**Watch:** `~/.claude.json` is excluded from backup/export (D3) — anything sync-shaped must
+respect that carve-out, or it becomes a credential-sync feature by accident.
+
+---
+
+## T3 — Speculative
+
+### FS-9 · Command-palette action surface
+⌘K exists in the design; *which* actions it exposes is deliberately undesigned until there are
+enough actions for the answer to be obvious.
+
+### FS-10 · Writing `~/.claude.json` directly
+**Currently forbidden** (D3). Recorded only so the reasoning is not relitigated: credentials +
+verbatim prompt text + concurrent CLI rewrites. If it ever becomes unavoidable, the required
+conditions are enumerated in `formats/mcp.md` §6 — all of them, not a subset.
+**Trigger:** an upstream split of config from runtime state. Not before.
+
+---
+
+## BLOCKED — upstream limitations
+
+| Item | Blocker | Revisit when |
+|---|---|---|
+| **Per-skill toggle for plugin skills** | `skillOverrides` does not reach into plugins. Only levers: disable the whole plugin, or "adopt into truth repo". | A CC release adds plugin-skill granularity |
+| **Predicting which colliding agent wins** | Chosen by filesystem read order; undefined. ccstack must report the ambiguity, never guess. | CC defines a precedence rule |
+| **Live hook reload for plugin hooks** | Settings hooks live-reload (D4); plugin `hooks/hooks.json` does not. | A CC release adds it |
+
+---
+
+## Explicitly out of scope — not deferred, rejected
+
+- **Live-session awareness dashboards.** Named in `spec.md` §1 as out. ccstack is a control
+  surface over config, not a session monitor.
+- **Anything that bypasses Claude Code's own primitives.** The app is a frontend over them;
+  bypassing must never break anything.

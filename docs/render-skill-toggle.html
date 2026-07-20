@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>claude-stack — skillOverrides 4-state control</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  /* tokens — copied verbatim from render-skills.html, no new values */
+  :root {
+    --bg-app:#0A0A0B; --bg-raised:#141415; --bg-hover:#1D1D1F; --bg-active:#232326;
+    --border-subtle:#232326; --border:#2E2E31; --border-strong:#3E3E42;
+    --text:#EDEDEF; --text-muted:#A0A0A8; --text-faint:#6E6E76;
+    --warn:#FBBF24; --focus:#0070F3;
+    --ease:cubic-bezier(.25,.46,.45,.94);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:var(--bg-app); color:var(--text); font-family:'Geist',sans-serif; font-size:13px; line-height:1.38; -webkit-font-smoothing:antialiased; padding:32px 40px 56px; }
+  h1 { font-size:20px; font-weight:600; letter-spacing:-.01em; margin-bottom:6px; }
+  .sub { color:var(--text-muted); font-size:14px; max-width:760px; margin-bottom:8px; }
+  .sub b { color:var(--text); font-weight:500; }
+  h2 { font-size:16px; font-weight:600; margin:34px 0 4px; }
+  .h2sub { color:var(--text-faint); font-size:13px; margin-bottom:14px; max-width:760px; }
+  code { font-family:'Geist Mono',monospace; font-size:12px; color:var(--text-muted); }
+
+  /* ── switch: base is verbatim from the approved render ── */
+  .sw { width:28px; height:16px; border-radius:8px; background:var(--border-strong); position:relative; transition:background .16s var(--ease); flex:none; }
+  .sw::after { content:''; position:absolute; top:2px; left:2px; width:12px; height:12px; border-radius:50%; background:var(--text-muted); transition:transform .16s var(--ease), background .16s var(--ease); }
+  .sw.on { background:var(--text); }
+  .sw.on::after { transform:translateX(12px); background:var(--bg-app); }
+  /* NEW: partial — knob mid-track, track at --text-faint. Sits visually between
+     off (--border-strong track, muted knob) and on (--text track, dark knob):
+     brighter track than off, knob not yet travelled. Monochrome, no new token. */
+  .sw.partial { background:var(--text-faint); }
+  .sw.partial::after { transform:translateX(6px); background:var(--bg-app); }
+  .sw:focus-visible { outline:none; box-shadow:0 0 0 2px var(--bg-app), 0 0 0 4px var(--focus); }
+
+  /* ── list rows: verbatim grid from the approved render ── */
+  .list { border:1px solid var(--border-subtle); border-radius:8px; background:var(--bg-raised); overflow:hidden; max-width:940px; }
+  .row { display:grid; grid-template-columns:28px 1fr auto auto 24px; align-items:center; gap:12px; height:36px; padding:0 12px; border-bottom:1px solid var(--border-subtle); }
+  .row:last-child { border-bottom:none; }
+  .row:hover { background:var(--bg-hover); }
+  .row.selected { background:var(--bg-active); position:relative; }
+  .row.selected::before { content:''; position:absolute; left:0; top:0; bottom:0; width:2px; background:var(--text); }
+  .row.off .name, .row.off .desc { color:var(--text-faint); }
+  .name { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .desc { color:var(--text-faint); font-weight:400; margin-left:8px; }
+  .chip { display:inline-flex; align-items:center; height:18px; padding:0 6px; border:1px solid var(--border); border-radius:4px; font-size:12px; color:var(--text-muted); white-space:nowrap; }
+  .chip.quiet { border-color:transparent; color:var(--text-faint); padding:0 2px; }
+  .chip.state { border-color:transparent; background:var(--bg-active); color:var(--text-muted); font-family:'Geist Mono',monospace; font-size:11px; }
+  .dots { color:var(--text-faint); text-align:center; border-radius:6px; height:24px; line-height:22px; width:24px; }
+  .row:hover .dots { background:var(--bg-active); color:var(--text); }
+
+  /* ── state table ── */
+  table { border-collapse:collapse; max-width:940px; width:100%; margin-top:6px; background:var(--bg-raised); border:1px solid var(--border-subtle); border-radius:8px; }
+  th { text-align:left; font-size:12px; font-weight:400; color:var(--text-faint); padding:10px 12px 8px; border-bottom:1px solid var(--border-subtle); }
+  td { padding:10px 12px; border-bottom:1px solid var(--border-subtle); vertical-align:middle; color:var(--text-muted); }
+  tr:last-child td { border-bottom:none; }
+  /* switch cell: give the inline-level .sw a block context so its 28px track
+     is not collapsed by the table cell's line box (was rendering knob-only) */
+  td:first-child { width:64px; padding-left:16px; }
+  td:first-child { line-height:0; }
+  td .swwrap { display:flex; align-items:center; height:20px; }
+  td b { color:var(--text); font-weight:500; font-family:'Geist Mono',monospace; font-size:12px; }
+
+  /* ── panel fragment ── */
+  .panel { width:400px; border:1px solid var(--border-subtle); border-radius:8px; background:var(--bg-raised); overflow:hidden; }
+  .phd { display:flex; align-items:center; gap:8px; padding:14px 16px 12px; border-bottom:1px solid var(--border-subtle); }
+  .phd .t { font-size:14px; font-weight:600; }
+  .phd .x { margin-left:auto; color:var(--text-faint); }
+  .sect { padding:14px 16px; border-bottom:1px solid var(--border-subtle); }
+  .sect:last-child { border-bottom:none; }
+  .sh { font-size:12px; color:var(--text-faint); margin-bottom:10px; }
+  .scoperow { display:flex; align-items:center; height:30px; }
+  .scoperow .sn { color:var(--text-muted); }
+  .scoperow .ctl { margin-left:auto; display:flex; align-items:center; gap:8px; }
+  .inh { font-size:12px; color:var(--text-faint); }
+  .seg { display:inline-flex; border:1px solid var(--border); border-radius:6px; overflow:hidden; }
+  .seg span { padding:0 8px; height:24px; line-height:23px; font-size:12px; color:var(--text-faint); border-right:1px solid var(--border); cursor:pointer; }
+  .seg span:last-child { border-right:none; }
+  .seg span.sel { background:var(--bg-active); color:var(--text); font-weight:500; }
+  .foot { display:flex; align-items:center; gap:8px; padding:12px 16px; }
+  .btn { height:28px; padding:0 12px; border-radius:6px; background:var(--text); color:var(--bg-app); font-weight:500; font-size:13px; display:inline-flex; align-items:center; }
+  .btn.ghost { background:transparent; color:var(--text-muted); border:1px solid var(--border); }
+  .eff { margin-left:auto; font-size:12px; color:var(--text-faint); }
+
+  .cols { display:flex; gap:32px; align-items:flex-start; flex-wrap:wrap; }
+  .note { max-width:760px; color:var(--text-muted); font-size:13px; margin-top:12px; }
+  .note b { color:var(--text); font-weight:500; }
+  kbd { font-family:'Geist Mono',monospace; font-size:11px; border:1px solid var(--border); border-radius:4px; padding:1px 5px; color:var(--text-muted); }
+</style>
+</head>
+<body>
+
+<h1>skillOverrides — the 4-state control</h1>
+<p class="sub">
+  <code>skillOverrides</code> has four states, but the locked design specifies a binary
+  <kbd>space</kbd> toggle. Resolution: <b>the binary switch stays exactly as approved</b> for the
+  common case. The two intermediate states are visibility tuning — rare — so they get a distinct
+  <b>partial</b> switch plus a mono state chip, and are reachable from the row menu or the panel,
+  never from <kbd>space</kbd>.
+</p>
+
+<h2>The four states</h2>
+<p class="h2sub">Only the track/knob position changes — no new colour, no new component.</p>
+<table>
+  <thead><tr><th></th><th>value</th><th>meaning</th><th>how you get there</th></tr></thead>
+  <tbody>
+    <tr><td><span class="swwrap"><span class="sw on"></span></span></td><td><b>on</b> <span class="chip quiet">(or absent)</span></td><td>name + description listed to Claude; in the <code>/</code> menu</td><td><kbd>space</kbd></td></tr>
+    <tr><td><span class="swwrap"><span class="sw partial"></span></span></td><td><b>name-only</b></td><td>name listed, description withheld — saves context budget</td><td>menu · panel</td></tr>
+    <tr><td><span class="swwrap"><span class="sw partial"></span></span></td><td><b>user-invocable-only</b></td><td>hidden from Claude, still in the <code>/</code> menu for you</td><td>menu · panel</td></tr>
+    <tr><td><span class="swwrap"><span class="sw"></span></span></td><td><b>off</b></td><td>hidden from Claude and from the <code>/</code> menu</td><td><kbd>space</kbd></td></tr>
+  </tbody>
+</table>
+
+<h2>List view</h2>
+<p class="h2sub">Intermediate states announce themselves with a mono chip; on/off rows stay visually identical to the approved render.</p>
+<div class="list">
+  <div class="row selected"><span class="sw on" tabindex="0"></span>
+    <span class="name">brainstorming <span class="desc">Explore intent and design before implementation</span></span>
+    <span><span class="chip">superpowers</span></span>
+    <span></span><span class="dots">⋯</span>
+  </div>
+  <div class="row"><span class="sw on"></span>
+    <span class="name">codex <span class="desc">Second-opinion review via Codex CLI</span></span>
+    <span><span class="chip">personal</span></span>
+    <span></span><span class="dots">⋯</span>
+  </div>
+  <div class="row"><span class="sw partial"></span>
+    <span class="name">investigate <span class="desc">Root-cause debugging, four phases</span></span>
+    <span><span class="chip">gstack</span></span>
+    <span><span class="chip state">name-only</span></span><span class="dots">⋯</span>
+  </div>
+  <div class="row"><span class="sw partial"></span>
+    <span class="name">ship <span class="desc">Test, review, version, commit, PR</span></span>
+    <span><span class="chip">gstack</span></span>
+    <span><span class="chip state">user-invocable-only</span></span><span class="dots">⋯</span>
+  </div>
+  <div class="row off"><span class="sw"></span>
+    <span class="name">review <span class="desc">Pre-landing PR review</span></span>
+    <span><span class="chip">personal</span></span>
+    <span><span class="chip quiet">overridden in wok</span></span><span class="dots">⋯</span>
+  </div>
+  <div class="row off"><span class="sw"></span>
+    <span class="name">marketing-skills <span class="desc">Plugin skill — not reachable by skillOverrides</span></span>
+    <span><span class="chip">plugin</span></span>
+    <span><span class="chip quiet">disable via plugin</span></span><span class="dots">⋯</span>
+  </div>
+</div>
+<p class="note">
+  Last row is the honest constraint: <b><code>skillOverrides</code> does not reach plugin skills.</b>
+  Its switch is inert and the chip says why — the row still appears, because hiding it would be
+  the dishonesty the spec forbids.
+</p>
+
+<h2>Panel — per-scope, tri-state inheritance</h2>
+<p class="h2sub">Same anatomy as the approved panel. Segmented control appears only when a scope is expanded; collapsed scopes show the switch.</p>
+<div class="cols">
+  <div class="panel">
+    <div class="phd"><span class="t">investigate</span><span class="chip">gstack</span><span class="x">✕</span></div>
+    <div class="sect">
+      <div class="sh">Enabled per scope</div>
+      <div class="scoperow"><span class="sn">Global</span>
+        <span class="ctl"><span class="seg"><span>off</span><span class="sel">name-only</span><span>user-inv</span><span>on</span></span></span>
+      </div>
+      <div class="scoperow"><span class="sn">wok</span>
+        <span class="ctl"><span class="inh">inherits global</span><span class="sw partial"></span></span>
+      </div>
+      <div class="scoperow"><span class="sn">ccstack</span>
+        <span class="ctl"><span class="inh">local override</span><span class="sw on"></span></span>
+      </div>
+    </div>
+    <div class="sect">
+      <div class="sh">Writes</div>
+      <div style="color:var(--text-muted)"><code>~/.claude/settings.json</code></div>
+      <div style="color:var(--text-faint);margin-top:6px;font-size:12px">
+        <code>skillOverrides: { "investigate": "name-only" }</code>
+      </div>
+    </div>
+    <div class="foot">
+      <span class="btn">Save</span><span class="btn ghost">Discard</span>
+      <span class="eff">applies live</span>
+    </div>
+  </div>
+
+  <div style="max-width:420px">
+    <h2 style="margin-top:0">Why this shape</h2>
+    <p class="note" style="margin-top:8px">
+      <b>Space stays binary.</b> The locked rule is that high-frequency keyboard actions get no
+      animation and no ambiguity. Cycling four states on <kbd>space</kbd> would make the most
+      common action — flip it off — take up to three presses.
+    </p>
+    <p class="note">
+      <b>Intermediates are rare and deliberate.</b> They tune how a skill spends context budget.
+      That is a considered edit, so it belongs in the menu and panel, not under the fast key.
+    </p>
+    <p class="note">
+      <b>Partial is one component, not a new one.</b> Knob at mid-track on the dimmed track —
+      no new colour, no accent hue, consistent with borders-over-shadows and the monochrome rule.
+    </p>
+    <p class="note">
+      <b>Effect status is now honest.</b> Settings are watched live, so this reads
+      <b>applies live</b> — not "needs new session". That correction came out of the binary
+      verification.
+    </p>
+  </div>
+</div>
+
+</body>
+</html>
