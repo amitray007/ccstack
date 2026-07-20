@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>claude-stack — Skills</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-app:#0A0A0B; --bg-raised:#141415; --bg-hover:#1D1D1F; --bg-active:#232326;
+    --border-subtle:#232326; --border:#2E2E31; --border-strong:#3E3E42;
+    --text:#EDEDEF; --text-muted:#A0A0A8; --text-faint:#6E6E76;
+    --warn:#FBBF24; --focus:#0070F3;
+    --ease:cubic-bezier(.25,.46,.45,.94);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { height:100%; }
+  body { background:var(--bg-app); color:var(--text); font-family:'Geist',sans-serif; font-size:13px; line-height:1.38; -webkit-font-smoothing:antialiased; }
+  .frame { display:grid; grid-template-columns:240px 1fr 400px; grid-template-rows:1fr 28px; height:100vh; }
+  .wordmark { display:flex; align-items:center; gap:8px; padding:6px 10px 16px; font-size:14px; font-weight:600; letter-spacing:-.01em; }
+  .wordmark .mark { width:16px; height:16px; border-radius:4px; background:var(--text); color:var(--bg-app); display:flex; align-items:center; justify-content:center; font-family:'Geist Mono',monospace; font-size:10px; font-weight:500; }
+
+  /* ── nav ── */
+  nav { grid-column:1; grid-row:1/3; border-right:1px solid var(--border-subtle); display:flex; flex-direction:column; padding:12px; }
+  main { grid-column:2; grid-row:1; }
+  aside.panel { grid-column:3; }
+  .statusbar { grid-column:2; grid-row:2; }
+  .scope { display:flex; align-items:center; gap:8px; height:32px; padding:0 8px 0 10px; border:1px solid var(--border); border-radius:6px; background:var(--bg-raised); cursor:pointer; transition:border-color .16s var(--ease); }
+  .scope:hover { border-color:var(--border-strong); }
+  .scope .lbl { font-size:12px; color:var(--text-faint); }
+  .scope .val { font-weight:500; }
+  .scope svg { margin-left:auto; color:var(--text-faint); }
+  .navlist { margin-top:16px; display:flex; flex-direction:column; gap:1px; }
+  .navlist a { display:flex; align-items:center; gap:8px; height:30px; padding:0 10px; border-radius:6px; color:var(--text-muted); text-decoration:none; position:relative; transition:background .16s var(--ease), color .16s var(--ease); }
+  .navlist a:hover { background:var(--bg-hover); color:var(--text); }
+  .navlist a.active { background:var(--bg-active); color:var(--text); font-weight:500; }
+  .navlist a.active::before { content:''; position:absolute; left:0; top:7px; bottom:7px; width:2px; border-radius:1px; background:var(--text); }
+  .navlist .n { margin-left:auto; font-size:12px; color:var(--text-faint); font-variant-numeric:tabular-nums; }
+  .navfoot { margin-top:auto; padding:10px 10px 2px; display:flex; align-items:center; gap:6px; color:var(--text-faint); font-size:12px; }
+  kbd { font-family:'Geist Mono',monospace; font-size:11px; color:var(--text-muted); background:var(--bg-raised); border:1px solid var(--border); border-bottom-width:2px; border-radius:4px; padding:1px 5px; }
+
+  /* ── main ── */
+  main { overflow-y:auto; padding:20px 32px 24px; }
+  .phead { display:flex; align-items:center; gap:12px; margin-bottom:4px; }
+  .phead h1 { font-size:20px; line-height:26px; font-weight:600; }
+  .phead .count { color:var(--text-faint); font-variant-numeric:tabular-nums; margin-top:2px; }
+  .phead .spacer { flex:1; }
+  .search { display:flex; align-items:center; gap:8px; width:260px; height:32px; padding:0 10px; border:1px solid var(--border); border-radius:6px; background:var(--bg-raised); color:var(--text-faint); }
+  .search kbd { margin-left:auto; }
+  .btn { display:flex; align-items:center; height:32px; padding:0 12px; border-radius:6px; border:1px solid transparent; font-weight:500; font-size:13px; cursor:pointer; transition:transform .16s var(--ease), filter .16s var(--ease); }
+  .btn:active { transform:scale(.97); }
+  .btn-primary { background:var(--text); color:var(--bg-app); }
+  .btn-primary:hover { filter:brightness(.92); }
+  .effectnote { color:var(--text-faint); font-size:12px; margin:2px 0 16px; }
+  .effectnote b { color:var(--warn); font-weight:500; }
+
+  .list { border:1px solid var(--border-subtle); border-radius:8px; background:var(--bg-raised); overflow:hidden; }
+  .lhead { display:grid; grid-template-columns:44px 1fr 140px 180px 32px; align-items:center; height:30px; padding:0 8px 0 12px; border-bottom:1px solid var(--border-subtle); color:var(--text-faint); font-size:12px; }
+  .row { display:grid; grid-template-columns:44px 1fr 140px 180px 32px; align-items:center; height:36px; padding:0 8px 0 12px; border-bottom:1px solid var(--border-subtle); cursor:pointer; position:relative; transition:background .16s var(--ease); }
+  .row:last-child { border-bottom:none; }
+  .row:hover { background:var(--bg-hover); }
+  .row.selected { background:var(--bg-active); }
+  .row.selected::before { content:''; position:absolute; left:0; top:6px; bottom:6px; width:2px; border-radius:1px; background:var(--text); }
+  .row .name { font-weight:500; display:flex; align-items:center; gap:8px; min-width:0; white-space:nowrap; }
+  .row .name .desc { font-weight:400; color:var(--text-faint); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .row.off .name, .row.off .desc { color:var(--text-faint); }
+  .chip { display:inline-flex; align-items:center; height:20px; padding:0 7px; border:1px solid var(--border); border-radius:6px; font-size:12px; color:var(--text-muted); background:transparent; white-space:nowrap; }
+  .row .state { display:flex; gap:6px; justify-self:start; }
+  .chip.quiet { border-color:transparent; color:var(--text-faint); padding:0 2px; }
+  .chip.warnc { color:var(--warn); border-color:transparent; padding:0 2px; }
+  .dots { color:var(--text-faint); text-align:center; border-radius:6px; height:24px; line-height:22px; width:24px; justify-self:center; }
+  .row:hover .dots { background:var(--bg-active); color:var(--text); }
+
+  /* switch */
+  .sw { width:28px; height:16px; border-radius:8px; background:var(--border-strong); position:relative; transition:background .16s var(--ease); }
+  .sw::after { content:''; position:absolute; top:2px; left:2px; width:12px; height:12px; border-radius:50%; background:var(--text-muted); transition:transform .16s var(--ease), background .16s var(--ease); }
+  .sw.on { background:var(--text); }
+  .sw.on::after { transform:translateX(12px); background:var(--bg-app); }
+  .row:focus-visible, .sw:focus-visible { outline:none; box-shadow:0 0 0 2px var(--bg-app), 0 0 0 4px var(--focus); }
+
+  /* ── detail panel ── */
+  aside.panel { grid-row:1/3; border-left:1px solid var(--border-subtle); display:flex; flex-direction:column; overflow-y:auto; }
+  .panel .phd { display:flex; align-items:center; gap:8px; padding:14px 16px 12px; border-bottom:1px solid var(--border-subtle); }
+  .panel .phd .t { font-size:14px; font-weight:600; }
+  .panel .phd .x { margin-left:auto; color:var(--text-faint); width:24px; height:24px; border-radius:6px; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+  .panel .phd .x:hover { background:var(--bg-hover); color:var(--text); }
+  .sect { padding:14px 16px; border-bottom:1px solid var(--border-subtle); }
+  .sect .sh { font-size:12px; color:var(--text-faint); margin-bottom:10px; }
+  .scoperow { display:flex; align-items:center; height:28px; }
+  .scoperow .sn { color:var(--text-muted); }
+  .scoperow .sw { margin-left:auto; }
+  .scoperow .inh { margin-left:8px; font-size:12px; color:var(--text-faint); }
+  .field { margin-bottom:10px; }
+  .field label { display:block; font-size:12px; color:var(--text-faint); margin-bottom:4px; }
+  .field input[type=text] { width:100%; height:30px; padding:0 9px; border:1px solid var(--border); border-radius:6px; background:var(--bg-app); color:var(--text); font:inherit; }
+  .field input[type=text]:focus { outline:none; box-shadow:0 0 0 2px var(--bg-app), 0 0 0 3px var(--focus); border-color:transparent; }
+  .checkline { display:flex; align-items:center; gap:8px; height:26px; color:var(--text-muted); font-size:13px; }
+  .checkline .cb { width:14px; height:14px; border-radius:4px; border:1px solid var(--border-strong); background:var(--bg-app); }
+  .checkline .cb.on { background:var(--text); border-color:var(--text); position:relative; }
+  .checkline .cb.on::after { content:'✓'; position:absolute; inset:0; color:var(--bg-app); font-size:10px; line-height:14px; text-align:center; }
+  .filebox { font-family:'Geist Mono',monospace; font-size:11.5px; color:var(--text-muted); background:var(--bg-app); border:1px solid var(--border-subtle); border-radius:6px; padding:8px 10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .utils { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+  .btn-ghost { background:transparent; border:1px solid var(--border); color:var(--text-muted); height:26px; padding:0 9px; font-size:12px; border-radius:6px; }
+  .btn-ghost:hover { color:var(--text); border-color:var(--border-strong); }
+  .codepeek { font-family:'Geist Mono',monospace; font-size:11.5px; line-height:1.6; color:var(--text-muted); background:var(--bg-app); border:1px solid var(--border-subtle); border-radius:6px; padding:10px 12px; max-height:150px; overflow:hidden; position:relative; }
+  .codepeek .k { color:var(--text-faint); }
+  .codepeek::after { content:''; position:absolute; left:0; right:0; bottom:0; height:44px; background:linear-gradient(transparent, var(--bg-raised)); }
+  .panel .foot { margin-top:auto; display:flex; align-items:center; gap:10px; padding:12px 16px; border-top:1px solid var(--border-subtle); position:sticky; bottom:0; background:var(--bg-app); }
+  .panel .foot .fx { font-size:12px; color:var(--text-faint); }
+  .panel .foot .spacer { flex:1; }
+  .danger { color:#F87171; }
+
+  /* status bar */
+  .statusbar { border-top:1px solid var(--border-subtle); display:flex; align-items:center; gap:16px; padding:0 16px; color:var(--text-faint); font-size:12px; }
+  .statusbar .right { margin-left:auto; display:flex; gap:14px; }
+  .statusbar span b { color:var(--text-muted); font-weight:400; font-family:'Geist Mono',monospace; font-size:11px; }
+
+  @media (-webkit-min-device-pixel-ratio:2) {
+    nav, .list, .lhead, .row, .statusbar { border-width:.5px; }
+  }
+</style>
+</head>
+<body>
+<div class="frame">
+  <nav>
+    <div class="wordmark"><span class="mark">cs</span> claude-stack</div>
+    <div class="scope"><span class="lbl">Scope</span><span class="val">Global</span>
+      <svg width="8" height="5" viewBox="0 0 8 5" fill="none"><path d="M1 1l3 3 3-3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+    </div>
+    <div class="navlist">
+      <a>Overview</a>
+      <a class="active">Skills <span class="n">54</span></a>
+      <a>Agents <span class="n">3</span></a>
+      <a>MCP <span class="n">11</span></a>
+      <a>Hooks <span class="n">6</span></a>
+      <a>Plugins <span class="n">5</span></a>
+      <a>Settings</a>
+      <a>Memory</a>
+    </div>
+    <div class="navfoot"><kbd>⌘K</kbd> commands</div>
+  </nav>
+
+  <main>
+    <div class="phead">
+      <h1>Skills</h1><span class="count">54 · 42 enabled</span>
+      <div class="spacer"></div>
+      <div class="search">Search skills… <kbd>/</kbd></div>
+      <button class="btn btn-primary">New skill</button>
+    </div>
+    <div class="effectnote">Changes apply after <b>/reload-plugins</b> in running sessions · new sessions pick them up automatically</div>
+
+    <div class="list">
+      <div class="lhead"><span></span><span>Name</span><span>Source</span><span>State</span><span></span></div>
+
+      <div class="row selected"><span class="sw on" tabindex="0"></span>
+        <span class="name">brainstorming <span class="desc">Explore intent and design before implementation</span></span>
+        <span><span class="chip">superpowers</span></span>
+        <span class="state"><span class="chip warnc">overlaps office-hours</span></span>
+        <span class="dots">⋯</span>
+      </div>
+      <div class="row"><span class="sw on"></span>
+        <span class="name">codex <span class="desc">Second-opinion review via Codex CLI</span></span>
+        <span><span class="chip">personal</span></span>
+        <span class="state"></span>
+        <span class="dots">⋯</span>
+      </div>
+      <div class="row off"><span class="sw"></span>
+        <span class="name">review <span class="desc">Pre-landing PR review</span></span>
+        <span><span class="chip">personal</span></span>
+        <span class="state"><span class="chip quiet">overridden in wok</span></span>
+        <span class="dots">⋯</span>
+      </div>
+      <div class="row"><span class="sw on"></span>
+        <span class="name">ship <span class="desc">Test, review, version, commit, PR</span></span>
+        <span><span class="chip">gstack</span></span>
+        <span class="state"></span>
+        <span class="dots">⋯</span>
+      </div>
+      <div class="row"><span class="sw on"></span>
+        <span class="name">investigate <span class="desc">Root-cause debugging, four phases</span></span>
+        <span><span class="chip">gstack</span></span>
+        <span class="state"></span>
+        <span class="dots">⋯</span>
+      </div>
+      <div class="row"><span class="sw on"></span>
+        <span class="name">design-consultation <span class="desc">Design system proposal + DESIGN.md</span></span>
+        <span><span class="chip">gstack</span></span>
+        <span class="state"></span>
+        <span class="dots">⋯</span>
+      </div>
+      <div class="row"><span class="sw on"></span>
+        <span class="name">context-save <span class="desc">Save working state for handoff</span></span>
+        <span><span class="chip">gstack</span></span>
+        <span class="state"></span>
+        <span class="dots">⋯</span>
+      </div>
+      <div class="row off"><span class="sw"></span>
+        <span class="name">hatch-pet <span class="desc">—</span></span>
+        <span><span class="chip">personal</span></span>
+        <span class="state"><span class="chip quiet">disabled</span></span>
+        <span class="dots">⋯</span>
+      </div>
+      <div class="row"><span class="sw on"></span>
+        <span class="name">systematic-debugging <span class="desc">Bug workflow before proposing fixes</span></span>
+        <span><span class="chip">superpowers</span></span>
+        <span class="state"></span>
+        <span class="dots">⋯</span>
+      </div>
+    </div>
+  </main>
+
+  <aside class="panel">
+    <div class="phd"><span class="t">brainstorming</span><span class="chip">superpowers</span><span class="x">✕</span></div>
+
+    <div class="sect">
+      <div class="sh">Enabled per scope</div>
+      <div class="scoperow"><span class="sn">Global</span><span class="sw on"></span></div>
+      <div class="scoperow"><span class="sn">wok</span><span class="inh">inherits global</span><span class="sw on"></span></div>
+      <div class="scoperow"><span class="sn">discussions</span><span class="inh">local override</span><span class="sw"></span></div>
+    </div>
+
+    <div class="sect">
+      <div class="sh">Frontmatter</div>
+      <div class="field"><label>Description — how Claude decides to invoke it</label>
+        <input type="text" value="Explore intent, requirements and design before implementation"></div>
+      <div class="checkline"><span class="cb"></span> Manual-only (disable model invocation)</div>
+      <div class="checkline"><span class="cb on"></span> Allowed tools restricted <span class="inh" style="margin-left:4px">Read · Grep · Bash</span></div>
+    </div>
+
+    <div class="sect">
+      <div class="sh">File</div>
+      <div class="filebox">~/.claude/plugins/…/superpowers/skills/brainstorming/SKILL.md</div>
+      <div class="utils">
+        <button class="btn btn-ghost">Open in editor</button>
+        <button class="btn btn-ghost">Copy path</button>
+        <button class="btn btn-ghost">Adopt into truth repo</button>
+        <button class="btn btn-ghost danger">Disable everywhere</button>
+      </div>
+    </div>
+
+    <div class="sect" style="border-bottom:none">
+      <div class="sh">Content · full editor ⏎</div>
+      <div class="codepeek"><span class="k"># Brainstorming Ideas Into Designs</span><br>
+Help turn ideas into fully formed designs through<br>
+natural collaborative dialogue.<br>
+<span class="k">## The Rule</span><br>
+Invoke relevant skills BEFORE any response…</div>
+    </div>
+
+    <div class="foot">
+      <button class="btn btn-primary">Save</button>
+      <button class="btn btn-ghost">Discard</button>
+      <span class="spacer"></span>
+      <span class="fx">applies on /reload-plugins</span>
+    </div>
+  </aside>
+
+  <div class="statusbar">
+    <span>Global scope · 2 projects linked</span>
+    <div class="right">
+      <span><b>j/k</b> navigate</span><span><b>space</b> toggle</span><span><b>⏎</b> open</span>
+    </div>
+  </div>
+</div>
+</body>
+</html>
