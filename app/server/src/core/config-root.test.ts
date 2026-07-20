@@ -1,0 +1,45 @@
+import { describe, expect, test } from "bun:test";
+import { resolveConfigRoot, isNonDefaultRoot } from "./config-root";
+
+describe("resolveConfigRoot", () => {
+  test("--claude-dir wins over every env var", () => {
+    const root = resolveConfigRoot({
+      cliFlag: "/fixture/cli-dir",
+      env: { CCSTACK_CLAUDE_DIR: "/fixture/ccstack-env", CLAUDE_CONFIG_DIR: "/fixture/cc-env" },
+    });
+    expect(root).toEqual({ path: "/fixture/cli-dir", source: "cli-flag" });
+  });
+
+  test("CCSTACK_CLAUDE_DIR wins over CLAUDE_CONFIG_DIR", () => {
+    const root = resolveConfigRoot({
+      env: { CCSTACK_CLAUDE_DIR: "/fixture/ccstack-env", CLAUDE_CONFIG_DIR: "/fixture/cc-env" },
+    });
+    expect(root).toEqual({ path: "/fixture/ccstack-env", source: "ccstack-env" });
+  });
+
+  test("CLAUDE_CONFIG_DIR wins over the default", () => {
+    const root = resolveConfigRoot({ env: { CLAUDE_CONFIG_DIR: "/fixture/cc-env" } });
+    expect(root).toEqual({ path: "/fixture/cc-env", source: "claude-config-dir-env" });
+  });
+
+  test("falls back to ~/.claude when nothing is set", () => {
+    const root = resolveConfigRoot({ env: {}, homedirFn: () => "/home/fixture-user" });
+    expect(root).toEqual({ path: "/home/fixture-user/.claude", source: "default" });
+  });
+
+  test("all three non-default resolution paths agree when pointed at the same fixture dir", () => {
+    const viaCli = resolveConfigRoot({ cliFlag: "/fixture/shared", env: {} });
+    const viaCcstackEnv = resolveConfigRoot({ env: { CCSTACK_CLAUDE_DIR: "/fixture/shared" } });
+    const viaClaudeEnv = resolveConfigRoot({ env: { CLAUDE_CONFIG_DIR: "/fixture/shared" } });
+    expect(viaCli.path).toBe("/fixture/shared");
+    expect(viaCcstackEnv.path).toBe("/fixture/shared");
+    expect(viaClaudeEnv.path).toBe("/fixture/shared");
+  });
+
+  test("isNonDefaultRoot", () => {
+    expect(isNonDefaultRoot({ path: "/x", source: "default" })).toBe(false);
+    expect(isNonDefaultRoot({ path: "/x", source: "cli-flag" })).toBe(true);
+    expect(isNonDefaultRoot({ path: "/x", source: "ccstack-env" })).toBe(true);
+    expect(isNonDefaultRoot({ path: "/x", source: "claude-config-dir-env" })).toBe(true);
+  });
+});

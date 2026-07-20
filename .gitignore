@@ -1,0 +1,8 @@
+node_modules/
+dist/
+dist-web/
+app/server/dist-web/
+*.log
+.DS_Store
+.gstack/
+/private/tmp/
