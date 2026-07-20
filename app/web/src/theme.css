@@ -133,3 +133,17 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
+
+/*
+ * Retina hairlines — DESIGN.md ("Linear-verified refinements"): structural separators are
+ * 1px, but 0.5px on 2x displays. On a retina screen a 1px CSS border renders as two device
+ * pixels and reads noticeably heavier than the reference design; 0.5px is the hairline the
+ * approved render (docs/render-skills.html) specifies. Scoped to structural chrome only —
+ * control borders (buttons, inputs, chips) stay 1px so they remain visibly interactive.
+ */
+@media (-webkit-min-device-pixel-ratio: 2), (min-resolution: 192dpi) {
+  nav,
+  [data-hairline] {
+    border-width: 0.5px;
+  }
+}
