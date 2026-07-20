@@ -18,7 +18,13 @@ import { NAV_GROUPS } from "../nav-config";
  * Every value here is a role token (bg-app, text-faint, …) — never a raw hex or px value,
  * per the stack KB rule enforced by eslint-rules/no-raw-hex.
  */
-export function Nav({ scopeLabel = "Global" }: { scopeLabel?: string }) {
+export function Nav({
+  scopeLabel = "Global",
+  activeLabel = "Skills",
+}: {
+  scopeLabel?: string;
+  activeLabel?: string;
+}) {
   return (
     <nav
       data-testid="nav"
@@ -37,22 +43,58 @@ export function Nav({ scopeLabel = "Global" }: { scopeLabel?: string }) {
       >
         <span className="text-xs text-text-faint">Scope</span>
         <span className="text-ui font-medium text-text">{scopeLabel}</span>
-        <span className="ml-auto text-[10px] text-text-faint">▾</span>
+        {/* Chevron as an inline SVG, matching the reference. The `▾` glyph renders at a
+            different weight and baseline across fonts; a 1.2px stroke path does not. */}
+        <svg
+          className="ml-auto text-text-faint"
+          width="8"
+          height="5"
+          viewBox="0 0 8 5"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path
+            d="M1 1l3 3 3-3"
+            stroke="currentColor"
+            strokeWidth="1.2"
+            strokeLinecap="round"
+          />
+        </svg>
       </button>
 
       {NAV_GROUPS.map((group) => (
         <div className="mt-4" key={group.heading}>
-          <div className="mb-1 px-2.5 text-xs tracking-wide text-text-faint">{group.heading}</div>
+          {/*
+            Group heading. The reference render (render-skills.html) has NO headings — its
+            nav is 8 flat items, which needs none. We carry 21, so grouping earns its place;
+            but a heading set at the same size/colour as the counts competes with the items
+            and makes the rail read as noise. Uppercase + letter-spacing at the smallest
+            size subordinates it to a category label, which is what it is. This is the one
+            deliberate addition to the reference nav.
+          */}
+          <div className="mb-1.5 px-2.5 text-[11px] font-medium uppercase tracking-[0.06em] text-text-faint">
+            {group.heading}
+          </div>
           <div className="flex flex-col gap-px">
             {group.items.map((item) => (
               <a
                 key={item.label}
                 href="#"
-                className={
-                  "relative flex h-[30px] items-center gap-2 rounded-control px-2.5 text-ui text-text-muted transition-colors duration-150 hover:bg-bg-hover hover:text-text " +
-                  (item.locked ? "text-text-faint hover:bg-transparent hover:text-text-faint" : "") +
-                  (item.empty ? " text-text-faint" : "")
-                }
+                aria-current={item.label === activeLabel ? "page" : undefined}
+                className={[
+                  "relative flex h-[30px] items-center gap-2 rounded-control px-2.5 text-ui",
+                  "transition-colors duration-150",
+                  // Active: bg-active + a 2px left bar, per `.navlist a.active` in the
+                  // reference render. The bar is what makes the current section findable
+                  // at a glance in a 21-item rail.
+                  item.label === activeLabel
+                    ? "bg-bg-active font-medium text-text before:absolute before:left-0 before:top-[7px] before:bottom-[7px] before:w-0.5 before:rounded-sm before:bg-text before:content-['']"
+                    : "text-text-muted hover:bg-bg-hover hover:text-text",
+                  item.locked ? "text-text-faint hover:bg-transparent hover:text-text-faint" : "",
+                  item.empty && item.label !== activeLabel ? "text-text-faint" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
               >
                 {item.label}
                 {item.locked ? (
@@ -60,7 +102,9 @@ export function Nav({ scopeLabel = "Global" }: { scopeLabel?: string }) {
                     locked
                   </span>
                 ) : item.count !== undefined || item.empty ? (
-                  <span className="ml-auto font-mono text-xs tabular-nums text-text-faint">
+                  // Sans + tabular-nums, matching `.navlist .n` in the reference. Mono is
+                  // reserved for machine text (paths, keys, keybinds) — a count is not that.
+                  <span className="ml-auto text-xs tabular-nums text-text-faint">
                     {item.empty ? 0 : item.count}
                   </span>
                 ) : null}
@@ -70,13 +114,16 @@ export function Nav({ scopeLabel = "Global" }: { scopeLabel?: string }) {
         </div>
       ))}
 
-      <div className="mt-auto flex shrink-0 gap-2.5 px-2.5 pt-4 text-xs text-text-faint">
-        <span>
-          <b className="font-mono font-normal text-text-muted">⌘K</b> palette
-        </span>
-        <span>
-          <b className="font-mono font-normal text-text-muted">j/k</b> move
-        </span>
+      {/*
+        Footer hint. The reference (`.navfoot`) shows ONE affordance — ⌘K — as a real keycap:
+        mono, raised bg, and a 2px bottom border that reads as the key's edge. j/k lives in
+        the status bar with the other row-level keys, so repeating it here was noise.
+      */}
+      <div className="mt-auto flex shrink-0 items-center gap-1.5 px-2.5 pb-0.5 pt-2.5 text-xs text-text-faint">
+        <kbd className="rounded border border-border border-b-2 bg-bg-raised px-1.5 py-px font-mono text-[11px] text-text-muted">
+          ⌘K
+        </kbd>
+        commands
       </div>
     </nav>
   );
