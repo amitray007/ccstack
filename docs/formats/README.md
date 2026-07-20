@@ -135,6 +135,18 @@ scatter across several directories. Relevant given the owner's worktree-heavy wo
 
 - **Agents live-reload** (watcher on `agents/` dirs; next delegation picks up edits) —
   `cc-surface-facts.md` §8 omits this. Only new *directories* need a restart.
+- **Hooks in settings files LIVE-RELOAD in 2.1.215 — they do NOT need a new session.**
+  Corroborated empirically (`ConfigChange` fired twice on mid-session edits). This contradicts
+  `spec.md` §4's control-mechanics table and `cc-surface-facts.md` §8, both of which say hooks
+  require a new session. Only *plugin* `hooks/hooks.json` needs a reload/new session.
+  **The honest-constraints UI copy must be updated accordingly** — this is a spec edit.
+- **Matcher objects with `when` do not exist.** `cc-surface-facts.md` §4 claims they do;
+  `$defs.hookMatcher` is `additionalProperties: false` with only `matcher` and `hooks`. The
+  intended field is `if`, a *handler* field. Building a matcher-object editor would emit
+  configs Claude Code rejects outright.
+- **Reuse Claude Code's own provenance vocabulary** (`userSettings`/`projectSettings`/
+  `localSettings`/`flagSettings`/`policySettings`, plus the `hookSource` tag) so ccstack's
+  provenance column matches `/hooks` and `/doctor` instead of inventing synonyms.
 - **Hooks: 30 events, not ~6**, and 6 handler types including `mcp_tool`, `prompt`, `agent`.
 - **Undocumented frontmatter is in active use** (`preamble-tier`, `version`, plus dead keys
   and a shipped bug in an official Anthropic plugin). Readers must preserve unknown keys

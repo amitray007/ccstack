@@ -5,6 +5,13 @@
 > (`hooks` property + `$defs.hookMatcher` + `$defs.hookCommand`), cross-checked against
 > <https://code.claude.com/docs/en/hooks> and against real hook definitions on this machine.
 >
+> **Additionally verified against the shipped binary** at
+> `/Users/maverick/.local/share/claude/versions/2.1.215` (247 MB). Binary evidence closes three
+> questions the docs leave open or answer incorrectly: the event inventory is exactly 30 (§4.0),
+> the cross-scope merge is a **union with a composite per-type dedup key** (§3.8), and matcher
+> objects with `when` **do not exist** (§5.1, §11.8). Sections resting on decompiled logic are
+> labeled — identifiers are minified, so control flow is exact but naming is inferred.
+>
 > This file **replaces §4 and the hooks rows of §8/§11** of `docs/cc-surface-facts.md`.
 > **The most important correction: hooks in settings files LIVE-RELOAD in 2.1.215. They do not
 > require a new session.** See [§8](#8-when-hook-changes-take-effect) and
@@ -23,8 +30,32 @@
 | `<plugin>/hooks/hooks.json` | while the plugin is enabled | yes, bundled | **when the plugin is loaded/updated** |
 | Skill / agent YAML frontmatter | that component's lifetime | yes, in the component file | while the component is active |
 
-Hooks from all sources **load together** and merge; `allowManagedHooksOnly` is the only switch
-that suppresses non-managed sources (see §9).
+Hooks from all sources **load together** and merge as a **union** (mechanism proven in §3.8);
+`allowManagedHooksOnly` is the only switch that suppresses non-managed sources (see §9).
+
+### 1.1 Provenance vocabulary — use Claude Code's own labels
+
+The binary carries a fixed setting-source enum and three parallel label tables. **ccstack should
+reuse this vocabulary verbatim** so its provenance column matches `/hooks`, `/permissions`, and
+`/doctor` rather than inventing synonyms:
+
+| Internal id | Short label | Long label |
+|---|---|---|
+| `userSettings` | User | user settings |
+| `projectSettings` | Project | shared project settings |
+| `localSettings` | Local *(“project, gitignored”)* | project local settings |
+| `flagSettings` | Flag | command line arguments |
+| `policySettings` | Managed | enterprise managed settings |
+
+The load order is the literal array
+`["userSettings","projectSettings","localSettings","flagSettings","policySettings"]` — matching
+the precedence chain in `settings.md` §1.1 (later wins for scalars; hooks union regardless).
+
+Hook rows additionally carry a `hookSource` derived at match time, which is **not** one of the
+above: `settings`, `plugin` / `plugin:<name>`, or `skill` / `skill:<name>`. Three further label
+values exist for non-settings origins: **Plugin**, **Built-in**, **MCP**. The `hookSource` tag
+is what distinguishes a plugin-provided hook from a user-authored one in the effective view, and
+it is also the dedup-key prefix (§3.8).
 
 Hooks are **NOT** configurable from `.mcp.json`, `plugin.json`, or `marketplace.json`.
 
@@ -204,14 +235,58 @@ Not every event accepts every type. Documented restrictions:
 - `ConfigChange`, `WorktreeCreate`, `WorktreeRemove`: **command handlers only**.
 - `/hooks` menu displays all five types with their source labels.
 
-### 3.8 Deduplication
+### 3.8 Merge and deduplication — **decompiled from the 2.1.215 binary · Confidence: High**
 
-- `command` hooks dedupe on `command` **+** `args`
-- `http` hooks dedupe on `url`
-- `prompt`, `agent`, `mcp_tool` are **not** deduped
+The docs say only that command hooks dedupe on `command`+`args`, HTTP on `url`, and "others are
+not deduplicated". **That is incomplete and wrong in two places.** The shipped matching function
+(recovered from the binary; identifiers are minified but the logic is unambiguous) does this:
 
-Identical handlers run once even when several matchers match. **ccstack's effective-hooks view
-must apply this dedup or it will over-report how many times a hook fires.**
+**Step 1 — collect.** All `hookMatcher` groups for the event, from **every source**, are
+concatenated and `flatMap`ped into individual handlers. This **settles the open question in
+`settings.md` §2.5: hooks are a UNION across scopes and plugins, not an override.** Each handler
+is tagged with `pluginRoot`, `pluginId`, `skillRoot`, and a derived `hookSource`.
+
+**Step 2 — filter by matcher.** Groups whose `matcher` doesn't match the query string are
+dropped (see §5).
+
+**Step 3 — dedupe, per type, with a composite key.** Every type **except** `callback` and
+`function` (both SDK-internal, never file-configurable) is deduped via `Map`:
+
+| Type | Dedup key (`\0` = NUL separator) |
+|---|---|
+| `command` | `<pluginRoot∥skillRoot∥"">` `\0` `<shell ?? default>` `\0` `<command>` `\0` `<JSON(args ?? null)>` `\0` `<if ?? "">` |
+| `prompt` | `<scope>` `\0` `<prompt>` `\0` `<if ?? "">` |
+| `agent` | `<scope>` `\0` `<prompt>` `\0` `<if ?? "">` |
+| `http` | `<scope>` `\0` `<url>` `\0` `<if ?? "">` |
+| `mcp_tool` | `<scope>` `\0` `<server>` `\0` `<tool>` `\0` `<JSON(input ?? {})>` `\0` `<if ?? "">` |
+
+Four corrections to the documented rule, each of which changes ccstack's effective-hooks count:
+
+1. **`prompt`, `agent`, and `mcp_tool` ARE deduped.** The docs say they aren't.
+2. **Every key is prefixed by the plugin/skill root** (`pluginRoot ?? skillRoot ?? ""`). Two
+   plugins shipping a byte-identical command **both run** — dedup is scoped, not global. Only
+   handlers from the *same* plugin (or both from plain settings) collapse.
+3. **`if` is part of every key.** The `security-guidance` pattern in §7.2 — five handlers with
+   an identical `command`, differing only by `if` — survives dedup precisely because of this.
+   Keying on `command`+`args` alone, as documented, would wrongly collapse them to one.
+4. **`shell` is part of the command key**, so the same command under `bash` and `powershell` is
+   two distinct handlers.
+
+**Step 4 — evaluate `if`.** Handlers carrying `if` on a non-tool event are **dropped with a
+debug log** (`Hook if condition "…" cannot be evaluated for non-tool event …`) — confirming the
+"never runs" rule in §3.1 is a silent skip, not an error.
+
+**Step 5 — event-specific exclusion.** On `SessionStart` and `Setup`, **`http` handlers are
+filtered out** with a log (`HTTP hooks are not supported for …`). This restriction is *stronger*
+than §3.7's documented "command and mcp_tool only" — verified in code, and it fails silently.
+
+**Observability:** the function emits, at verbose level,
+`Matched <N> unique hooks for query "<q>" (<M> before deduplication)`. **Running
+`claude --debug hooks` prints ccstack's expected dedup arithmetic directly** — the cheapest
+possible acceptance test for the effective-hooks engine.
+
+**Ordering** of the final list is by type: command → prompt → agent → http → mcp_tool →
+callback → function. Not source order, and not settings-precedence order.
 
 ---
 
@@ -349,6 +424,29 @@ membership itself is exact).
 | contains only letters, digits, `_`, `-`, spaces, `,`, `\|` | **exact string or list**: `Bash`, `Edit\|Write`, `Edit, Write` |
 | contains **any other character** | **JavaScript regex, unanchored** (`RegExp.prototype.test`) |
 
+**Exact source of that classification (decompiled, 2.1.215) — Confidence: High.** The matcher
+function branches on one of two regexes, selected by whether the event is in the
+matcher-supporting set:
+
+```js
+// wide form  (matcher-supporting events): /^[a-zA-Z0-9_|, -]+$/   → split on /[|,]/, trim
+// narrow form (all other events)        : /^[a-zA-Z0-9_|]+$/      → split on "|"   only
+// neither matches → new RegExp(matcher), unanchored .test()
+// invalid regex  → logged "Invalid regex pattern in hook matcher: …" and treated as NO MATCH
+```
+
+Two things the prose docs don't tell you:
+
+- **The regex fallback tests more than the plain tool name.** On a miss it retries against tool
+  *aliases* and expanded tool-name forms. So a matcher can match a tool under a name the user
+  never typed — relevant when ccstack previews "which tools does this match".
+- **An invalid regex fails closed** (no match) with only a debug log, not a startup error. A
+  typo'd matcher silently disables the hook. **Worth a ccstack lint: compile every regex matcher
+  at validation time.**
+
+The "narrow form" is the `FileChanged`-style set noted below — it is applied to every event
+*outside* the 18-member matcher-supporting list, which is the mechanism behind that restriction.
+
 **`matcher` is a STRING, never an object. There is no `when` key.** The schema's
 `$defs.hookMatcher` is `additionalProperties: false` and permits exactly two keys — `matcher`
 (string) and `hooks` (array) — so a matcher object carrying `when` is a **hard schema error**,
@@ -358,7 +456,7 @@ binary and **zero** of those occurrences are in a hook or matcher context. All 6
 string form. **Confidence: High.**
 
 `cc-surface-facts.md` §4 claims "matcher objects with `when`" exist. **They do not** — see
-§11.9. Conditional per-handler logic is spelled `if` (a *handler* field, not a matcher field);
+§11.8. Conditional per-handler logic is spelled `if` (a *handler* field, not a matcher field);
 see §5.4.
 
 **The unanchored regex is the classic footgun:** `Edit.*` matches `Edit` *and* `NotebookEdit`.
@@ -693,10 +791,12 @@ makes adding a hook feel like flipping a toggle is misleading. ccstack should:
 2. Normalize the two container shapes: settings `→ .hooks`, plugin file `→ .hooks` (dropping
    `description` into metadata). Emit one internal record per **handler** carrying
    `{event, matcherString, handler, sourceFile, sourceTier, pluginId?}`.
-3. Build the effective set as the **union across all sources**, then apply dedup (§3.8):
-   `command`+`args` for command hooks, `url` for http hooks, no dedup otherwise.
-   **Confidence on union-vs-replace: Medium — see `settings.md` §2.5.** Label the merge as
-   inferred in the UI.
+3. Build the effective set as the **union across all sources**, then apply the **composite
+   per-type dedup keys in §3.8** — including the plugin/skill-root prefix, `if`, and `shell`.
+   **Confidence: High (decompiled from the binary).** This supersedes the Medium-confidence
+   caveat in `settings.md` §2.5; the merge no longer needs to be labeled as inferred.
+   Validate the result against `claude --debug hooks`, which prints
+   `Matched <N> unique hooks … (<M> before deduplication)` — a free oracle for this engine.
 4. Resolve `${CLAUDE_PLUGIN_ROOT}` / `${CLAUDE_PLUGIN_DATA}` / `$CLAUDE_PROJECT_DIR` for display,
    but **keep the unresolved literal as the stored value**.
 5. Preserve unknown handler fields (`rewakeMessage`, `rewakeSummary`, and whatever ships next) —
@@ -734,6 +834,18 @@ Ordered from "must reject" to "should warn":
   check ccstack can do that Claude Code does not.
 - Hooks configured while `disableAllHooks` is true anywhere in the effective config → the whole
   set is inert. Surface this at the top of the hooks screen, loudly.
+
+**Additional lints justified by binary evidence (§3.8, §5.1, §11.7, §11.10):**
+
+- **`http` handler on `SessionStart` or `Setup`** → hard error. The binary filters these out
+  silently; the hook will never run and the user gets no feedback. (§11.10)
+- **Regex matcher that fails to compile** → error. An invalid pattern fails *closed* with only a
+  debug log, silently disabling the hook. Compile every regex matcher at validation time. (§5.1)
+- **Bare `mcp__<server>` matcher with no `__<tool>` segment** → warning, with the exact fix
+  (`mcp__<server>__.*`). Reproduce Claude Code's own runtime warning at edit time. (§11.7)
+- **Two handlers that collide on the §3.8 dedup key** → warning: one will be silently dropped.
+  Show which one wins. Conversely, do *not* warn when handlers share a `command` but differ by
+  `if`, `shell`, or plugin root — those legitimately coexist.
 
 ### 10.3 Writing
 
@@ -801,11 +913,15 @@ The schema says: *"When true in managed settings, user and project-level `disabl
 override it."* The hooks doc says: *"Managed `disableAllHooks` can only disable managed hooks."*
 These describe different behaviors. **Unresolved — flag rather than model.**
 
-### 11.6 Hook merge granularity across scopes is not documented
+### 11.6 ~~Hook merge granularity across scopes is not documented~~ — **RESOLVED**
 
-See `settings.md` §2.5. Union + dedup is the inference. **Needs an empirical test** (same event
-defined in user and project settings; observe whether both fire). Worth doing before the hooks
-screen ships an "effective hooks" count.
+Previously flagged as Medium confidence pending an empirical test. **Now settled at High
+confidence by decompiling the matching function from the 2.1.215 binary — see §3.8.** Hooks are
+a **union** across all scopes and plugins (`flatMap` over every source), then deduped per type
+with a composite key that includes the plugin/skill root, `if`, and `shell`.
+
+`settings.md` §2.5 should be updated to point here; its "Confidence: Medium" caveat on hook
+merging is now superseded. No empirical A/B test is needed.
 
 ### 11.7 Bare `mcp__server` matches all tools in *permission rules* but not in *hook matchers*
 
@@ -814,7 +930,42 @@ Hooks doc: "Match all tools from server: append `.*` (**required**)." Same-looki
 different semantics depending on which field it sits in. A real trap for a UI that shares one
 rule-input component between permissions and hooks — **do not share it.**
 
-### 11.8 Not verified
+Claude Code considers this trap common enough to ship a dedicated warning, recovered verbatim
+from the binary:
+
+> ``Hook matcher `<m>` matches no tool (it is compared as an exact string). To match all tools
+> from this server, use `<m>__.*`. See CHANGELOG v2.1.195.``
+
+It fires only for matcher-supporting events, only once per distinct matcher per session, and
+only when the matcher parses as a bare `mcp__<server>` with no `__<tool>` segment. **ccstack
+should reproduce this check at edit time** — the CLI only surfaces it at runtime, and a hook
+that silently never fires is the worst failure mode on this surface.
+
+### 11.8 `cc-surface-facts.md` claims matcher objects with `when` — **they do not exist**
+
+The summary sheet's §4 says matchers can be "matcher objects with `when`". There is no such
+form. `$defs.hookMatcher` is `additionalProperties: false` with exactly `matcher` (string) and
+`hooks` (array); `"when"` appears nowhere in a hook context in the binary; and no real config on
+this machine uses it. The intended feature is almost certainly `if`, which is a **handler**
+field, not a matcher field. Building a matcher-object editor would produce configs Claude Code
+rejects outright.
+
+### 11.9 The documented dedup rule is incomplete and wrong in two places
+
+Docs: command hooks dedupe on `command`+`args`, HTTP on `url`, "others are not deduplicated."
+Binary: `prompt`, `agent`, and `mcp_tool` **are** deduped; every key is prefixed by the
+plugin/skill root; and `if` and `shell` participate in the key. See §3.8. Implementing the
+documented rule would collapse the five distinct `if`-differentiated handlers in Anthropic's own
+`security-guidance` plugin into one.
+
+### 11.10 HTTP hooks are silently unsupported on `SessionStart` and `Setup`
+
+§3.7's documented "command and mcp_tool only" understates it: the binary explicitly filters
+`http` handlers out of these two events with a debug-level log. A user configuring an HTTP hook
+on `SessionStart` gets no error — it simply never runs. **ccstack should reject this
+combination at edit time.**
+
+### 11.11 Not verified
 
 - No hook was executed, added, or modified during this research; `~/.claude` was read-only
   throughout.
@@ -845,3 +996,11 @@ rule-input component between permissions and hooks — **do not share it.**
   - `/Users/maverick/.claude/plugins/marketplaces/claude-plugins-official/plugins/learning-output-style/hooks/hooks.json`
   - `/Users/maverick/code/projects/{junction,scaleup-studio,thoughts,wok}/.claude/settings.json`
 - CLI (read-only): `claude --version` → `2.1.215`, `claude --help`, `claude doctor`
+- **Binary (read-only static analysis):**
+  `/Users/maverick/.local/share/claude/versions/2.1.215` (247 MB, commit `316ce99628e8`).
+  Extracted via `python3` regex over a `latin-1` decode of the file — **read-only; the binary was
+  never executed for this purpose and never modified.** Yielded: the canonical 30-event array
+  (§4.0), the 18-event matcher-supporting set and 5-event `if`-eligible set (§4.0), the hook
+  match/dedup function (§3.8), the two matcher-classification regexes (§5.1), the
+  setting-source enum and label tables (§1.1), and the `mcp__server` runtime warning (§11.7).
+  Reproduction snippets are inlined in §4.0 and §3.8.
