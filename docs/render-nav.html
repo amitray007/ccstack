@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>claude-stack — nav grouping</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  /* tokens verbatim from render-skills.html */
+  :root {
+    --bg-app:#0A0A0B; --bg-raised:#141415; --bg-hover:#1D1D1F; --bg-active:#232326;
+    --border-subtle:#232326; --border:#2E2E31; --border-strong:#3E3E42;
+    --text:#EDEDEF; --text-muted:#A0A0A8; --text-faint:#6E6E76;
+    --warn:#FBBF24; --focus:#0070F3;
+    --ease:cubic-bezier(.25,.46,.45,.94);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:var(--bg-app); color:var(--text); font-family:'Geist',sans-serif; font-size:13px; line-height:1.38; -webkit-font-smoothing:antialiased; padding:28px 36px 48px; }
+  h1 { font-size:20px; font-weight:600; letter-spacing:-.01em; margin-bottom:6px; }
+  .sub { color:var(--text-muted); font-size:14px; max-width:720px; margin-bottom:24px; }
+  .sub b { color:var(--text); font-weight:500; }
+  h2 { font-size:16px; font-weight:600; margin:0 0 4px; }
+  .h2sub { color:var(--text-faint); font-size:13px; margin-bottom:12px; max-width:600px; }
+  code { font-family:'Geist Mono',monospace; font-size:12px; color:var(--text-muted); }
+
+  .cols { display:flex; gap:28px; align-items:flex-start; flex-wrap:wrap; }
+
+  /* nav — 240px, verbatim metrics from the approved render */
+  nav { width:240px; border:1px solid var(--border-subtle); border-radius:8px; background:var(--bg-raised); padding:12px; flex:none; }
+  .wordmark { display:flex; align-items:center; gap:8px; padding:6px 10px 16px; font-size:14px; font-weight:600; letter-spacing:-.01em; }
+  .wordmark .mark { width:16px; height:16px; border-radius:4px; background:var(--text); color:var(--bg-app); display:flex; align-items:center; justify-content:center; font-family:'Geist Mono',monospace; font-size:10px; font-weight:500; }
+  .scope { display:flex; align-items:center; gap:8px; height:32px; padding:0 8px 0 10px; border:1px solid var(--border); border-radius:6px; background:var(--bg-app); cursor:pointer; }
+  .scope .lbl { font-size:12px; color:var(--text-faint); }
+  .scope .val { font-weight:500; }
+  .scope .car { margin-left:auto; color:var(--text-faint); font-size:10px; }
+  .grp { margin-top:16px; }
+  .grp .gh { font-size:12px; color:var(--text-faint); padding:0 10px; margin-bottom:4px; letter-spacing:.01em; }
+  .navlist { display:flex; flex-direction:column; gap:1px; }
+  .navlist a { display:flex; align-items:center; gap:8px; height:30px; padding:0 10px; border-radius:6px; color:var(--text-muted); text-decoration:none; position:relative; }
+  .navlist a:hover { background:var(--bg-hover); color:var(--text); }
+  .navlist a.active { background:var(--bg-active); color:var(--text); font-weight:500; }
+  .navlist a.active::before { content:''; position:absolute; left:0; top:7px; bottom:7px; width:2px; border-radius:1px; background:var(--text); }
+  .navlist .n { margin-left:auto; font-size:12px; color:var(--text-faint); font-variant-numeric:tabular-nums; }
+  .navlist a.empty { color:var(--text-faint); }
+  .navlist a.locked { color:var(--text-faint); }
+  .navlist a.locked .n.lock { font-size:11px; border:1px solid var(--border); border-radius:4px; padding:0 5px; color:var(--text-faint); }
+  .kbd { margin-top:16px; padding:0 10px; font-size:12px; color:var(--text-faint); display:flex; gap:10px; }
+  .kbd b { font-family:'Geist Mono',monospace; font-weight:400; color:var(--text-muted); }
+
+  .why { max-width:460px; }
+  .why p { color:var(--text-muted); margin-bottom:12px; }
+  .why b { color:var(--text); font-weight:500; }
+  table { border-collapse:collapse; width:100%; margin-top:8px; background:var(--bg-raised); border:1px solid var(--border-subtle); border-radius:8px; }
+  th { text-align:left; font-size:12px; font-weight:400; color:var(--text-faint); padding:10px 12px 8px; border-bottom:1px solid var(--border-subtle); }
+  td { padding:9px 12px; border-bottom:1px solid var(--border-subtle); color:var(--text-muted); font-size:12px; }
+  tr:last-child td { border-bottom:none; }
+  td b { color:var(--text); font-weight:500; }
+</style>
+</head>
+<body>
+
+<h1>Nav grouping — 26 surfaces in a 240px rail</h1>
+<p class="sub">
+  The locked design lists <b>7</b> flat nav items. Research found <b>26</b> configurable
+  surfaces. A flat list would bury the four the owner actually uses
+  (<code>skills 53 · plugins 11 · commands 3 · agents 1</code> — everything else is empty here).
+  Grouping by <b>what you are changing</b>, with live counts, keeps the rail scannable and makes
+  emptiness informative rather than noisy.
+</p>
+
+<div class="cols">
+  <nav>
+    <div class="wordmark"><span class="mark">cs</span>claude-stack</div>
+    <div class="scope"><span class="lbl">scope</span><span class="val">Global</span><span class="car">▾</span></div>
+
+    <div class="grp">
+      <div class="gh">Capabilities</div>
+      <div class="navlist">
+        <a class="active">Skills <span class="n">53</span></a>
+        <a>Plugins <span class="n">11</span></a>
+        <a>Commands <span class="n">3</span></a>
+        <a>Agents <span class="n">1</span></a>
+        <a class="empty">Workflows <span class="n">0</span></a>
+      </div>
+    </div>
+
+    <div class="grp">
+      <div class="gh">Connections</div>
+      <div class="navlist">
+        <a>MCP <span class="n">2</span></a>
+        <a class="empty">LSP <span class="n">0</span></a>
+        <a class="empty">Monitors <span class="n">0</span></a>
+        <a class="empty">Channels <span class="n">0</span></a>
+      </div>
+    </div>
+
+    <div class="grp">
+      <div class="gh">Behaviour</div>
+      <div class="navlist">
+        <a>Hooks <span class="n">1</span></a>
+        <a>Permissions <span class="n">4</span></a>
+        <a>Memory <span class="n">2</span></a>
+        <a>Model <span class="n">·</span></a>
+      </div>
+    </div>
+
+    <div class="grp">
+      <div class="gh">Appearance</div>
+      <div class="navlist">
+        <a class="empty">Output styles <span class="n">0</span></a>
+        <a class="empty">Statusline <span class="n">·</span></a>
+        <a class="empty">Theme &amp; keys <span class="n">·</span></a>
+      </div>
+    </div>
+
+    <div class="grp">
+      <div class="gh">System</div>
+      <div class="navlist">
+        <a>Settings <span class="n">16</span></a>
+        <a>Marketplaces <span class="n">5</span></a>
+        <a>Worktrees <span class="n">·</span></a>
+        <a class="locked">Policy <span class="n lock">locked</span></a>
+      </div>
+    </div>
+
+    <div class="kbd"><span><b>⌘K</b> palette</span><span><b>j/k</b> move</span></div>
+  </nav>
+
+  <div class="why">
+    <h2>Why grouped, not flat</h2>
+    <p class="h2sub">Five groups, none larger than five items. The rail stays one screen with no scrolling.</p>
+
+    <p><b>Grouped by what you are changing</b>, not by file format. "Capabilities" is what Claude
+      can <i>do</i>; "Connections" is what it can <i>reach</i>; "Behaviour" is how it <i>acts</i>.
+      That is the question a user actually arrives with.</p>
+
+    <p><b>Counts make emptiness informative.</b> A dimmed <code>0</code> says "supported, nothing
+      here yet" — which is the honest state for 5 of the surfaces on this machine. Blank panels
+      would read as broken.</p>
+
+    <p><b>Policy carries a lock, not a hide.</b> Managed settings are read-only; showing them
+      greyed with a lock is the honest-constraints rule applied to the nav itself.</p>
+
+    <p><b>Runtime surfaces are absent by design.</b> Transcripts, agent memory, auto memory and
+      session workflow scripts are Claude-written. They surface inside a detail panel as context,
+      never as an editable nav destination — that separation is what stops a data-loss bug.</p>
+
+    <table>
+      <thead><tr><th>Rejected</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td><b>Flat 26</b></td><td>Rail scrolls; the 4 real items sit among 22 empties</td></tr>
+        <tr><td><b>Keep 7, bury rest in Settings</b></td><td>Hides 19 surfaces behind a generic label — the opposite of a control surface</td></tr>
+        <tr><td><b>Group by file type</b></td><td>Users do not think "which of these is JSON"</td></tr>
+        <tr><td><b>Hide empty surfaces</b></td><td>Undiscoverable; you cannot create what you cannot see</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+</body>
+</html>
