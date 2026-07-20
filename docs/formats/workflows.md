@@ -295,6 +295,128 @@ const fence = s => `<<<UNTRUSTED\n${String(s ?? '').replace(/<<<UNTRUSTED|UNTRUS
 
 ---
 
+## 3.5 The RUNTIME location — `~/.claude/projects/<enc>/<session-uuid>/workflows/`
+
+> Correction to §0's "no workflows exist on this machine": that is true of the **config**
+> locations only. A second, **runtime** location exists and is heavily populated here —
+> **30 session directories**, 1,910 files. Everything below was inspected **read-only**.
+
+Every `Workflow` invocation persists artifacts under the session directory, which lives inside
+`~/.claude/projects/` — the tree [`transcripts.md`](./transcripts.md) already governs. The
+same path-encoding rules apply: the directory name is the **lossy** `[^A-Za-z0-9] → -`
+encoding of the cwd (so it cannot be inverted; get real paths from record fields), and in a
+worktree it encodes the *worktree* path while the session's `cwd` field holds the git root.
+
+### 3.5.1 Layout
+
+```
+~/.claude/projects/<encoded-cwd>/<session-uuid>/workflows/
+├── wf_<runid>.json                     # run record — 39 on this machine
+├── wf_<runid>/                         # per-run artifact dir — 35 here
+│   ├── journal.jsonl                   # the resume journal (35)
+│   ├── agent-<id>.jsonl                # per-subagent transcript
+│   └── agent-<id>.meta.json            # per-subagent metadata
+└── scripts/                            # 12 dirs
+    └── <workflow-name>-wf_<runid>.js   # the persisted script
+```
+
+Answering the question directly: **yes, `journal.jsonl` and `agent-*.jsonl` live here.** File
+census across all 30 directories: **943 `.json`, 939 `.jsonl`, 28 `.js`**. Note these are
+*workflow* subagent transcripts and are distinct from the `subagents/agent-*.jsonl` that sit
+beside them at session level for ordinary (non-workflow) delegations.
+
+### 3.5.2 The run record `wf_<runid>.json`
+
+Keys observed across the corpus:
+
+| Key | Type | Notes |
+|---|---|---|
+| `runId` | string | `wf_<hex>-<hex>`, matching the tool's `^wf_[a-z0-9-]{6,}$` resume handle |
+| `taskId`, `timestamp`, `startTime`, `durationMs` | — | |
+| `script` | string | **the full script text, embedded** — records run to ~140 KB |
+| `scriptPath` | string | absolute path to the script (see §3.5.4) |
+| `args` | **string** or absent | see §3.5.5 |
+| `workflowName` | string | the `meta.name` |
+| `phases` | array | the `meta.phases`, verbatim |
+| `status` | enum | observed: `completed` (31), `failed` (6), `killed` (2) |
+| `result`, `summary`, `logs`, `workflowProgress` | — | outputs |
+| `agentCount`, `totalTokens`, `totalToolCalls`, `defaultModel` | — | **analytics, pre-aggregated** |
+
+**Analytics relevance.** `totalTokens` / `totalToolCalls` / `agentCount` / `durationMs` /
+`status` are already computed per run — no transcript mining needed, extending `README.md`
+§1.6's "analytics is cheaper than the spec assumed" finding to this surface. One real record:
+9 agents, 513,583 tokens, 110 tool calls, 449 s. If per-workflow cost reporting is ever built,
+read these records; do not parse `journal.jsonl`.
+
+### 3.5.3 Tier: **runtime — display only, never write** (confirmed, not assumed)
+
+Confirmed rather than inherited, as asked:
+
+1. **Location.** It is inside `~/.claude/projects/`, already on `transcripts.md`'s never-write
+   list. That alone is dispositive.
+2. **Ownership.** These files are written by the workflow runtime during execution;
+   `journal.jsonl` is appended live (`workflow journal started-append failed` /
+   `result-append failed` are real error strings). ~17 live sessions may be appending now.
+3. **Function.** `journal.jsonl` is what makes `resumeFromRunId` work — completed `agent()`
+   calls return cached results. Editing it corrupts resume for a run in progress.
+4. **Derivation.** The script here is a *copy*; the editable original is `scriptPath` (§3.5.4).
+
+So the tier split is:
+
+| Location | Tier | ccstack |
+|---|---|---|
+| `~/.claude/workflows/`, `<repo>/.claude/workflows/` | **config** | list, view, rename, enable/disable, delete (§8) |
+| `~/.claude/projects/<enc>/<uuid>/workflows/` | **runtime** | **display only — never write, never delete** |
+
+Deletion is excluded too: it is not ccstack's state to reclaim, and removing a `journal.jsonl`
+silently breaks resume for a live run. Cleanup belongs to `cleanupPeriodDays`.
+
+### 3.5.4 Promotion: how a run becomes a saved workflow
+
+The runtime location is **not** an input to the loader — §1's loader reads only `workflows/`
+config directories and never walks `~/.claude/projects/`. So a persisted script is **not** a
+workflow until it is copied out. Two paths:
+
+- **`/workflows` → select run → `s`.** Claude Code writes the script into
+  `.claude/workflows/` or `~/.claude/workflows/`, and it becomes `/<meta.name>` **next
+  session** (§1.2 — no watcher).
+- **Iterate in place.** The tool's own guidance: *"To iterate, edit that file with Write/Edit
+  and re-invoke Workflow with the same `scriptPath`."* This mutates the file at `scriptPath`,
+  not the runtime copy.
+
+Persisted scripts **do carry a full `meta` block** — verified on disk — so a promoted script is
+loadable as-is, provided it is renamed to end in `.js` (the runtime filename
+`<name>-wf_<runid>.js` already does).
+
+**ccstack should offer "promote this run to a saved workflow"**: read the runtime script,
+**write a new file into a config directory**, and leave the runtime copy untouched. That is a
+write to config, not to runtime, so it respects the tier. Derive the filename from `meta.name`,
+warning that `meta.name` — not the filename — decides the command (§2.5), and check for an
+existing workflow of that name first.
+
+**`scriptPath` may point anywhere.** In the corpus it points at
+`/Users/maverick/code/discussions/workflow-improvement-audit/audit.workflow.js` — a
+hand-authored file in an ordinary project directory, in neither the config nor the runtime tree.
+Workflows can be run from arbitrary paths via `{scriptPath}` without ever being installed.
+ccstack must treat `scriptPath` as **informational**: display it, resolve it for a "reveal in
+folder" affordance, but never assume it is under a scope it manages, and never write to it.
+
+### 3.5.5 `args` is serialized as a **string** in the record
+
+Of 40 records sampled: 33 absent, **7 a JSON string** — never a parsed object. This is why every
+script in the official plugin corpus opens with defensive normalization (§3.1):
+
+```js
+const ARGS = typeof args === 'string' ? (() => { try { return JSON.parse(args) } catch { return args } })() : args
+```
+
+So the docs' *"Claude passes the list as structured data, so the script can call array and object
+methods on `args` directly"* is **not reliably true** — Anthropic's own workflows defend against
+it. ccstack must `JSON.parse` defensively when displaying `args` from a run record, and should
+not present the doc's claim as a guarantee.
+
+---
+
 ## 4. The runtime API (what a script may call)
 
 Injected into the VM context and **frozen**; the script has no other capabilities.
