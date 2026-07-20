@@ -1,0 +1,363 @@
+<title>ccstack — configuration surface review</title>
+<style>
+  /* Tokens are NOT invented — copied from the locked design-guidelines.md so this
+     review looks like the app it describes. Light is the documented secondary mapping. */
+  :root {
+    --bg-app:#FAFAFA; --bg-raised:#FFFFFF; --bg-hover:#F2F2F3; --bg-active:#EBEBEC;
+    --border-subtle:#EBEBEC; --border:#E0E0E2; --border-strong:#C9C9CC;
+    --text:#1A1A1E; --text-muted:#6E6E76; --text-faint:#9B9BA3;
+    --ok:#16A34A; --warn:#D97706; --danger:#DC2626; --focus:#0070F3;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg-app:#0A0A0B; --bg-raised:#141415; --bg-hover:#1D1D1F; --bg-active:#232326;
+      --border-subtle:#232326; --border:#2E2E31; --border-strong:#3E3E42;
+      --text:#EDEDEF; --text-muted:#A0A0A8; --text-faint:#6E6E76;
+      --ok:#4ADE80; --warn:#FBBF24; --danger:#F87171;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg-app:#0A0A0B; --bg-raised:#141415; --bg-hover:#1D1D1F; --bg-active:#232326;
+    --border-subtle:#232326; --border:#2E2E31; --border-strong:#3E3E42;
+    --text:#EDEDEF; --text-muted:#A0A0A8; --text-faint:#6E6E76;
+    --ok:#4ADE80; --warn:#FBBF24; --danger:#F87171;
+  }
+  :root[data-theme="light"] {
+    --bg-app:#FAFAFA; --bg-raised:#FFFFFF; --bg-hover:#F2F2F3; --bg-active:#EBEBEC;
+    --border-subtle:#EBEBEC; --border:#E0E0E2; --border-strong:#C9C9CC;
+    --text:#1A1A1E; --text-muted:#6E6E76; --text-faint:#9B9BA3;
+    --ok:#16A34A; --warn:#D97706; --danger:#DC2626;
+  }
+
+  * { box-sizing:border-box; }
+  body {
+    background:var(--bg-app); color:var(--text); font-family:var(--sans);
+    font-size:14px; line-height:1.5; -webkit-font-smoothing:antialiased;
+    margin:0; padding:40px 28px 72px;
+  }
+  .wrap { max-width:1060px; margin:0 auto; display:flex; flex-direction:column; gap:40px; }
+
+  /* header */
+  header { display:flex; flex-direction:column; gap:10px; }
+  .brand { display:flex; align-items:center; gap:9px; font-size:14px; font-weight:600; letter-spacing:-.01em; }
+  .brand .mark { width:18px; height:18px; border-radius:5px; background:var(--text); color:var(--bg-app);
+    display:flex; align-items:center; justify-content:center; font-family:var(--mono); font-size:10px; }
+  h1 { font-size:26px; line-height:1.2; font-weight:600; letter-spacing:-.02em; margin:0; text-wrap:balance; }
+  .lede { color:var(--text-muted); max-width:66ch; margin:0; }
+  .lede b { color:var(--text); font-weight:500; }
+
+  .stats { display:flex; flex-wrap:wrap; gap:8px; margin-top:4px; }
+  .stat { border:1px solid var(--border); border-radius:6px; padding:7px 11px; background:var(--bg-raised);
+    display:flex; align-items:baseline; gap:7px; }
+  .stat .v { font-weight:600; font-variant-numeric:tabular-nums; }
+  .stat .k { font-size:12px; color:var(--text-faint); }
+
+  section { display:flex; flex-direction:column; gap:14px; }
+  h2 { font-size:12px; font-weight:500; letter-spacing:.06em; text-transform:uppercase;
+    color:var(--text-faint); margin:0; padding-bottom:9px; border-bottom:1px solid var(--border-subtle); }
+  .note { color:var(--text-muted); margin:0; max-width:66ch; font-size:13px; }
+  .note b { color:var(--text); font-weight:500; }
+
+  /* surface cards */
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:10px; }
+  .card { border:1px solid var(--border-subtle); border-radius:8px; background:var(--bg-raised);
+    padding:13px 14px; display:flex; flex-direction:column; gap:9px; }
+  .card .top { display:flex; align-items:center; gap:8px; }
+  .card .nm { font-weight:600; font-size:14px; }
+  .card .ct { margin-left:auto; font-family:var(--mono); font-size:12px; color:var(--text-faint);
+    font-variant-numeric:tabular-nums; }
+  .rowline { display:flex; gap:8px; font-size:12px; align-items:baseline; }
+  .rowline .lbl { color:var(--text-faint); width:62px; flex:none; }
+  .rowline .val { color:var(--text-muted); }
+  .rowline .val code { font-family:var(--mono); font-size:11px; color:var(--text); }
+  .find { font-size:12px; color:var(--text-muted); border-top:1px solid var(--border-subtle);
+    padding-top:8px; margin-top:1px; }
+  .find b { color:var(--text); font-weight:500; }
+
+  /* chips */
+  .chip { display:inline-flex; align-items:center; height:19px; padding:0 7px; border-radius:4px;
+    font-size:11px; font-weight:500; border:1px solid var(--border); color:var(--text-muted); white-space:nowrap; }
+  .chip.live { color:var(--ok); border-color:color-mix(in srgb, var(--ok) 34%, transparent); }
+  .chip.reload { color:var(--warn); border-color:color-mix(in srgb, var(--warn) 34%, transparent); }
+  .chip.session { color:var(--danger); border-color:color-mix(in srgb, var(--danger) 34%, transparent); }
+  .chip.ro { color:var(--text-faint); border-style:dashed; }
+
+  /* tables */
+  .tw { overflow-x:auto; border:1px solid var(--border-subtle); border-radius:8px; background:var(--bg-raised); }
+  table { border-collapse:collapse; width:100%; font-size:13px; min-width:560px; }
+  th { text-align:left; font-size:11px; font-weight:500; letter-spacing:.05em; text-transform:uppercase;
+    color:var(--text-faint); padding:11px 13px; border-bottom:1px solid var(--border-subtle); white-space:nowrap; }
+  td { padding:11px 13px; border-bottom:1px solid var(--border-subtle); color:var(--text-muted); vertical-align:top; }
+  tr:last-child td { border-bottom:none; }
+  td b { color:var(--text); font-weight:500; }
+  td code, .note code { font-family:var(--mono); font-size:12px; color:var(--text);
+    background:var(--bg-hover); padding:1px 5px; border-radius:4px; }
+
+  /* tier legend */
+  .tiers { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:10px; }
+  .tier { border:1px solid var(--border-subtle); border-left-width:2px; border-radius:8px;
+    background:var(--bg-raised); padding:12px 14px; display:flex; flex-direction:column; gap:5px; }
+  .tier.edit { border-left-color:var(--ok); }
+  .tier.ro { border-left-color:var(--text-faint); }
+  .tier.rt { border-left-color:var(--danger); }
+  .tier .t { font-weight:600; font-size:13px; }
+  .tier .d { font-size:12px; color:var(--text-muted); }
+
+  /* findings */
+  .finds { display:flex; flex-direction:column; gap:9px; }
+  .f { border:1px solid var(--border-subtle); border-radius:8px; background:var(--bg-raised);
+    padding:13px 15px; display:flex; flex-direction:column; gap:6px; }
+  .f .h { display:flex; align-items:center; gap:9px; flex-wrap:wrap; }
+  .f .t { font-weight:600; font-size:13px; }
+  .f .b { font-size:13px; color:var(--text-muted); margin:0; }
+  .f .b b { color:var(--text); font-weight:500; }
+  .sev { font-size:11px; font-weight:500; padding:1px 7px; border-radius:4px; border:1px solid; }
+  .sev.hi { color:var(--danger); border-color:color-mix(in srgb, var(--danger) 34%, transparent); }
+  .sev.md { color:var(--warn); border-color:color-mix(in srgb, var(--warn) 34%, transparent); }
+  .src { margin-left:auto; font-family:var(--mono); font-size:11px; color:var(--text-faint); }
+
+  footer { border-top:1px solid var(--border-subtle); padding-top:18px; color:var(--text-faint); font-size:12px; }
+  footer b { color:var(--text-muted); font-weight:500; }
+  @media (max-width:600px){ body{padding:28px 16px 56px;} h1{font-size:22px;} .rowline .lbl{width:56px;} }
+</style>
+
+<div class="wrap">
+
+<header>
+  <div class="brand"><span class="mark">cs</span>claude-stack</div>
+  <h1>Configuration surface review</h1>
+  <p class="lede">
+    Everything Claude Code <b>2.1.215</b> lets you configure, verified against the shipped binary
+    rather than the docs alone. This is the checklist the build plan was written from — review it
+    before we start, because the app's nav, type model, and safety rules all derive from it.
+  </p>
+  <div class="stats">
+    <div class="stat"><span class="v">29</span><span class="k">reference docs</span></div>
+    <div class="stat"><span class="v">15,069</span><span class="k">lines</span></div>
+    <div class="stat"><span class="v">26</span><span class="k">surfaces</span></div>
+    <div class="stat"><span class="v">30</span><span class="k">hook events</span></div>
+    <div class="stat"><span class="v">125</span><span class="k">settings keys</span></div>
+    <div class="stat"><span class="v">6</span><span class="k">doc errors found</span></div>
+  </div>
+</header>
+
+<section>
+  <h2>Tiers — enforced in the type system, not the UI</h2>
+  <p class="note">
+    Every surface is classified before anything else. A surface in the wrong tier is a
+    <b>data-loss bug</b>, so the compiler enforces this: a runtime surface has no write path
+    that can compile.
+  </p>
+  <div class="tiers">
+    <div class="tier edit">
+      <span class="t">Editable config</span>
+      <span class="d">ccstack owns the write path. Every change is dry-run diffed first.</span>
+    </div>
+    <div class="tier ro">
+      <span class="t">Read-only policy</span>
+      <span class="d">Managed settings. Rendered locked, never editable — showing them greyed is the honest-constraints rule applied to the nav.</span>
+    </div>
+    <div class="tier rt">
+      <span class="t">Runtime — Claude writes</span>
+      <span class="d">Agent memory, auto memory, transcripts, session workflow scripts. Display only; never write, never delete.</span>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Surfaces — what each is, and when a change takes effect</h2>
+  <p class="note">
+    Counts are from this machine. Timing chips are the honest effect status the UI must show:
+    <span class="chip live">live</span> applies immediately ·
+    <span class="chip reload">reload</span> needs <code>/reload-plugins</code> or a plugin reload ·
+    <span class="chip session">new session</span> ·
+    <span class="chip ro">read-only</span>
+  </p>
+  <div class="grid">
+
+    <div class="card">
+      <div class="top"><span class="nm">Skills</span><span class="chip live">live</span><span class="ct">53</span></div>
+      <div class="rowline"><span class="lbl">Toggle</span><span class="val"><code>skillOverrides</code> — 4 states, per scope</span></div>
+      <div class="rowline"><span class="lbl">Files</span><span class="val"><code>skills/&lt;name&gt;/SKILL.md</code></span></div>
+      <p class="find"><b>Corrects a locked decision.</b> A native per-skill toggle exists — the spec said it didn't. Makes the headline control non-destructive. Does not reach plugin skills.</p>
+    </div>
+
+    <div class="card">
+      <div class="top"><span class="nm">Plugins</span><span class="chip reload">reload</span><span class="ct">11</span></div>
+      <div class="rowline"><span class="lbl">Toggle</span><span class="val"><code>enabledPlugins</code> — tri-state</span></div>
+      <div class="rowline"><span class="lbl">Files</span><span class="val"><code>settings.json</code>, <code>installed_plugins.json</code></span></div>
+      <p class="find"><b>true / false / absent are three different things.</b> Install scope and enablement scope are independent axes, and enablement is cwd-dependent.</p>
+    </div>
+
+    <div class="card">
+      <div class="top"><span class="nm">Settings</span><span class="chip live">live</span><span class="ct">125 keys</span></div>
+      <div class="rowline"><span class="lbl">Merge</span><span class="val">5 tiers; per-key merge class</span></div>
+      <div class="rowline"><span class="lbl">Files</span><span class="val"><code>settings.json</code>, <code>.local.json</code></span></div>
+      <p class="find">Arrays concat+dedupe, open maps deep-merge per key, scalars override. All rules <b>empirically pinned</b> — none inferred.</p>
+    </div>
+
+    <div class="card">
+      <div class="top"><span class="nm">Hooks</span><span class="chip live">live</span><span class="ct">30 events</span></div>
+      <div class="rowline"><span class="lbl">Types</span><span class="val">command · http · mcp_tool · prompt · agent</span></div>
+      <div class="rowline"><span class="lbl">Merge</span><span class="val">union across scopes</span></div>
+      <p class="find"><b>Settings hooks live-reload</b> — the spec said new session. Dedup key includes <code>if</code>, refuting the docs; the documented rule under-reports Anthropic's own plugin by four handlers.</p>
+    </div>
+
+    <div class="card">
+      <div class="top"><span class="nm">MCP</span><span class="chip session">new session</span><span class="ct">2</span></div>
+      <div class="rowline"><span class="lbl">Files</span><span class="val"><code>.mcp.json</code> · <code>~/.claude.json</code></span></div>
+      <div class="rowline"><span class="lbl">Status</span><span class="val">4-state enum, not a boolean</span></div>
+      <p class="find"><code>~/.claude.json</code> is <b>never written</b> — it holds credentials and verbatim prompt text, and live sessions rewrite it constantly.</p>
+    </div>
+
+    <div class="card">
+      <div class="top"><span class="nm">Permissions</span><span class="chip live">live</span><span class="ct">4 rules</span></div>
+      <div class="rowline"><span class="lbl">Arrays</span><span class="val">allow · deny · ask</span></div>
+      <div class="rowline"><span class="lbl">Mode</span><span class="val"><code>defaultMode: "auto"</code></span></div>
+      <p class="find"><b>Auto mode silently drops wildcarded allow rules.</b> Your <code>Bash(python:*)</code> is inert right now — so the effective view must be mode-parameterized.</p>
+    </div>
+
+    <div class="card">
+      <div class="top"><span class="nm">Agents</span><span class="chip live">live</span><span class="ct">1</span></div>
+      <div class="rowline"><span class="lbl">Toggle</span><span class="val">file move — no native toggle</span></div>
+      <div class="rowline"><span class="lbl">Files</span><span class="val"><code>agents/&lt;name&gt;.md</code></span></div>
+      <p class="find">Agents live-reload, which the summary sheet omitted. Duplicate names load non-deterministically — ccstack reports the ambiguity and never guesses.</p>
+    </div>
+
+    <div class="card">
+      <div class="top"><span class="nm">Commands</span><span class="chip live">live</span><span class="ct">3</span></div>
+      <div class="rowline"><span class="lbl">Files</span><span class="val"><code>commands/*.md</code></span></div>
+      <div class="rowline"><span class="lbl">Status</span><span class="val">same mechanism as skills</span></div>
+      <p class="find">Legacy but functional. The app should offer the migration to <code>skills/</code> rather than silently preferring one.</p>
+    </div>
+
+    <div class="card">
+      <div class="top"><span class="nm">Workflows</span><span class="chip session">next session</span><span class="ct">0</span></div>
+      <div class="rowline"><span class="lbl">Files</span><span class="val"><code>workflows/*.js</code></span></div>
+      <div class="rowline"><span class="lbl">Runtime</span><span class="val">sandboxed VM</span></div>
+      <p class="find"><b>JavaScript, not markdown.</b> Every other surface here is markdown or JSON — assuming the <code>SKILL.md</code> shape would have shipped a broken editor.</p>
+    </div>
+
+    <div class="card">
+      <div class="top"><span class="nm">Memory</span><span class="chip session">new session</span><span class="ct">2</span></div>
+      <div class="rowline"><span class="lbl">Files</span><span class="val"><code>CLAUDE.md</code> · <code>rules/*.md</code></span></div>
+      <div class="rowline"><span class="lbl">Imports</span><span class="val"><code>@import</code>, max 4 hops</span></div>
+      <p class="find">Path-scoped rules via <code>paths:</code> frontmatter load on demand. Auto-memory is Claude-written and display-only.</p>
+    </div>
+
+    <div class="card">
+      <div class="top"><span class="nm">Output styles</span><span class="chip session">/clear</span><span class="ct">0</span></div>
+      <div class="rowline"><span class="lbl">Files</span><span class="val"><code>output-styles/*.md</code></span></div>
+      <div class="rowline"><span class="lbl">Select</span><span class="val"><code>outputStyle</code> setting</span></div>
+      <p class="find">Replaces the system prompt — the highest-impact edit in the app. Read-once, so the chip must say <code>/clear</code>, not live.</p>
+    </div>
+
+    <div class="card">
+      <div class="top"><span class="nm">Statusline</span><span class="chip live">live</span><span class="ct">—</span></div>
+      <div class="rowline"><span class="lbl">Config</span><span class="val"><code>statusLine</code> object</span></div>
+      <div class="rowline"><span class="lbl">Contract</span><span class="val">stdin JSON → stdout</span></div>
+      <p class="find"><b>Fails silently.</b> A non-zero exit hides the whole row with no error. That makes a "test this status line" action real value the CLI can't offer.</p>
+    </div>
+
+    <div class="card">
+      <div class="top"><span class="nm">Marketplaces</span><span class="chip reload">reload</span><span class="ct">5</span></div>
+      <div class="rowline"><span class="lbl">Sources</span><span class="val">github · git · <code>file:///</code></span></div>
+      <div class="rowline"><span class="lbl">Deps</span><span class="val">version-constrained</span></div>
+      <p class="find">Plugins declare dependencies. Disabling one another needs is <b>refused by the CLI</b> — but nothing validates a settings file, so the app must enforce it itself.</p>
+    </div>
+
+    <div class="card">
+      <div class="top"><span class="nm">Model</span><span class="chip session">/model</span><span class="ct">—</span></div>
+      <div class="rowline"><span class="lbl">Keys</span><span class="val"><code>model</code> · <code>fallbackModel</code></span></div>
+      <div class="rowline"><span class="lbl">Merge</span><span class="val"><code>fallbackModel</code> does not merge</span></div>
+      <p class="find">Read-once keys. A picker that implies an instant change would be lying — the chip says <code>/model</code>.</p>
+    </div>
+
+    <div class="card">
+      <div class="top"><span class="nm">LSP · Monitors · Channels</span><span class="chip session">new session</span><span class="ct">0</span></div>
+      <div class="rowline"><span class="lbl">Files</span><span class="val"><code>.lsp.json</code> · <code>monitors.json</code></span></div>
+      <div class="rowline"><span class="lbl">State</span><span class="val">supported, none configured</span></div>
+      <p class="find">Empty here. The app shows these as <b>"supported, nothing here yet"</b> with a create action — a blank panel would read as broken.</p>
+    </div>
+
+    <div class="card">
+      <div class="top"><span class="nm">Managed policy</span><span class="chip ro">read-only</span><span class="ct">locked</span></div>
+      <div class="rowline"><span class="lbl">Files</span><span class="val"><code>managed-settings.json</code></span></div>
+      <div class="rowline"><span class="lbl">Rank</span><span class="val">beats every other scope</span></div>
+      <p class="find">Shown with a lock rather than hidden. A value you cannot change should still be a value you can see.</p>
+    </div>
+
+  </div>
+</section>
+
+<section>
+  <h2>Audit — the app finds setup problems the CLI can't show</h2>
+  <p class="note">
+    Each of these is real and live in your own configuration. They are instances of general
+    classes — duplicate identity, silently-inert config, dangling reference — so the app detects
+    them for anyone, rather than us fixing three files by hand.
+  </p>
+  <div class="finds">
+    <div class="f">
+      <div class="h"><span class="sev hi">breaks work</span><span class="t">Four agent names collide in <code>wok</code></span><span class="src">agents.md §1.2</span></div>
+      <p class="b"><code>report-validator</code>, <code>report-generator</code>, <code>github-agent</code> and <code>slack-agent</code> each exist twice, under <code>oncall/</code> and <code>rm/</code>. They are genuinely different agents, but <b>only one of each pair ever loads</b> — chosen by filesystem read order. The app reports the ambiguity and offers a rename; it never guesses a winner, because the winner is undefined.</p>
+    </div>
+    <div class="f">
+      <div class="h"><span class="sev hi">silently inert</span><span class="t">Auto mode is disabling your own permission rules</span><span class="src">permissions.md §3.3</span></div>
+      <p class="b">With <code>defaultMode: "auto"</code>, Claude Code drops wildcarded interpreter allows for the duration — so <code>Bash(python:*)</code> and <code>Bash(node:*)</code> are <b>not active right now</b>. Any view that lists them as live is wrong, which is why the effective config is computed per mode, not just per scope.</p>
+    </div>
+    <div class="f">
+      <div class="h"><span class="sev md">dangling</span><span class="t">A plugin is enabled from a marketplace that no longer exists</span><span class="src">plugins.md §7.4</span></div>
+      <p class="b"><code>frontend-design@claude-code-plugins</code> is set to true in <code>scaleup-studio/website</code>, but that marketplace was renamed to <code>claude-plugins-official</code>. The key does nothing. The app flags orphaned references and offers to remove the stale key.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Where the docs were wrong</h2>
+  <p class="note">
+    Six errors found by checking the shipped binary instead of trusting documentation. Each would
+    have become a bug months into the build.
+  </p>
+  <div class="tw">
+    <table>
+      <thead><tr><th>Documented</th><th>Actually</th><th>Cost of believing it</th></tr></thead>
+      <tbody>
+        <tr><td>No native per-skill toggle</td><td><b><code>skillOverrides</code>, 4 states, per scope</b></td><td>Shipping a risky directory-move as the core control</td></tr>
+        <tr><td>Hooks need a new session</td><td><b>Settings hooks live-reload</b></td><td>Telling users to restart for nothing</td></tr>
+        <tr><td>Hook dedup is <code>command</code>+<code>args</code></td><td><b><code>if</code> is part of the key</b></td><td>Under-reporting Anthropic's own plugin by four handlers</td></tr>
+        <tr><td><code>prompt</code>/<code>agent</code>/<code>mcp_tool</code> not deduped</td><td><b>They are deduped</b></td><td>Wrong effective hook set</td></tr>
+        <tr><td>Matcher objects support <code>when</code></td><td><b>No such form exists</b></td><td>An editor emitting configs Claude Code rejects</td></tr>
+        <tr><td>Dependencies are bare names</td><td><b><code>name@marketplace</code> also valid</b></td><td>A parser rejecting valid manifests</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <h2>The rules these findings impose</h2>
+  <p class="note">Acceptance criteria in the frozen plan, not guidelines. A unit that violates one is not done.</p>
+  <div class="tw">
+    <table>
+      <thead><tr><th>Rule</th><th>Because</th></tr></thead>
+      <tbody>
+        <tr><td><b>Never write <code>~/.claude.json</code></b></td><td>Holds OAuth credentials and verbatim prompt text; live sessions rewrite it constantly. Excluded from backups too.</td></tr>
+        <tr><td><b>Tier lives in the type system</b></td><td>A runtime surface must have no write path that compiles. Wrong tier is data loss, not a lint warning.</td></tr>
+        <tr><td><b>No module calls <code>homedir()</code></b></td><td>The config root is configurable, so the whole app can be tested against fixtures instead of your live setup.</td></tr>
+        <tr><td><b>Effective config is scope <i>and</i> mode</b></td><td>Auto mode drops rules. A value without provenance and mode is a guess presented as fact.</td></tr>
+        <tr><td><b>Every mutation is dry-run first</b></td><td>The diff is the product. Apply is a separate, explicit act.</td></tr>
+        <tr><td><b>Reimplement the dependency guard</b></td><td>The CLI refuses unsafe disables; settings files have no validator. Writing settings directly means inheriting that responsibility.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<footer>
+  Verified against Claude Code <b>2.1.215</b> on 2026-07-20 · 29 reference docs, cross-audited for
+  contradictions · claims checked against the shipped binary where docs and reality disagreed ·
+  research conducted read-only, live configuration unchanged throughout.
+</footer>
+
+</div>

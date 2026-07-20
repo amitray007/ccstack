@@ -7,6 +7,49 @@
 
 ---
 
+## D7 — Audit is a product surface, not a chore list · 2026-07-20
+
+**Decision.** The setup problems research found in the owner's live config become an **Audit**
+surface in the app, not a to-do list for the owner. Ships as a first-class nav destination.
+
+**Why.** Three real defects were found, all invisible from the CLI:
+- 4 agent name collisions in `wok/.claude/agents/` (only one of each pair loads, chosen by
+  filesystem read order — ccstack must report the ambiguity, never guess a winner)
+- `defaultMode: "auto"` silently dropping the owner's `Bash(python:*)` / `Bash(node:*)` rules
+- a stale `enabledPlugins` key pointing at a renamed marketplace
+
+Fixing these by hand would waste the finding. Each is an *instance of a class* the app can
+detect for anyone: duplicate identity, silently-inert config, dangling reference.
+
+**Consequences.** Audit gets a nav row under System. Detectors are built as the read-path units
+land — each read unit contributes its checks, rather than Audit being a separate late unit.
+Every finding needs: what is wrong, evidence, which scope, and (where one exists) a fix action
+routed through the normal dry-run diff. Findings ccstack cannot safely auto-fix say so.
+
+**Not in the first build:** the fix *actions* (FS-2). Detection first, remediation after the
+materializer.
+
+---
+
+## D6 — Git stacking as the delivery workflow · 2026-07-20
+
+**Decision.** Work ships as a **stack of dependent PRs** — one PR per unit, each branching off
+the previous rather than off `main`. Feature sets land as a reviewed stack.
+
+**Why.** The plan is already a dependency chain (foundation → read paths → write paths), and the
+operating manual requires serial integration each gated by its own acceptance check. Stacking
+matches that shape: a unit gets reviewed and merged in order without waiting for the whole
+feature set, and a broken unit does not block review of the ones beneath it.
+
+**Consequences.**
+- Branch per unit (`feat/f1-scaffold`, `feat/f2-config-root`, …), each based on its predecessor.
+- **Never commit to `main`** (operating manual). Restack on merge rather than merging `main` down.
+- The fan-out units in §2 of the plan are independent of each other, so they stack in parallel
+  off the foundation tip rather than in a single line.
+- Keep PRs unit-sized so a stack stays reviewable; each PR body carries its acceptance command.
+
+---
+
 ## D5 — Configurable config root (`--claude-dir`) · 2026-07-20
 
 **Decision.** ccstack never hardcodes `~/.claude`. The config root is a first-class,
