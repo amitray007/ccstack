@@ -21,6 +21,7 @@
 | `mcp.md` | 438 | `.mcp.json` vs `~/.claude.json`, transports, trust gate, **why ccstack must not write `~/.claude.json`** |
 | `memory.md` | 369 | Load order, `@import`, `.claude/rules` `paths:`, auto-memory, `claudeMdExcludes` |
 | `transcripts.md` | 419 | Path-encoding rule (lossy), session `.jsonl` schema, never-write paths, analytics feasibility |
+| `merge-semantics-tests.md` | 427 | **Empirical** merge-rule tests in an isolated sandbox — resolves every Medium/Low rule below to High |
 
 ## Verification status
 
@@ -36,8 +37,10 @@ Claims were spot-verified by the orchestrator directly against the 2.1.215 Mach-
   confirmed by direct inspection.
 
 Confidence grading is used inside `settings.md` §2 and `hooks.md` for merge rules that could
-not be verified from documentation. **Those Medium/Low-confidence rules need an empirical
-test harness before the effective-config engine relies on them.**
+not be verified from documentation. **Those rules have since been resolved empirically** —
+see `merge-semantics-tests.md`, which ran them against a real `claude` binary in a sandbox
+isolated via `CLAUDE_CONFIG_DIR`. Every one moved to High confidence, including `sandbox.*`
+(was Low). Two documented behaviours were *refuted* — see §1.9 below.
 
 ---
 
@@ -140,6 +143,40 @@ scatter across several directories. Relevant given the owner's worktree-heavy wo
 
 ---
 
+### 1.9 Merge semantics are now empirically pinned — and the docs are wrong twice
+
+`merge-semantics-tests.md` tested every unverified merge rule against a real binary in a
+sandbox. All moved to **High**:
+
+| Rule | Result |
+|---|---|
+| `hooks` across user/project/local | **Union** — all tiers fire |
+| Open maps (`enabledPlugins`, `skillOverrides`, `modelOverrides`, …) | **Deep-merge per key**; higher tier wins per key |
+| `permissions.additionalDirectories` | **Concat + dedupe** |
+| `sandbox.*` | **Deep-merge** (was Low — `settings.md`'s "render per-source" advice no longer applies) |
+| `skillOverrides` timing | Settings **watched live**; `ConfigChange` fires mid-session |
+
+**Two upstream doc refutations**, both load-bearing:
+1. Hook dedup is **not** `command`+`args` alone — **`if` is part of the dedup key**, proven by
+   a handler firing twice. Anthropic's own `security-guidance` plugin ships five handlers whose
+   `command` differs only by `if`; an engine following the documented rule collapses them to
+   one and **under-reports by four**.
+2. `prompt`/`agent`/`mcp_tool` handlers **are** deduped, contrary to docs.
+
+**There is no CLI oracle for merged settings.** `claude doctor` covers install health only;
+`--debug` emits nothing about settings resolution; `claude plugin list` reports installed
+state, not declared config. The effective-config engine therefore has **nothing to check
+itself against** — golden-fixture tests are mandatory, not optional. (One usable side channel:
+`--debug hooks` prints `Matched N unique hooks … (M before deduplication)`.)
+
+Also: **workspace trust silently gates `permissions.additionalDirectories`** — an untrusted
+workspace ignores the entry entirely. A correct settings file can be inert, so ccstack must
+surface trust state on the scope selector.
+
+Method note worth carrying into the build: the agent's first dedup test produced a **false
+negative** (a heredoc ate backticks, so a stale fixture was read). Its fix — *assert the
+fixture, not just the outcome* — should be a rule in ccstack's own test harness.
+
 ## 2. Status of `cc-surface-facts.md`
 
 Superseded. Known-wrong lines: §2 (per-skill toggle), §8 (agents not listed as live-reload),
@@ -161,6 +198,7 @@ narrower, and the scanner's scope model gets broader.
 2. **Nested ancestor scopes** — support in the first build, or defer and keep a flat scope
    model? Affects scanner, fixtures, and scope selector.
 3. **Spec edit for the `~/.claude.json` backup exclusion** (§1.3) — mandatory, not optional.
-4. **Empirical merge-test harness** — the Medium/Low-confidence merge rules in `settings.md`
-   §2.5 (`hooks` granularity, open-map deep-merge, `sandbox.*`) should be pinned by fixture
-   tests before the effective-config engine depends on them.
+4. ~~**Empirical merge-test harness**~~ — **DONE**, see `merge-semantics-tests.md` and §1.9.
+   All rules pinned to High confidence. The follow-on for the plan is that golden-fixture
+   tests are the *only* verification path (no CLI oracle exists), and the harness must assert
+   fixtures as well as outcomes.
