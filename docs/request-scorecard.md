@@ -54,6 +54,23 @@ expanded style the formatter emits, so a reformat was invisible.
 
 **In flight:** W4 — the in-sidebar editor (D10) and skill CRUD, the two largest remaining gaps.
 
+## Final status — 2026-07-21
+
+| # | Request | Status |
+|---|---|---|
+| 1 | Expandable sidebar | **DONE** — `min(1200, 70vw)`, ~1176px on the owner's display, persisted, re-clamps on resize |
+| 2 | Description size | **DONE** — 12px, verified by computed style |
+| 3 | Rethink sidebar (icons, popovers, editor) | **DESIGNED** — `render-sidebar-v2.html`, content 27% → 88%. Blocked only on the editor library choice |
+| 4 | Research standards first | **DONE** — 6 research docs |
+| 5 | Grouped by source | **DONE** — 7 collapsible sections with asymmetric headers |
+| 6 | CRUD | **DONE** — create/delete/rename, adversarially tested against 5 path-traversal attacks |
+| 7 | Row rethink | **DONE** — state consistency shipped; two-line variant now **built and rendered** for comparison (`render-row-compare.html`) |
+| 8 | Modals/popovers/toasts | **DONE in design** — cascade modal + undo toast shipped; popovers have real work in the v2 sidebar |
+
+**The one open decision:** editor library — CodeMirror 6 (172 KB, maintained, markdown+frontmatter
+is a built-in) vs textarea + Shiki (~0 KB, but `react-simple-code-editor` is unmaintained and we
+would own caret alignment). Both satisfy the two hard constraints. See `research/editor-options.md`.
+
 ## Remaining work, in the order I'd do it
 
 1. **Skill CRUD** (#6) — create / delete / edit personal skills. The largest genuine gap. Needs
