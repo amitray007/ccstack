@@ -21,9 +21,12 @@ import { NAV_GROUPS } from "../nav-config";
 export function Nav({
   scopeLabel = "Global",
   activeLabel = "Skills",
+  counts = {},
 }: {
   scopeLabel?: string;
   activeLabel?: string;
+  /** Live counts by nav label. A surface with no entry shows no count rather than a stale one. */
+  counts?: Record<string, number>;
 }) {
   return (
     <nav
@@ -101,11 +104,12 @@ export function Nav({
                   <span className="ml-auto rounded border border-border px-1.5 text-xs text-text-faint">
                     locked
                   </span>
-                ) : item.count !== undefined || item.empty ? (
+                ) : counts[item.label] !== undefined || item.count !== undefined || item.empty ? (
                   // Sans + tabular-nums, matching `.navlist .n` in the reference. Mono is
                   // reserved for machine text (paths, keys, keybinds) — a count is not that.
+                  // A live count (from a landed read unit) wins over the static config.
                   <span className="ml-auto text-xs tabular-nums text-text-faint">
-                    {item.empty ? 0 : item.count}
+                    {counts[item.label] ?? (item.empty ? 0 : item.count)}
                   </span>
                 ) : null}
               </a>

@@ -38,7 +38,17 @@ export function SkillsScreen({
     onSelectionChange(next !== null);
   }
 
-  const enabledCount = (skills ?? []).filter((s) => s.override?.state !== "off").length;
+  /*
+   * "N · M enabled" is only informative when M can actually differ from N. Plugin skills
+   * carry override: null (skillOverrides cannot reach them — skills.md §9.1), so counting
+   * them as "enabled" made the header read "174 · 174 enabled" on this machine: technically
+   * true, and useless. Split the two populations instead, which is also the honest framing —
+   * only personal/project skills are governed by skillOverrides at all.
+   */
+  const all = skills ?? [];
+  const governed = all.filter((s) => !s.isPluginSkill);
+  const enabledCount = governed.filter((s) => s.override?.state !== "off").length;
+  const pluginCount = all.length - governed.length;
 
   return (
     <>
@@ -47,7 +57,9 @@ export function SkillsScreen({
           <h1 className="text-page font-semibold tracking-tight text-text">Skills</h1>
           {skills ? (
             <span className="mt-0.5 tabular-nums text-text-faint">
-              {skills.length} · {enabledCount} enabled
+              {all.length}
+              {governed.length > 0 ? ` · ${enabledCount}/${governed.length} enabled` : ""}
+              {pluginCount > 0 ? ` · ${pluginCount} from plugins` : ""}
             </span>
           ) : null}
           <div className="flex-1" />

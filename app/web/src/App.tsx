@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Nav } from "./components/Nav";
 import { SkillsScreen } from "./components/skills/SkillsScreen";
+import { useSkills } from "./hooks/useSkills";
 
 /**
  * App frame — a full-viewport grid, matching docs/render-skills.html:
@@ -16,13 +17,20 @@ import { SkillsScreen } from "./components/skills/SkillsScreen";
 export function App() {
   const [hasSelection, setHasSelection] = useState(false);
 
+  // Live nav counts. Only surfaces with a real read model contribute one; the rest stay
+  // countless rather than showing a hardcoded number the app cannot stand behind. Each
+  // read-path unit wires its own count as it lands. TanStack Query dedupes this with
+  // SkillsScreen's identical query, so it costs no extra request.
+  const { data: skills } = useSkills();
+  const navCounts = skills ? { Skills: skills.length } : {};
+
   return (
     <div
       className={`grid h-screen grid-rows-[1fr_28px] ${
         hasSelection ? "grid-cols-[240px_1fr_400px]" : "grid-cols-[240px_1fr]"
       }`}
     >
-      <Nav activeLabel="Skills" />
+      <Nav activeLabel="Skills" counts={navCounts} />
 
       <SkillsScreen onSelectionChange={setHasSelection} />
 
