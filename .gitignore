@@ -6,3 +6,6 @@ app/server/dist-web/
 .DS_Store
 .gstack/
 /private/tmp/
+
+# Agent worktrees — live git worktrees, not source
+.claude/worktrees/
