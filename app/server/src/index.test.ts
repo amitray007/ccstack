@@ -292,3 +292,221 @@ describe("POST /api/skills/:id/skill-override/diff + /apply — W2", () => {
     expect(JSON.parse(written)).toEqual({ skillOverrides: { "real-skill": "off" } });
   });
 });
+
+/**
+ * W4 acceptance (HTTP layer): the editor save path + skill CRUD routes, exercised end-to-end.
+ * Same throwaway-tmpdir-copy discipline as the W2 block above — never the shared fixtures/ tree,
+ * never any real ~/.claude.
+ */
+describe("W4 — content edit + skill CRUD over HTTP", () => {
+  let workDir: string;
+  let userDir: string;
+
+  beforeEach(() => {
+    workDir = mkdtempSync(join(tmpdir(), "ccstack-w4-http-"));
+    cpSync(resolve(import.meta.dirname, "../../../fixtures/golden-tree"), workDir, { recursive: true });
+    userDir = join(workDir, "user/.claude");
+
+    const installedPluginsPath = join(userDir, "plugins", "installed_plugins.json");
+    const raw = readFileSync(installedPluginsPath, "utf8").replace(/GOLDEN_TREE_ROOT/g, workDir);
+    writeFileSync(installedPluginsPath, raw);
+
+    const settingsPath = join(userDir, "settings.json");
+    const settings = JSON.parse(readFileSync(settingsPath, "utf8"));
+    settings.enabledPlugins = { "demo-plugin@demo-marketplace": true };
+    writeFileSync(settingsPath, JSON.stringify(settings, null, 2) + "\n");
+  });
+  afterEach(() => {
+    rmSync(workDir, { recursive: true, force: true });
+  });
+
+  async function listSkillsViaApi(app: ReturnType<typeof createApp>) {
+    const res = await app.request("/api/skills");
+    const body = (await res.json()) as {
+      skills: Array<{ surface: { path: string; realPath: string }; invocationName: string; isPluginSkill: boolean }>;
+    };
+    return body.skills;
+  }
+
+  test("content diff/apply: saving unedited content round-trips byte-identical on disk", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const skills = await listSkillsViaApi(app);
+    const quirky = skills.find((s) => s.invocationName === "quirky-skill")!;
+    const original = readFileSync(quirky.surface.realPath, "utf8");
+
+    const diffRes = await app.request(`/api/skills/${encodeURIComponent(quirky.surface.path)}/content/diff`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ content: original }),
+    });
+    expect(diffRes.status).toBe(200);
+    const { diff } = (await diffRes.json()) as { diff: unknown };
+
+    const applyRes = await app.request(`/api/skills/${encodeURIComponent(quirky.surface.path)}/content/apply`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ diff }),
+    });
+    expect(applyRes.status).toBe(200);
+    const { result } = (await applyRes.json()) as { result: { status: string } };
+    expect(result.status).toBe("no-op"); // unedited save — disk already matches byte-for-byte
+    expect(readFileSync(quirky.surface.realPath, "utf8")).toBe(original);
+  });
+
+  test("content diff/apply: a real edit writes exactly the new bytes", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const skills = await listSkillsViaApi(app);
+    const real = skills.find((s) => s.invocationName === "real-skill")!;
+    const edited = readFileSync(real.surface.realPath, "utf8").replace("golden fixture tree.", "EDITED.");
+
+    const diffRes = await app.request(`/api/skills/${encodeURIComponent(real.surface.path)}/content/diff`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ content: edited }),
+    });
+    const { diff } = (await diffRes.json()) as { diff: unknown };
+
+    const applyRes = await app.request(`/api/skills/${encodeURIComponent(real.surface.path)}/content/apply`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ diff }),
+    });
+    expect((await applyRes.json() as { result: { status: string } }).result.status).toBe("applied");
+    expect(readFileSync(real.surface.realPath, "utf8")).toBe(edited);
+  });
+
+  test("content edit route refuses a plugin skill server-side (not just hidden in the UI)", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const skills = await listSkillsViaApi(app);
+    const plugin = skills.find((s) => s.isPluginSkill)!;
+    expect(plugin).toBeDefined();
+
+    const res = await app.request(`/api/skills/${encodeURIComponent(plugin.surface.path)}/content/diff`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ content: "malicious edit" }),
+    });
+    expect(res.status).toBe(400);
+    // Never touched.
+    expect(readFileSync(plugin.surface.realPath, "utf8")).not.toContain("malicious edit");
+  });
+
+  test("create: POST /api/skills scaffolds a skill the scanner then lists", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const res = await app.request("/api/skills?scope=user", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "brand-new-skill", description: "Created via the API." }),
+    });
+    expect(res.status).toBe(200);
+    const { result } = (await res.json()) as { result: { status: string } };
+    expect(result.status).toBe("applied");
+
+    const listed = await listSkillsViaApi(app);
+    expect(listed.some((s) => s.invocationName === "brand-new-skill")).toBe(true);
+    const written = readFileSync(join(userDir, "skills/brand-new-skill/SKILL.md"), "utf8");
+    expect(written).toContain("Created via the API.");
+  });
+
+  test("create: rejects a name that collides with an existing skill", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const res = await app.request("/api/skills?scope=user", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "real-skill", description: "collision" }),
+    });
+    expect(res.status).toBe(409);
+  });
+
+  test("create: rejects a traversal name", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const res = await app.request("/api/skills?scope=user", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "../../escape", description: "x" }),
+    });
+    expect(res.status).toBe(400);
+    expect(existsSync(join(workDir, "escape"))).toBe(false);
+  });
+
+  test("delete: removes the skill after diff/apply, and the scanner no longer lists it", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const skills = await listSkillsViaApi(app);
+    const proj = skills.find((s) => s.invocationName === "quirky-skill")!;
+
+    const diffRes = await app.request(`/api/skills/${encodeURIComponent(proj.surface.path)}/delete/diff`, {
+      method: "POST",
+    });
+    expect(diffRes.status).toBe(200);
+    const { diff } = (await diffRes.json()) as { diff: unknown };
+
+    const applyRes = await app.request(`/api/skills/${encodeURIComponent(proj.surface.path)}/delete/apply`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ diff }),
+    });
+    expect(applyRes.status).toBe(200);
+    expect((await applyRes.json() as { result: { status: string } }).result.status).toBe("applied");
+
+    const after = await listSkillsViaApi(app);
+    expect(after.some((s) => s.invocationName === "quirky-skill")).toBe(false);
+    expect(existsSync(join(userDir, "skills/quirky-skill"))).toBe(false);
+  });
+
+  test("delete: refuses a plugin skill server-side", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const skills = await listSkillsViaApi(app);
+    const plugin = skills.find((s) => s.isPluginSkill)!;
+
+    const res = await app.request(`/api/skills/${encodeURIComponent(plugin.surface.path)}/delete/diff`, {
+      method: "POST",
+    });
+    expect(res.status).toBe(400);
+    expect(existsSync(plugin.surface.realPath)).toBe(true);
+  });
+
+  test("rename: moves the skill and warns about an orphaned skillOverrides entry", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const skills = await listSkillsViaApi(app);
+    // golden-tree's user settings.json has skillOverrides["real-skill"] = "off" — renaming it
+    // must be reported as orphan-risky.
+    const real = skills.find((s) => s.invocationName === "real-skill")!;
+
+    const diffRes = await app.request(`/api/skills/${encodeURIComponent(real.surface.path)}/rename/diff`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ newName: "renamed-skill" }),
+    });
+    expect(diffRes.status).toBe(200);
+    const body = (await diffRes.json()) as { diff: unknown; wouldOrphanOverride: boolean };
+    expect(body.wouldOrphanOverride).toBe(true);
+
+    const applyRes = await app.request(`/api/skills/${encodeURIComponent(real.surface.path)}/rename/apply`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ diff: body.diff }),
+    });
+    expect(applyRes.status).toBe(200);
+    expect((await applyRes.json() as { result: { status: string } }).result.status).toBe("applied");
+
+    const after = await listSkillsViaApi(app);
+    expect(after.some((s) => s.invocationName === "renamed-skill")).toBe(true);
+    expect(after.some((s) => s.invocationName === "real-skill")).toBe(false);
+    expect(existsSync(join(userDir, "skills/real-skill"))).toBe(false);
+    const moved = readFileSync(join(userDir, "skills/renamed-skill/SKILL.md"), "utf8");
+    expect(moved).toContain("name: renamed-skill");
+  });
+
+  test("rename: refuses a plugin skill server-side", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const skills = await listSkillsViaApi(app);
+    const plugin = skills.find((s) => s.isPluginSkill)!;
+
+    const res = await app.request(`/api/skills/${encodeURIComponent(plugin.surface.path)}/rename/diff`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ newName: "hijacked" }),
+    });
+    expect(res.status).toBe(400);
+  });
+});

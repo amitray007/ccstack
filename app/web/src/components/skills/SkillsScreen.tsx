@@ -8,6 +8,7 @@ import { SkillRow } from "./SkillRow";
 import { SkillSectionHeader } from "./SkillSectionHeader";
 import { SkillDetailPanel } from "./SkillDetailPanel";
 import { CascadeConfirmModal, type CascadeConfirmData } from "./CascadeConfirmModal";
+import { NewSkillModal } from "./NewSkillModal";
 import type { UndoToastState } from "./UndoToast";
 import type { SkillListItem } from "../../lib/skills-api";
 
@@ -42,6 +43,7 @@ export function SkillsScreen({
   const [collapsedKeys, setCollapsedKeys] = useState<Set<string> | null>(null);
   const [cascadeConfirm, setCascadeConfirm] = useState<CascadeConfirmData | null>(null);
   const [focusedPath, setFocusedPath] = useState<string | null>(null);
+  const [newSkillOpen, setNewSkillOpen] = useState(false);
 
   const searchRef = useRef<HTMLInputElement>(null);
   const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -210,9 +212,8 @@ export function SkillsScreen({
           </div>
           <button
             type="button"
-            disabled
-            title="Creating a new skill ships in a later unit — this screen is read-only."
-            className="flex h-8 cursor-not-allowed items-center rounded-control bg-primary px-3 text-ui font-medium text-primary-fg opacity-60"
+            onClick={() => setNewSkillOpen(true)}
+            className="flex h-8 items-center rounded-control bg-primary px-3 text-ui font-medium text-primary-fg hover:opacity-90"
           >
             New skill
           </button>
@@ -233,7 +234,11 @@ export function SkillsScreen({
             Could not load skills.
           </div>
         ) : filtered.length === 0 ? (
-          <EmptyState hasQuery={query.trim().length > 0} totalCount={skills?.length ?? 0} />
+          <EmptyState
+            hasQuery={query.trim().length > 0}
+            totalCount={skills?.length ?? 0}
+            onNewSkill={() => setNewSkillOpen(true)}
+          />
         ) : (
           <div role="grid" aria-label="Skills" className="overflow-hidden rounded-panel border border-border-subtle bg-bg-raised">
             <div
@@ -301,6 +306,7 @@ export function SkillsScreen({
       ) : null}
 
       <CascadeConfirmModal data={cascadeConfirm} onClose={() => setCascadeConfirm(null)} />
+      <NewSkillModal open={newSkillOpen} onClose={() => setNewSkillOpen(false)} />
     </>
   );
 }
@@ -340,7 +346,15 @@ function cascadeDataFor(section: SkillSection): CascadeConfirmData {
 
 /** Cross-cutting acceptance rule (plan.md §2): an empty surface renders as "supported,
  * nothing here yet" with a create affordance — never a blank panel. */
-function EmptyState({ hasQuery, totalCount }: { hasQuery: boolean; totalCount: number }) {
+function EmptyState({
+  hasQuery,
+  totalCount,
+  onNewSkill,
+}: {
+  hasQuery: boolean;
+  totalCount: number;
+  onNewSkill: () => void;
+}) {
   if (hasQuery) {
     return (
       <div className="rounded-panel border border-border-subtle bg-bg-raised p-8 text-center text-text-faint">
@@ -365,9 +379,8 @@ function EmptyState({ hasQuery, totalCount }: { hasQuery: boolean; totalCount: n
       </p>
       <button
         type="button"
-        disabled
-        title="Creating a new skill ships in a later unit — this screen is read-only."
-        className="mt-1 flex h-8 cursor-not-allowed items-center rounded-control bg-primary px-3 text-ui font-medium text-primary-fg opacity-60"
+        onClick={onNewSkill}
+        className="mt-1 flex h-8 items-center rounded-control bg-primary px-3 text-ui font-medium text-primary-fg hover:opacity-90"
       >
         New skill
       </button>

@@ -205,3 +205,105 @@ export async function toggleSkillOverride(
   const diff = await dryRunSkillOverride(surfacePath, opts);
   return applySkillOverride(surfacePath, diff, { scope: opts.scope });
 }
+
+// ---- W4 — skill CRUD, routed through R5's dry-run-first shape ----
+//
+// NOTE: the in-panel whole-file editor's client functions (dryRunSkillContent /
+// applySkillContent) were deliberately REMOVED from this build — the owner rejected the
+// mode-switch panel design and CodeMirror; that surface is being re-briefed separately. The
+// server-side content/diff + content/apply routes remain (app/server/src/index.ts) as generic
+// dry-run infrastructure, matching dry-run.ts's own "whole file content, not tied to any one
+// caller" design — but nothing in THIS client calls them until the editor is re-scoped.
+
+async function readErrorMessage(res: Response, fallback: string): Promise<string> {
+  const body = (await res.json().catch(() => ({}))) as { error?: string };
+  return body.error ?? fallback;
+}
+
+export type CreateSkillScope = "user" | "project";
+
+/** Create scaffolds AND applies in one call (unlike the editor's two-step dry-run — the unit
+ * brief treats "New skill" as a single action once name/description are entered, matching how
+ * the disabled stub it replaces was framed; the server still computes a Diff internally and
+ * applies it through the same dry-run/apply engine, it is simply not shown to the user as an
+ * intermediate step for this specific action). Returns the created skill's server-side result
+ * so the caller can react to a 409 name collision distinctly from other errors. */
+export async function createSkill(
+  name: string,
+  description: string,
+  opts: { scope?: CreateSkillScope; projectDir?: string } = {},
+): Promise<ApplyResult> {
+  const params = new URLSearchParams();
+  if (opts.scope) params.set("scope", opts.scope);
+  if (opts.projectDir) params.set("projectDir", opts.projectDir);
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  const res = await fetch(`/api/skills${qs}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name, description }),
+  });
+  if (!res.ok) {
+    if (res.status === 409) throw new SkillNameCollisionError(name);
+    throw new Error(await readErrorMessage(res, `create failed: ${res.status}`));
+  }
+  const body = (await res.json()) as { result: ApplyResult };
+  return body.result;
+}
+
+export class SkillNameCollisionError extends Error {
+  constructor(public readonly name: string) {
+    super(`A skill named '${name}' already exists in this scope.`);
+  }
+}
+
+/** Delete: dry-run first (R5) — the confirm modal shows the diff's file list before Apply is
+ * ever called. */
+export async function dryRunDeleteSkill(surfacePath: string): Promise<Diff> {
+  const res = await fetch(`/api/skills/${encodeURIComponent(surfacePath)}/delete/diff`, { method: "POST" });
+  if (!res.ok) throw new Error(await readErrorMessage(res, `delete dry-run failed: ${res.status}`));
+  const body = (await res.json()) as { diff: Diff };
+  return body.diff;
+}
+
+export async function applyDeleteSkill(surfacePath: string, diff: Diff): Promise<ApplyResult> {
+  const res = await fetch(`/api/skills/${encodeURIComponent(surfacePath)}/delete/apply`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ diff }),
+  });
+  if (!res.ok) throw new Error(await readErrorMessage(res, `delete apply failed: ${res.status}`));
+  const body = (await res.json()) as { result: ApplyResult };
+  return body.result;
+}
+
+export interface RenameDryRunResult {
+  diff: Diff;
+  frontmatterNameRewritten: boolean;
+  /** True if renaming would orphan an existing skillOverrides entry keyed by the OLD name —
+   * the UI must warn before Apply, since skillOverrides does not follow a rename. */
+  wouldOrphanOverride: boolean;
+}
+
+export async function dryRunRenameSkill(surfacePath: string, newName: string): Promise<RenameDryRunResult> {
+  const res = await fetch(`/api/skills/${encodeURIComponent(surfacePath)}/rename/diff`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ newName }),
+  });
+  if (!res.ok) {
+    if (res.status === 409) throw new SkillNameCollisionError(newName);
+    throw new Error(await readErrorMessage(res, `rename dry-run failed: ${res.status}`));
+  }
+  return (await res.json()) as RenameDryRunResult;
+}
+
+export async function applyRenameSkill(surfacePath: string, diff: Diff): Promise<ApplyResult> {
+  const res = await fetch(`/api/skills/${encodeURIComponent(surfacePath)}/rename/apply`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ diff }),
+  });
+  if (!res.ok) throw new Error(await readErrorMessage(res, `rename apply failed: ${res.status}`));
+  const body = (await res.json()) as { result: ApplyResult };
+  return body.result;
+}

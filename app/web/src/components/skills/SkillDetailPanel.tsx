@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { SkillListItem } from "../../lib/skills-api";
 import { sourceLabel, tierScopeLabel } from "../../lib/skills-api";
 import { Chip } from "./Chip";
@@ -5,18 +6,20 @@ import { SkillToggle } from "./SkillToggle";
 import { PanelSash } from "./PanelSash";
 import { usePanelWidth } from "../../hooks/usePanelWidth";
 import { useSkillContent } from "../../hooks/useSkillContent";
+import { useDeleteSkill } from "../../hooks/useSkillCrud";
+import { CascadeConfirmModal, type CascadeConfirmData } from "./CascadeConfirmModal";
+import { RenameSkillModal } from "./RenameSkillModal";
 
 /**
- * The 400px (now resizable, 320–720) detail panel — design-guidelines.md "Detail panel
- * pattern": header, per-scope state, frontmatter-as-form, file utilities, content peek, sticky
- * footer. R1u-b's headline fix lives in the "Enabled per scope" section below: R1u shipped a
- * single hardcoded "Global" row; this renders one row per settings tier actually present in
- * `item.override.perTier` (server-computed, skills.ts's computeEffectiveSkillOverride), with
- * each tier's OWN value and whether it won — the data R1u discarded.
+ * The 400px (now resizable, 320–min(1200,70vw) per D10) detail panel — design-guidelines.md
+ * "Detail panel pattern": header, per-scope state, frontmatter-as-form, file utilities, content
+ * peek, sticky footer. R1u-b's headline fix lives in the "Enabled per scope" section below.
  *
- * Still read-only: every control here that would mutate is present but inert (grayed labels,
- * disabled inputs), per the unit brief's instruction to render the anatomy and say so rather
- * than skip it.
+ * W4 adds Rename/Delete here (personal/project scope only — plugin skills keep the
+ * "Adopt into truth repo" stub). The in-panel editor itself is intentionally NOT part of this
+ * unit anymore — the owner rejected the mode-switch design and CodeMirror; that surface will be
+ * re-briefed separately once a library/approach is picked. "Open in editor" stays a disabled
+ * stub, same as before this unit, so nothing here promises an editing experience it doesn't have.
  */
 export function SkillDetailPanel({
   item,
@@ -30,6 +33,30 @@ export function SkillDetailPanel({
   const { data: content, isLoading: contentLoading, isError: contentError } = useSkillContent(
     item.surface.path,
   );
+
+  const [deleteConfirm, setDeleteConfirm] = useState<CascadeConfirmData | null>(null);
+  const [deleteDryRunError, setDeleteDryRunError] = useState<string | null>(null);
+  const [renameOpen, setRenameOpen] = useState(false);
+
+  const deleteSkill = useDeleteSkill();
+
+  async function handleDeleteClick() {
+    setDeleteDryRunError(null);
+    try {
+      const diff = await deleteSkill.dryRun(item.surface.path);
+      setDeleteConfirm({
+        kind: "skill-delete",
+        skillName: item.invocationName,
+        filePaths: diff.files.map((f) => f.path),
+        onConfirm: async () => {
+          await deleteSkill.apply(item.surface.path, diff);
+          onClose();
+        },
+      });
+    } catch (err) {
+      setDeleteDryRunError(err instanceof Error ? err.message : "Could not check what would be deleted.");
+    }
+  }
 
   return (
     <div
@@ -175,15 +202,49 @@ export function SkillDetailPanel({
               Symlink → <span className="font-mono">{item.surface.realPath}</span>
             </div>
           ) : null}
+
+          {deleteDryRunError ? (
+            <div className="mt-2.5 rounded-control border border-border-subtle bg-bg-app px-2.5 py-2 text-xs text-danger">
+              {deleteDryRunError}
+            </div>
+          ) : null}
+
           <div className="mt-2.5 flex flex-wrap gap-1.5">
             <button
               type="button"
               disabled
-              title="The full editor route ships in a later unit — this screen is read-only."
+              title="The full editor is being re-scoped — this screen stays read-only for content until it ships."
               className="h-[26px] cursor-not-allowed rounded-control border border-border px-2.5 text-xs text-text-faint"
             >
               Open in editor
             </button>
+            {item.isPluginSkill ? (
+              <button
+                type="button"
+                disabled
+                title="Plugin skills live in the marketplace cache and are owned by the marketplace — this is a stub explaining the honest path, not a silent edit of a cache file."
+                className="h-[26px] cursor-not-allowed rounded-control border border-border px-2.5 text-xs text-text-faint"
+              >
+                Adopt into truth repo
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setRenameOpen(true)}
+                  className="h-[26px] rounded-control border border-border px-2.5 text-xs text-text-muted hover:border-border-strong hover:text-text"
+                >
+                  Rename
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleDeleteClick()}
+                  className="h-[26px] rounded-control border border-border px-2.5 text-xs text-danger hover:border-danger"
+                >
+                  Delete
+                </button>
+              </>
+            )}
             <button
               type="button"
               onClick={() => void navigator.clipboard?.writeText(item.surface.path)}
@@ -191,16 +252,6 @@ export function SkillDetailPanel({
             >
               Copy path
             </button>
-            {item.isPluginSkill ? (
-              <button
-                type="button"
-                disabled
-                title="Write paths ship in a later unit (W-series) — this screen is read-only."
-                className="h-[26px] cursor-not-allowed rounded-control border border-border px-2.5 text-xs text-text-faint"
-              >
-                Adopt into truth repo
-              </button>
-            ) : null}
           </div>
         </div>
 
@@ -224,7 +275,7 @@ export function SkillDetailPanel({
             </div>
           )}
           <p className="mt-2 max-w-[52ch] text-xs text-text-faint">
-            Read-only peek — the full editor (CodeMirror, 720px measure) is a later unit;{" "}
+            Read-only peek — the full editor is being re-scoped (mode/library decision pending);{" "}
             <span className="font-mono">⏎</span> is reserved for it and does nothing yet.
           </p>
         </div>
@@ -237,10 +288,18 @@ export function SkillDetailPanel({
             applies live
           </span>
           <span className="ml-auto text-xs text-text-faint">
-            {width}px · drag the left edge ({MIN_WIDTH}–{MAX_WIDTH})
+            {width}px · drag the left edge ({MIN_WIDTH}–{Math.round(MAX_WIDTH)})
           </span>
         </div>
       </aside>
+
+      <CascadeConfirmModal data={deleteConfirm} onClose={() => setDeleteConfirm(null)} />
+      <RenameSkillModal
+        open={renameOpen}
+        onClose={() => setRenameOpen(false)}
+        surfacePath={item.surface.path}
+        currentName={item.invocationName}
+      />
     </div>
   );
 }

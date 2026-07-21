@@ -1,8 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /**
- * Cascade confirm modal — TWO kinds, deliberately NOT one generic shape, per
- * skills-rework-critique.md's honesty requirement: "group headers must not be identical."
+ * Cascade / destructive confirm modal — THREE kinds now, deliberately NOT one generic shape,
+ * per skills-rework-critique.md's honesty requirement: "group headers must not be identical."
  *
  *   - kind: "plugin"        — disabling a PLUGIN source is a cross-surface config change
  *     (skills-rework-critique.md's verified finding): disabling `compound-engineering` also
@@ -18,9 +18,16 @@ import { useEffect, useRef } from "react";
  *     (the modal briefly said "Disable Personal? / This plugin also provides…" verbatim,
  *     which is exactly the bug the critique's honesty rule exists to prevent).
  *
- * R1u-b wires the UI only. The actual write (enabledPlugins for plugins, N skillOverrides
- * writes for personal bulk) is W3/W2's job — this modal's confirm action never performs a
- * write; it says so explicitly rather than silently no-op'ing, per the unit's scope boundary.
+ *   - kind: "skill-delete"  — W4's real, working delete: a single skill directory, destructive
+ *     and irreversible (Apple HIG: confirm only for uncommon+irreversible actions — a toggle
+ *     gets undo, a file deletion gets a confirm). UNLIKE the two kinds above, this one's
+ *     confirm button is NOT a disabled stub — W4 built the write path (skill-crud.ts, routed
+ *     through W1's dry-run/apply engine), so Delete here performs a real, applied deletion.
+ *     Reusing this modal shell (rather than adding a third modal component) per the unit brief.
+ *
+ * R1u-b wired the UI only for "plugin"/"personal-bulk" — their writes (enabledPlugins, N
+ * skillOverrides writes) are W3/W2's job, still future units, so those two kinds keep their
+ * disabled-stub confirm button and explanatory copy unchanged.
  */
 export type CascadeConfirmData =
   | {
@@ -36,6 +43,14 @@ export type CascadeConfirmData =
       kind: "personal-bulk";
       sourceName: string;
       skillCount: number;
+    }
+  | {
+      kind: "skill-delete";
+      skillName: string;
+      /** File paths the dry-run diff would remove — shown so the user sees exactly what
+       * disappears (a skill with scripts/reference.md removes more than just SKILL.md). */
+      filePaths: string[];
+      onConfirm: () => Promise<void>;
     };
 
 export function CascadeConfirmModal({
@@ -45,6 +60,8 @@ export function CascadeConfirmModal({
   data: CascadeConfirmData | null;
   onClose: () => void;
 }) {
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -60,7 +77,12 @@ export function CascadeConfirmModal({
   if (!data) return null;
 
   const isPlugin = data.kind === "plugin";
-  const title = isPlugin ? `Disable ${data.sourceName}?` : `Disable all ${data.sourceName} skills?`;
+  const isSkillDelete = data.kind === "skill-delete";
+  const title = isPlugin
+    ? `Disable ${data.sourceName}?`
+    : isSkillDelete
+      ? `Delete '${data.skillName}'?`
+      : `Disable all ${data.sourceName} skills?`;
 
   const provides: string[] = [];
   if (isPlugin) {
@@ -75,7 +97,7 @@ export function CascadeConfirmModal({
     <div
       className="fixed inset-0 z-dialog flex items-center justify-center bg-black/40"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (!deleting && e.target === e.currentTarget) onClose();
       }}
     >
       <div
@@ -105,6 +127,20 @@ export function CascadeConfirmModal({
               write) routed through the normal dry-run diff, not a skill toggle.
             </p>
           </>
+        ) : isSkillDelete ? (
+          <>
+            <p id="cascade-confirm-desc" className="mt-2 text-ui text-text-muted">
+              This permanently removes {data.filePaths.length} file
+              {data.filePaths.length === 1 ? "" : "s"} from disk. This cannot be undone.
+            </p>
+            <ul className="mt-2 max-h-32 list-inside list-disc overflow-y-auto text-xs text-text-faint">
+              {data.filePaths.map((p) => (
+                <li key={p} className="truncate font-mono">
+                  {p}
+                </li>
+              ))}
+            </ul>
+          </>
         ) : (
           <>
             <p id="cascade-confirm-desc" className="mt-2 text-ui text-text-muted">
@@ -120,39 +156,67 @@ export function CascadeConfirmModal({
           </>
         )}
 
-        <div className="mt-4 rounded-control border border-border-subtle bg-bg-app px-3 py-2 text-xs text-warn">
-          {isPlugin ? (
-            <>
-              Writing this change ships in a later unit (W3 — plugin enable/disable + the
-              dependency guard). This dialog explains the cascade; it does not write{" "}
-              <span className="font-mono">enabledPlugins</span> yet.
-            </>
-          ) : (
-            <>
-              Writing this change ships in a later unit (W2 — skill toggle, with the dry-run
-              diff). This dialog explains the scope; it does not write any{" "}
-              <span className="font-mono">skillOverrides</span> yet.
-            </>
-          )}
-        </div>
+        {!isSkillDelete ? (
+          <div className="mt-4 rounded-control border border-border-subtle bg-bg-app px-3 py-2 text-xs text-warn">
+            {isPlugin ? (
+              <>
+                Writing this change ships in a later unit (W3 — plugin enable/disable + the
+                dependency guard). This dialog explains the cascade; it does not write{" "}
+                <span className="font-mono">enabledPlugins</span> yet.
+              </>
+            ) : (
+              <>
+                Writing this change ships in a later unit (W2 — skill toggle, with the dry-run
+                diff). This dialog explains the scope; it does not write any{" "}
+                <span className="font-mono">skillOverrides</span> yet.
+              </>
+            )}
+          </div>
+        ) : deleteError ? (
+          <div className="mt-4 rounded-control border border-border-subtle bg-bg-app px-3 py-2 text-xs text-danger">
+            {deleteError}
+          </div>
+        ) : null}
 
         <div className="mt-4 flex items-center justify-end gap-2">
           <button
             ref={closeButtonRef}
             type="button"
+            disabled={deleting}
             onClick={onClose}
-            className="h-8 rounded-control border border-border px-3 text-ui text-text-muted hover:border-border-strong hover:text-text"
+            className="h-8 rounded-control border border-border px-3 text-ui text-text-muted hover:border-border-strong hover:text-text disabled:cursor-not-allowed disabled:opacity-60"
           >
             Cancel
           </button>
-          <button
-            type="button"
-            disabled
-            title="Write paths ship in a later unit — this screen is read-only."
-            className="h-8 cursor-not-allowed rounded-control bg-danger/20 px-3 text-ui font-medium text-danger opacity-70"
-          >
-            {isPlugin ? "Disable plugin" : `Disable ${data.skillCount} skills`}
-          </button>
+          {isSkillDelete ? (
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={() => {
+                setDeleteError(null);
+                setDeleting(true);
+                data
+                  .onConfirm()
+                  .then(() => onClose())
+                  .catch((err: unknown) => {
+                    setDeleteError(err instanceof Error ? err.message : "Delete failed.");
+                  })
+                  .finally(() => setDeleting(false));
+              }}
+              className="h-8 rounded-control bg-danger/20 px-3 text-ui font-medium text-danger hover:bg-danger/30 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {deleting ? "Deleting…" : "Delete"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled
+              title="Write paths ship in a later unit — this screen is read-only."
+              className="h-8 cursor-not-allowed rounded-control bg-danger/20 px-3 text-ui font-medium text-danger opacity-70"
+            >
+              {isPlugin ? "Disable plugin" : `Disable ${data.skillCount} skills`}
+            </button>
+          )}
         </div>
       </div>
     </div>
