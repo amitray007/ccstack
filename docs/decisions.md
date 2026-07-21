@@ -7,6 +7,59 @@
 
 ---
 
+## D9 — Skills rework: sections, not tables; editor stays a route · 2026-07-21
+
+**Decision.** The Skills screen groups by source as **collapsible sections within one list**, and
+the code editor **stays a separate route** rather than moving into the side panel.
+
+**Why sections rather than seven tables.** The owner asked for "multiple grouped tabular fashion".
+Research and the corpus both argue against literal separate tables: two of the seven sources have
+exactly **one skill** (a full table apparatus around a single row), and seven bordered tables
+fragment the single left edge `design-guidelines.md` calls "the #1 amateur tell". Sections deliver
+what the request actually wanted — per-source grouping with per-source bulk control — without that
+cost. Linear, Notion and GitHub Projects all group this way.
+
+**Why the editor is not in the panel — arithmetic, not taste.** Monospace column width is
+`cols × font_px × 0.6`, plus ~80px of editor chrome:
+
+| Target | Needs |
+|---|---|
+| 80 cols @ 13px | 704px |
+| 100 cols @ 13px | 860px |
+| **Panel at 400px** | **41 columns** |
+
+41 columns cannot host code. No major product ships a narrow fixed panel as a permanent editor
+home: GitHub made the PR sidebar resizable after a multi-year campaign, Figma made Dev Mode's code
+panel resizable while leaving the properties panel fixed, Notion escalates peek → full page. The
+locked design already split panel (frontmatter form + peek) from editor route (720px, `⏎`); the
+research arrived at that split independently.
+
+**Group headers are asymmetric, deliberately.** Plugin source → "Disable plugin", one
+`enabledPlugins` write. Personal source → **not a toggle**; "disable all" is 53 discrete
+`skillOverrides` writes, a bulk operation needing a dry-run. Identical toggles would paper over
+that asymmetry; this is the only structure that expresses it honestly.
+
+**Confirm modals are earned, not sprinkled.** Apple HIG's rule: alert only for uncommon actions
+that cannot be undone. So a single toggle gets optimistic-update plus an undo toast, while
+disable-source gets a confirm modal — justified by the verified cascade (disabling
+`compound-engineering` also removes **43 agents**; `superpowers` 4 hooks; `shopify-plugin` an MCP
+server).
+
+**Consequences.**
+- Two requests were **declined on evidence**: editor-in-panel (arithmetic above) and hover-revealed
+  state (hover-only fails WCAG 2.1.1, and state is primary information).
+- One was **deferred**: CRUD over *sources* is plugin management and belongs on the Plugins screen.
+- Two items **not on the request list were promoted above it**: the per-scope toggle rows (the
+  design's "killer control", shipped as a hardcoded stub) and the keyboard layer (`j/k`, `space`,
+  `⏎`, `Esc` — advertised in the status bar, entirely dead). Redrawing tables while the central
+  control and all keyboard interaction stay dead would be polishing the wrong surface.
+- Two defects were fixed ahead of the rework, being independent of it: middle-truncation (121 of
+  174 identifiers rendered indistinguishable) and the inert toggles (an accessibility defect —
+  disabled elements are not focusable, so the explanation was unreachable by the users who needed
+  it).
+
+---
+
 ## D8 — Foundation tech stack · 2026-07-20
 
 **Decision.** Most of this was already pinned by `spec.md` §7 and agrees with the stack KB
