@@ -7,6 +7,56 @@
 
 ---
 
+## D11 — Textarea editor with Pierre's chrome · 2026-07-21
+
+**Decision.** The sidebar editor is a **transparent `<textarea>` over a highlighted `<pre>`**,
+wearing **Pierre's editor chrome** rebuilt over our monochrome tokens. No editor framework.
+
+**How we got here, because the reasoning inverted twice.**
+
+1. Research recommended **CodeMirror 6** (172 KB measured, byte-faithful, and
+   `yamlFrontmatter({content: markdown()})` is a built-in — our exact content shape is
+   first-class). I agreed with that against my own earlier draft, because it found the flaw in
+   the textarea approach: `react-simple-code-editor` is unmaintained since 2024-07, and caret
+   alignment between the transparent textarea and the highlight layer breaks on font fallback
+   and tabs.
+2. The owner then asked for the editor to **look like Pierre's viewer**, and clarified that
+   **diffing is not needed — only the look**.
+
+That second point changed the question. We are no longer choosing a framework whose appearance we
+then fight; we are choosing a **text input to sit inside chrome we already control**. CodeMirror
+would mean re-implementing Pierre's chrome inside its extension system — strictly more work for an
+appearance we can already produce. A plain textarea is the only option where the rendered
+appearance is **entirely ours to define**, which is now the requirement rather than a nice-to-have.
+
+**We take the look, not the dependency.** `@pierre/diffs` is Apache-2.0 and real, but it is a
+**read-only viewer** (no `editable`/`onChange`/`contentEditable` anywhere in its types) and it is
+built for diffing, which we do not need. So the metrics were lifted from its stylesheet rather
+than the package installed:
+
+```
+font-size 13px · line-height 20px · gap 8px
+header padding-inline 16px · gutter padding-inline 1ch
+grid: minmax(min-content, max-content) 1fr
+```
+
+**One deliberate divergence:** Pierre ships hue-based syntax colours
+(`--diffs-added: #5ecc71`, `--diffs-modified: #69b1ff`). `design-guidelines.md` forbids an accent
+hue outside diff/status, so our syntax highlighting uses **weight and lightness only**. Structure
+is Pierre's; palette is ours.
+
+**The known risk, stated plainly.** Caret alignment is the failure mode research warned about —
+the textarea and the `<pre>` must agree on font, size, line-height, padding, letter-spacing,
+tab-size and white-space, or the caret drifts. Tabs, font fallback and CJK/emoji are where it
+breaks. The builder is instructed to **stop and say so** if it proves unworkable rather than paper
+over it; CodeMirror remains the escape hatch, and the layout is library-agnostic by design.
+
+**Also recorded:** `@pierre/trees` (file tree, virtualized, WCAG 2.1, Shiki theming) is a strong
+candidate for a future truth-repo file browser, and `@pierre/diffs` is a natural fit for the
+spec's Errata desired-vs-live diff screen. Both noted in `future-scope.md`, neither adopted now.
+
+---
+
 ## D10 — The editor lives in the sidebar · 2026-07-21 (SUPERSEDES part of D9)
 
 **Owner decision, overriding mine.** The full skill editor belongs in the **right sidebar**, which
