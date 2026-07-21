@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>claude-stack — one-line vs two-line rows</title>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-app:#0A0A0B; --bg-raised:#141415; --bg-hover:#1D1D1F; --bg-active:#232326;
+    --border-subtle:#232326; --border:#2E2E31; --border-strong:#3E3E42;
+    --text:#EDEDEF; --text-muted:#A0A0A8; --text-faint:#6E6E76; --warn:#FBBF24;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:var(--bg-app); color:var(--text); font-family:'Geist',sans-serif; font-size:13px; line-height:1.38; -webkit-font-smoothing:antialiased; padding:28px 32px 48px; }
+  h1 { font-size:20px; font-weight:600; letter-spacing:-.01em; margin-bottom:4px; }
+  .lede { color:var(--text-muted); max-width:70ch; margin-bottom:6px; }
+  .lede b { color:var(--text); font-weight:500; }
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:24px; margin-top:22px; align-items:start; }
+  h2 { font-size:13px; font-weight:600; margin-bottom:2px; }
+  .meta { font-size:12px; color:var(--text-faint); margin-bottom:10px; font-variant-numeric:tabular-nums; }
+  .list { border:1px solid var(--border-subtle); border-radius:8px; background:var(--bg-raised); overflow:hidden; }
+
+  .sw { width:28px; height:16px; border-radius:8px; background:var(--text); position:relative; flex:none; }
+  .sw::after { content:''; position:absolute; top:2px; left:2px; width:12px; height:12px; border-radius:50%; background:var(--bg-app); transform:translateX(12px); }
+  .sw.off { background:var(--border-strong); }
+  .sw.off::after { transform:none; background:var(--text-muted); }
+  .chip { display:inline-flex; align-items:center; height:20px; padding:0 7px; border:1px solid var(--border); border-radius:6px; font-size:12px; color:var(--text-muted); white-space:nowrap; }
+
+  /* ── A: one line (what ships today) ── */
+  .r1 { display:grid; grid-template-columns:44px 1fr 168px; align-items:center; height:36px; padding:0 10px 0 12px; border-bottom:1px solid var(--border-subtle); }
+  .r1:last-child { border-bottom:none; }
+  .r1 .nm { display:flex; align-items:center; gap:8px; min-width:0; white-space:nowrap; font-weight:500; }
+  .r1 .nm .d { font-weight:400; color:var(--text-faint); font-size:12px; overflow:hidden; text-overflow:ellipsis; }
+
+  /* ── B: two lines ── */
+  .r2 { display:grid; grid-template-columns:44px 1fr 168px; align-items:center; height:54px; padding:0 10px 0 12px; border-bottom:1px solid var(--border-subtle); }
+  .r2:last-child { border-bottom:none; }
+  .r2 .stack { min-width:0; display:flex; flex-direction:column; justify-content:center; gap:2px; }
+  .r2 .t { font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .r2 .d { font-size:12px; color:var(--text-faint); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+  table { border-collapse:collapse; width:100%; margin-top:26px; background:var(--bg-raised); border:1px solid var(--border-subtle); border-radius:8px; }
+  th { text-align:left; font-size:11px; font-weight:500; letter-spacing:.05em; text-transform:uppercase; color:var(--text-faint); padding:10px 12px; border-bottom:1px solid var(--border-subtle); }
+  td { padding:10px 12px; border-bottom:1px solid var(--border-subtle); color:var(--text-muted); font-size:12px; vertical-align:top; }
+  tr:last-child td { border-bottom:none; }
+  td b { color:var(--text); font-weight:500; }
+</style>
+</head>
+<body>
+
+<h1>Row anatomy — one line vs two</h1>
+<p class="lede">
+  Request #7 asked for <b>description below the title</b>. Both variants below use the same real
+  data, including the worst-case 49-character namespaced identifiers. The trade is
+  <b>scan density against description legibility</b>, and it is a taste call — so here it is,
+  rather than my argument about it.
+</p>
+
+<div class="cols">
+
+  <div>
+    <h2>A · One line (ships today)</h2>
+    <div class="meta">36px rows · ~24 visible per 900px viewport</div>
+    <div class="list">
+      <div class="r1"><span class="sw"></span><span class="nm">autoplan <span class="d">Auto-review pipeline — reads the full CEO, design, eng and DX review skills…</span></span><span><span class="chip">personal</span></span></div>
+      <div class="r1"><span class="sw"></span><span class="nm">browse <span class="d">Fast headless browser for QA testing and site dogfooding. Navigate any URL…</span></span><span><span class="chip">personal</span></span></div>
+      <div class="r1"><span class="sw off"></span><span class="nm">canary <span class="d">Post-deploy canary monitoring. Watches the live app for console errors…</span></span><span><span class="chip">personal</span></span></div>
+      <div class="r1"><span class="sw"></span><span class="nm">compound-enginee…ive-architecture <span class="d">Build applications where agents are first-class…</span></span><span><span class="chip">compound-engi…</span></span></div>
+      <div class="r1"><span class="sw"></span><span class="nm">compound-enginee…eedback-analysis <span class="d">Riffrec product-feedback workflow. ALWAYS…</span></span><span><span class="chip">compound-engi…</span></span></div>
+      <div class="r1"><span class="sw"></span><span class="nm">codex <span class="d">OpenAI Codex CLI wrapper — three modes. Code review: independent diff…</span></span><span><span class="chip">personal</span></span></div>
+      <div class="r1"><span class="sw"></span><span class="nm">design-review <span class="d">Designer's eye QA: finds visual inconsistency, spacing issues…</span></span><span><span class="chip">personal</span></span></div>
+      <div class="r1"><span class="sw"></span><span class="nm">investigate <span class="d">Systematic debugging with root cause investigation. Four phases…</span></span><span><span class="chip">personal</span></span></div>
+    </div>
+  </div>
+
+  <div>
+    <h2>B · Two lines</h2>
+    <div class="meta">54px rows · ~16 visible per 900px viewport</div>
+    <div class="list">
+      <div class="r2"><span class="sw"></span><span class="stack"><span class="t">autoplan</span><span class="d">Auto-review pipeline — reads the full CEO, design, eng and DX review skills from disk</span></span><span><span class="chip">personal</span></span></div>
+      <div class="r2"><span class="sw"></span><span class="stack"><span class="t">browse</span><span class="d">Fast headless browser for QA testing and site dogfooding. Navigate any URL</span></span><span><span class="chip">personal</span></span></div>
+      <div class="r2"><span class="sw off"></span><span class="stack"><span class="t">canary</span><span class="d">Post-deploy canary monitoring. Watches the live app for console errors</span></span><span><span class="chip">personal</span></span></div>
+      <div class="r2"><span class="sw"></span><span class="stack"><span class="t">compound-enginee…ive-architecture</span><span class="d">Build applications where agents are first-class citizens</span></span><span><span class="chip">compound-engi…</span></span></div>
+      <div class="r2"><span class="sw"></span><span class="stack"><span class="t">compound-enginee…eedback-analysis</span><span class="d">Riffrec product-feedback workflow. ALWAYS load before</span></span><span><span class="chip">compound-engi…</span></span></div>
+      <div class="r2"><span class="sw"></span><span class="stack"><span class="t">codex</span><span class="d">OpenAI Codex CLI wrapper — three modes. Code review: independent diff review</span></span><span><span class="chip">personal</span></span></div>
+    </div>
+  </div>
+
+</div>
+
+<table>
+  <thead><tr><th></th><th>A · one line</th><th>B · two lines</th></tr></thead>
+  <tbody>
+    <tr><td><b>Rows per screen</b></td><td><b>~24</b></td><td>~16 — a third fewer</td></tr>
+    <tr><td><b>Description shown</b></td><td>~55 chars before the ellipsis, and far less on a long name — the name and description share one line</td><td><b>~75 chars</b>, and independent of name length</td></tr>
+    <tr><td><b>Long namespaced names</b></td><td>Squeeze the description hard: <code>compound-enginee…ive-architecture</code> leaves little room</td><td>Unaffected — the name owns its own line</td></tr>
+    <tr><td><b>Scanning for a known skill</b></td><td><b>Better</b> — more candidates per screen, names left-aligned in one column</td><td>Worse — more scrolling</td></tr>
+    <tr><td><b>Browsing to discover</b></td><td>Worse — truncated descriptions</td><td><b>Better</b> — the description is actually readable</td></tr>
+    <tr><td><b>Precedent</b></td><td>Raycast <code>List.Item</code> subtitle, VS Code Quick Open <code>label — description</code></td><td>GitHub issue rows, Apple's ~60pt Subtitle cell</td></tr>
+  </tbody>
+</table>
+
+<p class="lede" style="margin-top:20px">
+  <b>My read:</b> with 174 rows, A wins for the common case — you usually know which skill you want
+  and are looking for it. But B becomes right if source sections collapse by default, since the
+  effective per-section count drops and browsing gets more likely. The two are not mutually
+  exclusive: this could be a density toggle, which is what Gmail ships for exactly this reason.
+</p>
+
+</body>
+</html>

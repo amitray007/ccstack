@@ -3,8 +3,9 @@
 > **FROZEN 2026-07-20.** Per the operating manual: no live-editing this document while builders
 > run. If it turns out wrong, stop and re-plan rather than editing under running agents.
 >
-> Inputs: `spec.md` (product contract), `design-guidelines.md` + `render-skills.html` +
-> `render-skill-toggle.html` + `render-nav.html` (locked design + approved amendments),
+> Inputs: `spec.md` (product contract), `design-guidelines.md` (locked design system),
+> **`render-skills.html` — the FULL-FRAME visual ground truth**, plus `render-skill-toggle.html`
+> and `render-nav.html`, which are **component studies only**,
 > `decisions.md` (D1–D5), `surface-inventory.md` (what exists, and its tier),
 > `formats/*.md` (29 docs, ~14.6k lines of verified reference), `future-scope.md` (what is out).
 >
@@ -26,6 +27,7 @@ rather than a guideline. A unit that violates one is not done.
 | **R3** | **No module calls `homedir()`.** The config root is a `ConfigRoot` value threaded from startup. Enforced by lint. | D5. It is also what makes the app testable against fixtures. | D5, `merge-semantics-tests.md` §1 |
 | **R4** | **Never present a computed value as fact without provenance and mode.** The effective view is parameterized by scope *and* permission mode. | `defaultMode: "auto"` silently drops wildcarded allow rules — the owner's own `Bash(python:*)` is inert today. | `permissions.md` §3.3 |
 | **R5** | **Every mutation is dry-run first.** The diff is the product; apply is a second, explicit act. | Spec §5. Also the only defence against the dependency hazard (R-DEP below). | `spec.md` §5 |
+| **R6** | **Take the frame from `render-skills.html` only.** The other renders are component studies; their framing (rounded cards, page padding, standalone rails) is a mockup artifact, not the design. | A builder copied `render-nav.html`'s card framing and the app read as a widget floating on a web page instead of application chrome. Cost a full review cycle. | this repo, 2026-07-20 |
 
 **R-DEP — the dependency guard.** Claude Code refuses to disable a plugin another enabled plugin
 depends on. That guard lives in the **CLI**; settings files have **no validator**. ccstack writes
@@ -90,7 +92,7 @@ Each unit: list + 400px detail panel + effect-status chip, read-only. No mutatio
 
 | Unit | Surface | Acceptance check |
 |---|---|---|
-| **R1u** | Skills | 53 real skills listed with scope + source; 4-state `skillOverrides` rendered per `render-skill-toggle.html`; plugin skills show inert switch + reason |
+| **R1u** | Skills | 53 real skills listed with scope + source; 4-state `skillOverrides` rendered per `render-skill-toggle.html`; plugin skills show inert switch + reason. **Effect-status copy must read "applies live", NOT "/reload-plugins"** — `render-skills.html` says the latter in two places, but it predates the `skillOverrides` finding (D1) and the live-reload correction (D4). Take the layout from that render, not that string. |
 | **R2u** | Plugins + marketplaces | 11 plugins, tri-state per scope, install-scope and enablement-scope as **separate columns**; the live orphan `frontend-design@claude-code-plugins` is surfaced |
 | **R3u** | Settings | Full key reference with provenance per key; managed keys render **locked** |
 | **R4u** | MCP | 4-state server status enum; trust state shown on the scope selector |

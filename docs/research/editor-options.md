@@ -71,6 +71,13 @@ CodeMirror, Monaco, and a textarea are all in the safe category for the same str
 reason: **they edit a plain string.** There is no serialization step, so there is nothing to
 normalize. Fidelity is guaranteed by architecture, not by promises.
 
+**The concrete case:** one of the owner's own skills carries an undocumented
+`preamble-tier: 3` frontmatter key. ccstack's schema does not know that key exists. In a
+WYSIWYG editor, "the schema does not know about it" and "it does not survive the save" are
+the same statement — the user opens a skill, types one character in the body, and
+`preamble-tier: 3` is gone from the file with no error and no diff they were shown. That is
+the failure mode to design against.
+
 I verified this rather than assuming it. I built a real CodeMirror 6 state with
 `yamlFrontmatter({content: markdown()})` and fed it a deliberately hostile SKILL.md —
 unknown YAML keys with inline flow maps, a YAML block scalar, `*` and `+` list markers, a
@@ -80,6 +87,18 @@ setext heading, tab-indented code, trailing double-space breaks, and an HTML com
 byte-identical round trip: true
 length in/out: 322 322
 ```
+
+And directly against the owner's real case:
+
+```
+byte-identical: true
+preamble-tier survived: true
+```
+
+CodeMirror passes for a structural reason worth stating plainly: it never *parses*
+frontmatter into anything. `yamlFrontmatter` only tells the syntax highlighter which region
+to color. The buffer stays a string end to end, so an unknown key is not "handled correctly"
+— it is never touched at all. That is the property you want.
 
 ## 3. Comparison
 
@@ -139,6 +158,13 @@ Reasoning:
    full IDE viewport — minimap, breadcrumbs, gutters, peek widgets — and needs web workers
    plus `vite-plugin-monaco-editor` to build cleanly. That is a lot of machinery for a side
    panel showing a 200-line file.
+5. **Right-sized as a primitive.** CM6 is a text editing primitive. Monaco assumes a full IDE
+   viewport — minimap, breadcrumbs, gutters, peek widgets — and needs web workers plus
+   `vite-plugin-monaco-editor` to build cleanly. That is a lot of machinery for a 200-line
+   file. Note the panel is now confirmed resizable to `min(1200, 70vw)` (~137 monospace
+   columns), so **width is no longer an argument against Monaco** — I am not leaning on it.
+   The case against Monaco is now purely bundle weight, build complexity, and a stale React
+   wrapper. CM6 wins on those three regardless of how wide the panel gets.
 
 On the likely rejection reason: if CodeMirror was rejected on *looks*, that is fixable and is
 the thing CM6 is best at — pair it with **Pierre's own published theme** (they ship a Shiki

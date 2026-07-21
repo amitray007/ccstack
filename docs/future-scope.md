@@ -107,6 +107,23 @@ respect that carve-out, or it becomes a credential-sync feature by accident.
 
 ## T3 — Speculative
 
+### FS-11 · Pierre packages — viewer and file tree
+**Not adopted now, but both are real, Apache-2.0, and fit surfaces we will build.**
+
+- **`@pierre/diffs`** (1.2.12) renders diffs AND arbitrary files via Shiki, with split/stacked
+  layouts, collapsible hunks, line annotations and custom headers. It is a **read-only viewer** —
+  no `editable`/`onChange` in its types — so it cannot be the editor. But the spec's central
+  object is the **desired-vs-live diff (the "Errata" screen)**, and W1 already produces `Diff`
+  objects with before/after text. This is close to purpose-built for that.
+  **Trigger:** the materializer / Errata screen.
+- **`@pierre/trees`** (1.0.0-beta.5) is a virtualized file-tree renderer with keyboard nav,
+  WCAG 2.1 ARIA, git status indicators and Shiki theming via CSS custom properties.
+  **Trigger:** a truth-repo file browser or a scope browser.
+  **Caveat:** beta, and it pulls Preact alongside React — a real bundle consideration.
+
+For now we took Pierre's **look without the dependency** (D11): metrics lifted from its
+stylesheet, chrome rebuilt over our tokens.
+
 ### FS-9 · Command-palette action surface
 ⌘K exists in the design; *which* actions it exposes is deliberately undesigned until there are
 enough actions for the answer to be obvious.
