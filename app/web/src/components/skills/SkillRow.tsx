@@ -2,6 +2,7 @@ import type { SkillListItem } from "../../lib/skills-api";
 import { sourceLabel } from "../../lib/skills-api";
 import { SkillToggle } from "./SkillToggle";
 import { Chip } from "./Chip";
+import { MiddleTruncate } from "../MiddleTruncate";
 
 /**
  * A single 36px list row — grid template `44px 1fr 140px 180px 32px` from render-skills.html's
@@ -38,17 +39,18 @@ export function SkillRow({
         <span className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-sm bg-text" />
       ) : null}
 
-      <SkillToggle
-        state={item.override?.state}
-        inertReason={
-          item.isPluginSkill
-            ? "skillOverrides does not reach plugin skills — disable via /plugin instead."
-            : undefined
-        }
-      />
+      {/*
+        Plugin skills get NO control, not a disabled one. A disabled element is not focusable,
+        so keyboard and screen-reader users could reach neither the inert toggle nor the
+        `title` that explained it — the explanation was unreachable by exactly the users who
+        most needed it (Adam Silver, "The problem with disabled buttons"). And a control that
+        can NEVER work is the "hide" case, not the "disable" case (Smashing, "Hidden vs.
+        Disabled in UX"). The row still says why, in visible text, via the source chip.
+      */}
+      {item.isPluginSkill ? <span aria-hidden="true" /> : <SkillToggle state={item.override?.state} />}
 
       <span className={`flex min-w-0 items-center gap-2 whitespace-nowrap text-ui font-medium ${dimmed ? "text-text-faint" : "text-text"}`}>
-        {item.invocationName}
+        <MiddleTruncate value={item.invocationName} max={38} />
         {/*
           12px, not 13px. The reference sets the description at body size because ITS names are
           short ("brainstorming", "codex") — the description reads as a trailing note. Our names
@@ -73,9 +75,13 @@ export function SkillRow({
       </span>
 
       <span className="flex min-w-0 justify-start gap-1.5">
-        {item.isPluginSkill ? (
-          <Chip variant="quiet">not togglable here</Chip>
-        ) : item.override?.state === "off" ? (
+        {/*
+          No "not togglable here" chip for plugin skills. With the inert toggle removed, the
+          absence of a control plus the source chip already says it, and repeating it on 121 of
+          174 rows turned the State column into noise. The panel carries the full explanation
+          and the two real actions (disable plugin / adopt into truth repo).
+        */}
+        {item.isPluginSkill ? null : item.override?.state === "off" ? (
           <Chip variant="quiet">disabled</Chip>
         ) : item.override?.state === "name-only" || item.override?.state === "user-invocable-only" ? (
           <Chip variant="state">{item.override.state}</Chip>
