@@ -49,7 +49,14 @@ export function SkillRow({
 
       <span className={`flex min-w-0 items-center gap-2 whitespace-nowrap text-ui font-medium ${dimmed ? "text-text-faint" : "text-text"}`}>
         {item.invocationName}
-        <span className="overflow-hidden text-ellipsis whitespace-nowrap font-normal text-text-faint">
+        {/*
+          12px, not 13px. The reference sets the description at body size because ITS names are
+          short ("brainstorming", "codex") — the description reads as a trailing note. Our names
+          run to 49 chars, so an equal-sized description competes with the identifier instead of
+          supporting it. Dropping one step on the scale restores the hierarchy: name is the
+          object, description is metadata about it.
+        */}
+        <span className="overflow-hidden text-ellipsis whitespace-nowrap text-xs font-normal text-text-faint">
           {item.frontmatter.description ?? "—"}
         </span>
       </span>
