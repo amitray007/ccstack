@@ -14,10 +14,17 @@ export type ProvenanceSource =
   | "projectSettings"
   | "userSettings";
 
+export interface SkillOverrideTierEntry {
+  source: ProvenanceSource;
+  value: SkillOverrideState | undefined;
+  isWinner: boolean;
+}
+
 export interface EffectiveSkillOverride {
   state: SkillOverrideState;
   winningSource: ProvenanceSource | undefined;
   contributingSources: ProvenanceSource[];
+  perTier: SkillOverrideTierEntry[];
 }
 
 export type SkillSource =
@@ -79,4 +86,46 @@ export function sourceLabel(source: SkillSource): string {
     case "plugin":
       return source.pluginName;
   }
+}
+
+/** Stable grouping key for the source-sections list (item 5) — plugin skills group by plugin
+ * id (not just name), since two different marketplaces could ship same-named plugins;
+ * personal/project skills group by their own kind. */
+export function sourceGroupKey(source: SkillSource): string {
+  switch (source.kind) {
+    case "personal":
+      return "personal";
+    case "project":
+      return `project:${source.label}`;
+    case "plugin":
+      return `plugin:${source.pluginId}`;
+  }
+}
+
+/** Human label for a per-tier scope row in the detail panel — Claude Code's own provenance
+ * vocabulary (ProvenanceSource) mapped to the quiet scope language design-guidelines.md uses
+ * ("Global", "local override"). projectSettings/localSettings both describe the SAME project
+ * scope but are genuinely different tiers (checked-in vs gitignored personal) — R1u-b renders
+ * both rather than collapsing them, since collapsing would silently hide a real precedence
+ * split (a project's checked-in settings.json vs your own untracked settings.local.json). */
+export function tierScopeLabel(source: ProvenanceSource): string {
+  switch (source) {
+    case "policySettings":
+      return "Managed policy";
+    case "flagSettings":
+      return "CLI flag";
+    case "localSettings":
+      return "Local (this repo, untracked)";
+    case "projectSettings":
+      return "Project (checked in)";
+    case "userSettings":
+      return "Global";
+  }
+}
+
+export async function fetchSkillContent(surfacePath: string): Promise<string> {
+  const res = await fetch(`/api/skills/${encodeURIComponent(surfacePath)}/content`);
+  if (!res.ok) throw new Error(`GET /api/skills/:id/content failed: ${res.status}`);
+  const body = (await res.json()) as { content: string };
+  return body.content;
 }

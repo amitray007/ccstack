@@ -3,35 +3,78 @@ import { sourceLabel } from "../../lib/skills-api";
 import { SkillToggle } from "./SkillToggle";
 import { Chip } from "./Chip";
 import { MiddleTruncate } from "../MiddleTruncate";
+import { OverflowMenu } from "./OverflowMenu";
 
 /**
  * A single 36px list row — grid template `44px 1fr 140px 180px 32px` from render-skills.html's
  * `.row`/`.lhead` (toggle · name+description · source · state · overflow). Overridden/plugin
  * rows get a quiet state chip rather than a second row, matching the reference exactly.
+ *
+ * Roving tabindex (item 2, keyboard layer): `focused` is driven by SkillsScreen's j/k state,
+ * not by the browser's natural tab order — only the currently-focused row has tabIndex 0,
+ * every other row is -1, so Tab moves past the whole list in one stop and j/k does the
+ * traversal. The 2px focus ring (design-guidelines.md: "never removed") is the same ring
+ * `:focus-visible` uses elsewhere, just applied programmatically since the "focus" here is a
+ * roving-tabindex concept, not always literal DOM focus (e.g. right after a filter changes).
  */
 export function SkillRow({
   item,
   selected,
+  focused,
   onSelect,
+  onRequestToggleExplanation,
+  rowRef,
 }: {
   item: SkillListItem;
   selected: boolean;
+  /** True when this is the roving-tabindex focus target. */
+  focused: boolean;
   onSelect: () => void;
+  /** Space on a focused row: writes are W2, so this must show a clear reason, never no-op
+   * silently (unit brief, keyboard layer). */
+  onRequestToggleExplanation: (reason: string) => void;
+  rowRef?: (el: HTMLDivElement | null) => void;
 }) {
   const isOff = item.override?.state === "off";
   const dimmed = isOff && !item.isPluginSkill;
 
+  const toggleReason = item.isPluginSkill
+    ? "skillOverrides does not reach plugin skills — disable via /plugin instead."
+    : "Toggling ships in a later unit (W2) — this screen is read-only.";
+
+  const menuItems = [
+    {
+      key: "open",
+      label: "Open panel",
+      onSelect,
+    },
+    {
+      key: "toggle",
+      label: item.override?.state === "off" ? "Enable" : "Disable",
+      onSelect: () => onRequestToggleExplanation(toggleReason),
+      disabled: item.isPluginSkill,
+    },
+  ];
+
   return (
     <div
+      ref={rowRef}
       role="row"
-      tabIndex={0}
+      tabIndex={focused ? 0 : -1}
+      data-skill-row={item.surface.path}
       onClick={onSelect}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") onSelect();
-      }}
+      // NOTE: no local onKeyDown for Enter here. The global keyboard layer
+      // (useSkillsKeyboard, attached once on `document`) already handles Enter/j/k/Space for
+      // whichever row is roving-tabindex-focused. A row-local Enter handler used to ALSO fire
+      // (since the focused row is real DOM focus too), double-calling select() — which toggled
+      // the panel open then immediately closed again, because select() treats a second call
+      // with the same path as "deselect". One source of truth for Enter, not two.
       className={[
         "relative grid h-9 cursor-pointer grid-cols-[44px_1fr_168px_180px_32px] items-center border-b border-border-subtle pl-3 pr-2 last:border-b-0",
         "transition-colors duration-150",
+        // 2px accent focus ring, never removed (design-guidelines.md) — box-shadow inset so
+        // it doesn't get clipped by the row's overflow/border-radius neighbors.
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus",
         selected ? "bg-bg-active" : "hover:bg-bg-hover",
       ].join(" ")}
     >
@@ -90,7 +133,9 @@ export function SkillRow({
         ) : null}
       </span>
 
-      <span className="justify-self-center rounded-control text-center text-text-faint">···</span>
+      <span className="flex justify-self-center" onClick={(e) => e.stopPropagation()}>
+        <OverflowMenu items={menuItems} ariaLabel={`${item.invocationName} actions`} />
+      </span>
     </div>
   );
 }

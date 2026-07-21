@@ -30,3 +30,31 @@ describe("createApp — serves fixture data only", () => {
     expect(res.status).toBe(200);
   });
 });
+
+/**
+ * R1u-b acceptance: GET /api/skills/:id/content is the content-peek read only — never the
+ * full editor route (W-series). Matching against listSkills()'s own discovered surfaces (not
+ * trusting `id` as a raw path) is the point of this test: an arbitrary path must 404, not read.
+ */
+describe("GET /api/skills/:id/content", () => {
+  const fixtureDir = resolve(import.meta.dirname, "../../../fixtures/golden-tree/user/.claude");
+
+  test("returns the real skill's file content by surface.path", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: fixtureDir, serveWebAssets: false });
+    const listRes = await app.request("/api/skills");
+    const { skills } = (await listRes.json()) as { skills: Array<{ surface: { path: string }; invocationName: string }> };
+    const real = skills.find((s) => s.invocationName === "real-skill");
+    expect(real).toBeDefined();
+
+    const res = await app.request(`/api/skills/${encodeURIComponent(real!.surface.path)}/content`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { content: string };
+    expect(body.content).toContain("---");
+  });
+
+  test("an id that does not match any discovered skill 404s rather than reading an arbitrary path", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: fixtureDir, serveWebAssets: false });
+    const res = await app.request(`/api/skills/${encodeURIComponent("/etc/passwd")}/content`);
+    expect(res.status).toBe(404);
+  });
+});

@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { serveStatic } from "hono/bun";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolveConfigRoot } from "./core/config-root";
 import { buildSettingsSources } from "./core/settings-sources";
 import { listEffectivelyEnabledPlugins } from "./core/installed-plugins";
@@ -41,6 +41,35 @@ export function createApp(opts: ServerOptions) {
       settingsSources,
     });
     return c.json({ skills });
+  });
+
+  // R1u-b — content peek only (design-guidelines.md's "Content peek" panel section, NOT the
+  // full editor route — that stays W-series). `:id` is the skill's surface.path, matching how
+  // the client already keys rows (see skills-api.ts) — there is no separate skill-id concept
+  // yet. Deliberately re-runs listSkills() and matches against ITS OWN discovered surfaces
+  // rather than reading `id` as a raw filesystem path: an arbitrary client-supplied path must
+  // never be handed to readFileSync directly, or this becomes a path-traversal read of
+  // anything on disk. Read-only; this route has no write counterpart.
+  app.get("/api/skills/:id/content", (c) => {
+    const id = c.req.param("id");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
+    const skills = listSkills({
+      userDir: configRoot.path,
+      projectDir,
+      installedPlugins,
+      settingsSources,
+    });
+    const match = skills.find((s) => s.surface.path === id);
+    if (!match) return c.json({ error: "not found" }, 404);
+
+    try {
+      const content = readFileSync(match.surface.realPath, "utf8");
+      return c.json({ content });
+    } catch {
+      return c.json({ error: "could not read file" }, 500);
+    }
   });
 
   const serveWeb = opts.serveWebAssets ?? existsSync("./dist-web/index.html");

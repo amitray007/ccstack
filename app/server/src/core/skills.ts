@@ -4,6 +4,7 @@ import type { Surface, ScopeName } from "./surface";
 import { parseFrontmatter, frontmatterToJS } from "./frontmatter";
 import {
   computeEffectiveKey,
+  SETTINGS_PRECEDENCE,
   type SourcedSettings,
   type ProvenanceSource,
 } from "./effective-config";
@@ -34,6 +35,18 @@ function normalizeOverrideValue(raw: unknown): SkillOverrideState {
   return "on";
 }
 
+/** One settings tier's own contribution to a skill's effective override — the per-scope
+ * toggle rows' data source (R1u-b). `value` is this tier's OWN skillOverrides entry for the
+ * skill, if any — undefined means this tier's skillOverrides object doesn't mention the
+ * skill at all (not the same as an explicit "on"). `isWinner` marks the tier whose value
+ * became the effective state — at most one tier can be the winner. */
+export interface SkillOverrideTierEntry {
+  source: ProvenanceSource;
+  /** This tier's own value for the skill, or undefined if this tier doesn't define it. */
+  value: SkillOverrideState | undefined;
+  isWinner: boolean;
+}
+
 /** The effective skillOverrides state for one skill name, with provenance (R4). Plugin
  * skills never get one of these with a real source — skillOverrides does not reach them
  * (skills.md §9.1's stated limitation) — callers should not call this for plugin skills. */
@@ -44,6 +57,14 @@ export interface EffectiveSkillOverride {
    * consulted, so contributingSources is populated even when winningSource isn't). */
   winningSource: ProvenanceSource | undefined;
   contributingSources: ProvenanceSource[];
+  /** Per-tier detail, one entry per settings tier PRESENT IN `sources` (not every tier that
+   * could theoretically exist — a tier absent from disk contributes no row here; the caller
+   * already knows which tiers exist because it built `sources`), in precedence order
+   * (highest first). This is what the panel's "Enabled per scope" rows render: R1u-b's
+   * headline gap was that only `winningSource` survived resolution and each tier's own
+   * value was discarded — this field is the fix. Do not derive per-scope rows by re-deriving
+   * this from `winningSource` alone; that is exactly the information that was lost before. */
+  perTier: SkillOverrideTierEntry[];
 }
 
 /**
@@ -77,10 +98,29 @@ export function computeEffectiveSkillOverride(
     }
   }
 
+  // Per-tier detail (R1u-b): walk EVERY tier present in `sources` (not just the ones that
+  // define skillOverrides at all — a tier with a skillOverrides object missing THIS key
+  // still gets a row with value: undefined, so the UI can say "no override set" for that
+  // scope specifically, rather than only ever showing one hardcoded "Global" row). Ordered
+  // highest-precedence-first, matching SETTINGS_PRECEDENCE / contributingSources ordering.
+  const perTier: SkillOverrideTierEntry[] = SETTINGS_PRECEDENCE
+    .map((source) => sources.find((s) => s.source === source))
+    .filter((s): s is SourcedSettings => s !== undefined)
+    .map((tier) => {
+      const tierMap = tier.value.skillOverrides as Record<string, unknown> | undefined;
+      const hasEntry = tierMap !== undefined && skillName in tierMap;
+      return {
+        source: tier.source,
+        value: hasEntry ? normalizeOverrideValue(tierMap![skillName]) : undefined,
+        isWinner: tier.source === winningSource,
+      };
+    });
+
   return {
     state,
     winningSource,
     contributingSources: effective.contributingSources,
+    perTier,
   };
 }
 

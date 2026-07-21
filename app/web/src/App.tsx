@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Nav } from "./components/Nav";
 import { SkillsScreen } from "./components/skills/SkillsScreen";
+import { UndoToast, type UndoToastState } from "./components/skills/UndoToast";
 import { useSkills } from "./hooks/useSkills";
 
 /**
@@ -9,33 +10,62 @@ import { useSkills } from "./hooks/useSkills";
  *
  * Deliberately NOT a padded flex row of floating cards. The panes meet at 1px
  * hairlines and run edge to edge, which is what makes this read as application
- * chrome rather than a widget sitting on a web page. The third column (400px
- * detail panel) only exists in the grid template while a row is selected —
- * with nothing selected the main region takes the full remaining width, same
- * as the pre-R1u two-column frame.
+ * chrome rather than a widget sitting on a web page. The third column (detail
+ * panel — now variable-width, R1u-b item 4) only exists in the grid template
+ * while a row is selected — with nothing selected the main region takes the
+ * full remaining width, same as the pre-R1u two-column frame.
+ *
+ * The panel manages its own width internally (usePanelWidth) and reports nothing
+ * up — App.tsx only needs to know whether column 3 exists at all, via
+ * hasSelection, since the grid template's third track is `auto` when present
+ * (letting the panel's own inline `width` style — plus its sash — drive the
+ * actual pixel width) and absent otherwise.
  */
 export function App() {
   const [hasSelection, setHasSelection] = useState(false);
+  const [toast, setToast] = useState<UndoToastState | null>(null);
+  const [panelCollapsed, setPanelCollapsed] = useState(false);
 
   // Live nav counts. Only surfaces with a real read model contribute one; the rest stay
   // countless rather than showing a hardcoded number the app cannot stand behind. Each
   // read-path unit wires its own count as it lands. TanStack Query dedupes this with
   // SkillsScreen's identical query, so it costs no extra request.
   const { data: skills } = useSkills();
-  const navCounts = skills ? { Skills: skills.length } : {};
+  const navCounts: Record<string, number> = skills ? { Skills: skills.length } : {};
+
+  // ⌘\ (or Ctrl+\) collapses/expands the panel — item 4 of the unit brief. Collapsing does
+  // not clear the selection (so re-expanding restores the same panel); it just hides column 3.
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key === "\\") {
+        e.preventDefault();
+        setPanelCollapsed((c) => !c);
+      }
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const showPanel = hasSelection && !panelCollapsed;
 
   return (
     <div
       className={`grid h-screen grid-rows-[1fr_28px] ${
-        hasSelection ? "grid-cols-[240px_1fr_400px]" : "grid-cols-[240px_1fr]"
+        showPanel ? "grid-cols-[240px_1fr_auto]" : "grid-cols-[240px_1fr]"
       }`}
     >
       <Nav activeLabel="Skills" counts={navCounts} />
 
-      <SkillsScreen onSelectionChange={setHasSelection} />
+      <SkillsScreen
+        onSelectionChange={setHasSelection}
+        onToastRequest={setToast}
+        panelCollapsed={panelCollapsed}
+      />
 
-      <div data-hairline
-        className="col-start-2 row-start-2 flex items-center gap-4 border-t border-border-subtle px-4 text-xs text-text-faint">
+      <div
+        data-hairline
+        className="col-start-2 row-start-2 flex items-center gap-4 border-t border-border-subtle px-4 text-xs text-text-faint"
+      >
         <span>Global scope</span>
         <div className="ml-auto flex gap-3.5">
           <span>
@@ -47,8 +77,16 @@ export function App() {
           <span>
             <b className="font-mono text-[11px] font-normal text-text-muted">⏎</b> open
           </span>
+          <span>
+            <b className="font-mono text-[11px] font-normal text-text-muted">/</b> search
+          </span>
+          <span>
+            <b className="font-mono text-[11px] font-normal text-text-muted">⌘\</b> panel
+          </span>
         </div>
       </div>
+
+      <UndoToast toast={toast} onDismiss={() => setToast(null)} />
     </div>
   );
 }

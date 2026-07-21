@@ -126,6 +126,41 @@ describe("listSkills — golden fixture tree (R1u acceptance)", () => {
     expect(proj?.override?.winningSource).toBeUndefined();
   });
 
+  test("real-skill's perTier detail carries EVERY present tier's own value, not just the winner", () => {
+    const real = items.find((i) => i.invocationName === "real-skill");
+    // localSettings defines "user-invocable-only" for real-skill and wins; userSettings
+    // separately defines "off" for real-skill but is shadowed — R1u-b requires that
+    // shadowed value survive in perTier rather than being discarded like the old
+    // winningSource-only shape did.
+    expect(real?.override?.perTier).toEqual([
+      { source: "localSettings", value: "user-invocable-only", isWinner: true },
+      { source: "projectSettings", value: undefined, isWinner: false },
+      { source: "userSettings", value: "off", isWinner: false },
+    ]);
+  });
+
+  test("proj-skill's perTier: every present tier is represented, with value undefined where unset", () => {
+    const proj = items.find((i) => i.invocationName === "proj-skill");
+    // localSettings, projectSettings, and userSettings are all present tiers (they exist on
+    // disk in the fixture), but none defines an entry for "proj-skill" — each tier still
+    // gets a row (value: undefined), so the UI can render "no override set" per scope rather
+    // than omitting the scope entirely.
+    expect(proj?.override?.perTier).toEqual([
+      { source: "localSettings", value: undefined, isWinner: false },
+      { source: "projectSettings", value: undefined, isWinner: false },
+      { source: "userSettings", value: undefined, isWinner: false },
+    ]);
+  });
+
+  test("quirky-skill's perTier: only userSettings defines it, and is the winner", () => {
+    const quirky = items.find((i) => i.invocationName === "quirky-skill");
+    expect(quirky?.override?.perTier).toEqual([
+      { source: "localSettings", value: undefined, isWinner: false },
+      { source: "projectSettings", value: undefined, isWinner: false },
+      { source: "userSettings", value: "name-only", isWinner: true },
+    ]);
+  });
+
   test("every discovered skill is tiered EditableConfig (R2 invariant for this surface kind)", () => {
     for (const item of items) {
       expect(item.surface.tier).toBe("EditableConfig");
@@ -167,6 +202,11 @@ describe("computeEffectiveSkillOverride — empty settings (no skillOverrides ke
     expect(result.state).toBe("on");
     expect(result.winningSource).toBeUndefined();
     expect(result.contributingSources).toEqual([]);
+  });
+
+  test("still emits a perTier row for the present-but-non-defining tier", () => {
+    const result = computeEffectiveSkillOverride([{ source: "userSettings", value: {} }], "anything");
+    expect(result.perTier).toEqual([{ source: "userSettings", value: undefined, isWinner: false }]);
   });
 });
 
