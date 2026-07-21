@@ -131,3 +131,69 @@ describe("tolerantParseJSON", () => {
     expect(value).toEqual({ a: 1 });
   });
 });
+
+/**
+ * REGRESSION — docs/bugs/w1-reformat-defect.md
+ *
+ * Writing one key used to reformat every OTHER key in the file: a hand-written
+ * `"permissions": { "allow": ["x"] }` came back expanded across four lines. These files are
+ * committed to users' repos, so an unintended reformat is a noisy diff we cannot justify.
+ *
+ * The original tests missed it because their fixtures were already written in the expanded
+ * style the formatter emits, so a reformat was invisible. Every fixture below is deliberately
+ * COMPACT, and the assertions are on exact bytes of the untouched region — a parsed round-trip
+ * would hide precisely what is being lost.
+ */
+describe("forward-compat: untouched keys keep their exact formatting", () => {
+  const COMPACT_SIBLING = '"permissions": { "allow": ["Bash(git *)"] }';
+
+  test("a compact sibling survives byte-identical through a write", () => {
+    const src = `{\n  "model": "opus",\n  ${COMPACT_SIBLING}\n}\n`;
+    const out = setJSONPath(src, ["skillOverrides", "real-skill"], "off");
+    expect(out).toContain(COMPACT_SIBLING);
+    expect(out).toContain('"model": "opus"');
+  });
+
+  test("comment, unknown key and compact sibling all survive together", () => {
+    const src = `{\n  // keep me\n  "unknownFutureKey": { "nested": true },\n  ${COMPACT_SIBLING}\n}\n`;
+    const out = setJSONPath(src, ["skillOverrides", "s"], "name-only");
+    expect(out).toContain("// keep me");
+    expect(out).toContain('"unknownFutureKey": { "nested": true }');
+    expect(out).toContain(COMPACT_SIBLING);
+  });
+
+  test("the inserted key is itself indented, not jammed onto the previous line", () => {
+    const src = `{\n  "a": 1\n}\n`;
+    const out = setJSONPath(src, ["skillOverrides", "s"], "off");
+    expect(out).not.toContain('1,"skillOverrides"'); // the pre-fix failure mode
+    expect(out).toContain('\n  "skillOverrides": {');
+  });
+
+  test("indent style is matched, not imposed", () => {
+    const fourSpace = `{\n    "a": { "x": 1 }\n}\n`;
+    expect(setJSONPath(fourSpace, ["k", "s"], "off")).toContain('\n    "k": {');
+
+    const tabbed = `{\n\t"a": { "x": 1 }\n}\n`;
+    expect(setJSONPath(tabbed, ["k", "s"], "off")).toContain('\n\t"k": {');
+  });
+
+  test("CRLF files stay CRLF and keep their compact siblings", () => {
+    const src = `{\r\n  "a": { "x": 1 }\r\n}\r\n`;
+    const out = setJSONPath(src, ["k", "s"], "off");
+    expect(out).toContain("\r\n");
+    expect(out).toContain('"a": { "x": 1 }');
+  });
+
+  test("deleting a key leaves other keys untouched", () => {
+    const src = `{\n  "skillOverrides": { "s": "off" },\n  ${COMPACT_SIBLING}\n}\n`;
+    const out = deleteJSONPath(src, ["skillOverrides", "s"]);
+    expect(out).toContain(COMPACT_SIBLING);
+    expect(out).not.toContain('"s": "off"');
+  });
+
+  test("create-from-empty still produces a formatted document", () => {
+    const out = setJSONPath("", ["skillOverrides", "s"], "off");
+    expect(out).toContain('"skillOverrides"');
+    expect(JSON.parse(out)).toEqual({ skillOverrides: { s: "off" } });
+  });
+});

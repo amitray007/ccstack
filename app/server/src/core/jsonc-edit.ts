@@ -91,11 +91,112 @@ export function setJSONPath(
   value: unknown,
 ): string {
   const formatting = detectFormatting(sourceText);
-  const edits = modify(sourceText, path, value, {
-    formattingOptions: toFormattingOptions(formatting),
-  });
-  const out = applyEdits(sourceText, edits);
+  const edits = modify(sourceText, path, value, editOptionsFor(sourceText, formatting));
+  const out = applyEdits(sourceText, prettifyEdits(edits, sourceText, formatting, path));
   return matchTrailingNewline(out, formatting);
+}
+
+/**
+ * Re-format each spliced edit in place. A pure insert (`length === 0`) into an existing document
+ * is the case that needs it — jsonc-parser emits `,"key": {"a":"b"}` with no line breaks once we
+ * stop passing `formattingOptions`. Replacements of an existing value are left alone: their
+ * surrounding formatting already exists in the file and is not ours to restyle.
+ */
+function prettifyEdits(
+  edits: ReturnType<typeof modify>,
+  sourceText: string,
+  formatting: DetectedFormatting,
+  path: (string | number)[],
+): ReturnType<typeof modify> {
+  if (sourceText.trim() === "") return edits; // create path is already formatted
+  const depth = Math.max(1, path.length - 1);
+  return edits.map((e) => {
+    if (e.length !== 0 || !e.content) return e;
+    const leading = e.content.startsWith(",") ? "," : "";
+    const body = leading ? e.content.slice(1) : e.content;
+    const formatted = formatInsertedText(body, formatting, depth);
+    return {
+      ...e,
+      content: `${leading}${formatting.eol}${indentUnit(formatting).repeat(depth)}${formatted.trimStart()}`,
+    };
+  });
+}
+
+/**
+ * THE FORWARD-COMPAT GUARANTEE LIVES HERE. Passing `formattingOptions` to `modify()` makes
+ * jsonc-parser re-format the WHOLE document, not just the range it splices — an untouched
+ * `"permissions": { "allow": ["x"] }` comes back expanded across four lines. That is a real
+ * defect (docs/bugs/w1-reformat-defect.md): these files are committed to users' repos, and a
+ * reformat we did not intend is a noisy diff we cannot justify.
+ *
+ * Measured on the same input:
+ *   with formattingOptions → one edit of length 35, rewriting the siblings
+ *   without                → one edit of length 0, a pure insert
+ *
+ * So: splice surgically into an EXISTING document, and only ask jsonc-parser to format when
+ * creating a document from scratch, where there are no siblings whose formatting could be lost.
+ */
+function editOptionsFor(sourceText: string, formatting: DetectedFormatting) {
+  const isCreate = sourceText.trim() === "";
+  return isCreate ? { formattingOptions: toFormattingOptions(formatting) } : {};
+}
+
+/** One indent level, in the file's own idiom. */
+function indentUnit(f: DetectedFormatting): string {
+  return f.insertSpaces ? " ".repeat(f.tabSize) : "\t";
+}
+
+/**
+ * Format ONLY the text jsonc-parser spliced in.
+ *
+ * Dropping `formattingOptions` (above) stops the whole-document reformat, but it also means the
+ * inserted text arrives unformatted: `},"skillOverrides": {"real-skill":"off"}` — correct JSON,
+ * ugly diff. So we re-format just the inserted range ourselves, using the indentation detected
+ * from the file. Untouched bytes are never in scope here, which is the entire point.
+ *
+ * `depth` is the nesting level the insert sits at (1 = a top-level key inside the root object).
+ */
+function formatInsertedText(text: string, formatting: DetectedFormatting, depth: number): string {
+  const unit = indentUnit(formatting);
+  const eol = formatting.eol;
+  let out = "";
+  let level = depth;
+  let inString = false;
+  let escaped = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+
+    if (inString) {
+      out += ch;
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+    } else if (ch === "{" || ch === "[") {
+      level++;
+      out += ch + eol + unit.repeat(level);
+    } else if (ch === "}" || ch === "]") {
+      level--;
+      out += eol + unit.repeat(level) + ch;
+    } else if (ch === ",") {
+      out += ch + eol + unit.repeat(level);
+    } else if (ch === ":") {
+      out += ": ";
+      // skip a single following space so we don't double it
+      if (text[i + 1] === " ") i++;
+    } else if (ch === " ") {
+      // drop incidental whitespace; structure above supplies it
+    } else {
+      out += ch;
+    }
+  }
+  return out;
 }
 
 /**
@@ -106,9 +207,7 @@ export function setJSONPath(
  */
 export function deleteJSONPath(sourceText: string, path: (string | number)[]): string {
   const formatting = detectFormatting(sourceText);
-  const edits = modify(sourceText, path, undefined, {
-    formattingOptions: toFormattingOptions(formatting),
-  });
+  const edits = modify(sourceText, path, undefined, editOptionsFor(sourceText, formatting));
   const out = applyEdits(sourceText, edits);
   return matchTrailingNewline(out, formatting);
 }
