@@ -7,7 +7,43 @@
 
 ---
 
+## D10 — The editor lives in the sidebar · 2026-07-21 (SUPERSEDES part of D9)
+
+**Owner decision, overriding mine.** The full skill editor belongs in the **right sidebar**, which
+expands to whatever width the editor needs. D9 declined this; D9 was wrong on that point.
+
+**Where my reasoning failed.** I computed that a 400px panel fits 41 monospace columns and
+concluded "the editor cannot live in the panel". The arithmetic was right; the conclusion did not
+follow, because I treated the **720px max as fixed** instead of recognising it as the thing to
+change. Correctly framed:
+
+| Target | Width |
+|---|---|
+| 80 cols @ 13px | 704px |
+| 100 cols @ 13px | 860px |
+| 120 cols @ 13px | 1016px |
+| **Panel at today's 720 max** | **already 82 columns** |
+| 70% of a 1680px viewport | 1176px |
+
+The panel was *already* one column short of comfortable at its current ceiling. Raising the
+ceiling solves it; a separate route was never required.
+
+**The corrected shape:** 400px default · 320px min · **max `min(1200px, 70vw)`** — viewport-relative
+rather than a hard cap, so the editor gets real width on a large display and degrades sensibly on a
+small one. Sash, persistence and `⌘\` are unchanged.
+
+**What survives from D9's reasoning:** nothing about *routes*. The industry evidence I cited
+(GitHub making the PR sidebar resizable, Figma making Dev Mode's code panel resizable) actually
+argues **for** this — those products widened the panel rather than pushing users elsewhere. I read
+that evidence as supporting a route split when it supported the opposite.
+
+**Lesson worth keeping:** when a constraint makes a request look impossible, check whether the
+constraint is a decision rather than a fact. 720px was a decision.
+
+---
+
 ## D9 — Skills rework: sections, not tables; editor stays a route · 2026-07-21
+> **§ "editor stays a route" is SUPERSEDED by D10.** The sections decision stands.
 
 **Decision.** The Skills screen groups by source as **collapsible sections within one list**, and
 the code editor **stays a separate route** rather than moving into the side panel.
