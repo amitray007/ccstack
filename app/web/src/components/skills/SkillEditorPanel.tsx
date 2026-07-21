@@ -1,0 +1,393 @@
+import { useEffect, useMemo, useState } from "react";
+import type { SkillListItem } from "../../lib/skills-api";
+import { sourceLabel, tierScopeLabel } from "../../lib/skills-api";
+import { CodeEditor } from "./CodeEditor";
+import { Chip } from "./Chip";
+import { OverflowMenu, type OverflowMenuItem } from "./OverflowMenu";
+import { Popover } from "./Popover";
+import { useSkillEditor } from "../../hooks/useSkillEditor";
+import { analyzeFrontmatter, frontmatterLineCount } from "../../lib/skill-editor-doc";
+
+/**
+ * W5 — the sidebar editor. Matches docs/render-sidebar-v3.html's chrome exactly: header (file
+ * mark, dimmed dir path + emphasised filename, ⋯, ✕), a collapsed-by-default frontmatter fold
+ * bar, the always-editable code surface, and a status line with the scope dot / dirty state /
+ * ⌘S. Replaces the read-only "Content peek" stub plus the four stacked metadata sections that
+ * used to sit above it (per D10 / sidebar-redesign.md: "the file IS the panel" — per-scope
+ * detail moves into the scope-dot popover, file metadata into the path popover, and
+ * Rename/Delete move into the header's ⋯ menu, since a permanently-visible button row is
+ * exactly the chrome D10 is removing).
+ */
+export function SkillEditorPanel({
+  item,
+  content,
+  contentLoading,
+  contentError,
+  onClose,
+  onDirtyChange,
+  onRename,
+  onDelete,
+}: {
+  item: SkillListItem;
+  content: string | undefined;
+  contentLoading: boolean;
+  contentError: boolean;
+  onClose: () => void;
+  /** Reports dirty state up to SkillsScreen, which is the single place that guards navigation
+   * (row switch, j/k+Enter, Esc, and this panel's own Close button all funnel through
+   * SkillsScreen's `select()`) — see SkillDetailPanel.tsx. */
+  onDirtyChange: (dirty: boolean) => void;
+  onRename: () => void;
+  onDelete: () => void;
+}) {
+  const editor = useSkillEditor(item.surface.path, content);
+  const [frontmatterOpen, setFrontmatterOpen] = useState(false);
+  const [caretLine, setCaretLine] = useState(1);
+
+  const extent = useMemo(() => analyzeFrontmatter(editor.content), [editor.content]);
+
+  // Reset the fold to collapsed whenever a DIFFERENT skill opens — an expanded fold from the
+  // previously-viewed skill must not carry over and look like this skill's own state.
+  useEffect(() => {
+    setFrontmatterOpen(false);
+  }, [item.surface.path]);
+
+  useEffect(() => {
+    onDirtyChange(editor.isDirty);
+    // Clear the parent's dirty flag on unmount (panel closed/skill switched away) so a stale
+    // "dirty" from a since-closed editor never blocks a LATER, unrelated navigation.
+    return () => onDirtyChange(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor.isDirty]);
+
+  // Unsaved-changes guard on browser close/refresh/navigate-away — the in-app "Esc reverts,
+  // ⌘S applies" flow plus SkillsScreen's navigation guard (above) cover in-app navigation; a
+  // hard browser-level navigation (closing the tab, typing a new URL) bypasses both, so the
+  // native beforeunload prompt is the backstop.
+  useEffect(() => {
+    function onBeforeUnload(e: BeforeUnloadEvent) {
+      if (!editor.isDirty) return;
+      e.preventDefault();
+      e.returnValue = "";
+    }
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [editor.isDirty]);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      const active = document.activeElement;
+      const insideThisEditor =
+        active instanceof HTMLTextAreaElement && active.closest(`[data-skill-editor="${item.surface.path}"]`);
+      if (!insideThisEditor) return;
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        void editor.save();
+        return;
+      }
+      if (e.key === "Escape" && editor.isDirty) {
+        // Only intercept Escape here when there's something to revert — otherwise let it
+        // bubble to useSkillsKeyboard's document listener, which closes the panel (matching
+        // "Esc reverts to disk content" as the editor-specific meaning, falling back to the
+        // panel's own Esc-to-close when there's nothing local to revert).
+        e.preventDefault();
+        e.stopPropagation();
+        editor.revert();
+      }
+    }
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [editor, item.surface.path]);
+
+  const dirPath = item.surface.path.slice(0, item.surface.path.length - "SKILL.md".length);
+  const dirLabel = dirPath.split("/").slice(-2, -1)[0] ?? "";
+
+  const menuItems: OverflowMenuItem[] = item.isPluginSkill
+    ? []
+    : [
+        { key: "rename", label: "Rename", onSelect: onRename },
+        { key: "copy-path", label: "Copy path", onSelect: () => void navigator.clipboard?.writeText(item.surface.path) },
+        { key: "delete", label: "Delete", onSelect: onDelete, destructive: true },
+      ];
+
+  const statusText = statusLineText(editor.status, editor.changedLineCount, editor.errorMessage);
+
+  return (
+    <aside
+      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-l border-border-subtle"
+      data-hairline
+      data-skill-editor={item.surface.path}
+      aria-label={`${item.invocationName} editor`}
+    >
+      {/* header — Pierre's [data-header]: mark, dimmed dir + filename, actions right */}
+      <div className="flex min-h-11 flex-none items-center gap-2 border-b border-border-subtle py-0 pl-4 pr-3">
+        <span className="flex h-4 w-4 flex-none items-center justify-center rounded bg-bg-active font-mono text-[9px] text-text-muted">
+          cs
+        </span>
+        <span className="min-w-0 flex-1 truncate font-mono text-[13px]" title={item.surface.path}>
+          <span className="text-text-faint">{dirLabel ? `${dirLabel}/` : ""}</span>
+          <span className="text-text">SKILL.md</span>
+        </span>
+        <span className="shrink-0">
+          <Chip title={sourceLabel(item.source)}>{sourceLabel(item.source)}</Chip>
+        </span>
+        {item.isPluginSkill ? null : <OverflowMenu items={menuItems} ariaLabel="More actions" />}
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close"
+          className="flex h-6 w-6 flex-none items-center justify-center rounded-control text-text-faint hover:bg-bg-hover hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        >
+          ✕
+        </button>
+      </div>
+
+      {/* frontmatter fold — collapsed by default; the frontmatter stays part of the document
+          either way (see skill-editor-doc.ts), this only controls whether it's mounted for
+          editing right now. */}
+      {extent.hasFrontmatter ? (
+        <button
+          type="button"
+          onClick={() => setFrontmatterOpen((o) => !o)}
+          className="flex flex-none items-center gap-0 border-b border-border-subtle bg-bg-raised text-left text-xs text-text-faint hover:text-text-muted"
+        >
+          <span className="w-11 shrink-0 text-center text-[11px]">{frontmatterOpen ? "⌄" : "›"}</span>
+          <span className="flex-1 truncate py-1.5 pr-3">
+            frontmatter, {frontmatterLineCount(extent)} lines
+            {extent.keys.length > 0 ? (
+              <span className="ml-2.5 font-mono text-[11px] text-text-faint">{extent.keys.join(" · ")}</span>
+            ) : null}
+          </span>
+        </button>
+      ) : null}
+
+      {/* the code surface */}
+      <div className="min-h-0 flex-1 overflow-auto bg-bg-app">
+        {contentLoading ? (
+          <div className="px-4 py-3 text-xs text-text-faint">Loading…</div>
+        ) : contentError ? (
+          <div className="px-4 py-3 text-xs text-danger">Could not load content.</div>
+        ) : (
+          <>
+            {extent.hasFrontmatter && frontmatterOpen ? (
+              <div className="border-b border-border-subtle">
+                <FrontmatterBlock
+                  fullContent={editor.content}
+                  extent={extent}
+                  onChangeFullContent={editor.setContent}
+                  readOnly={item.isPluginSkill}
+                  readOnlyReason={item.isPluginSkill ? readOnlyReason : undefined}
+                  onCaretLine={setCaretLine}
+                  activeLine={caretLine}
+                />
+              </div>
+            ) : null}
+            <BodyBlock
+              fullContent={editor.content}
+              extent={extent}
+              onChangeFullContent={editor.setContent}
+              readOnly={item.isPluginSkill}
+              readOnlyReason={item.isPluginSkill ? readOnlyReason : undefined}
+              onCaretLine={setCaretLine}
+              activeLine={caretLine}
+            />
+          </>
+        )}
+      </div>
+
+      {/* status line — the path popover is the one flexible-width element (min-w-0 + truncate);
+          the dot, scope popover, and right-side status/⌘S group all stay fixed-width so a long
+          absolute path never pushes "N lines changed · ⌘S" off the edge of the panel. */}
+      <div className="flex h-[30px] flex-none items-center gap-2.5 border-t border-border-subtle px-4 text-xs text-text-faint">
+        <span className={`h-1.5 w-1.5 flex-none rounded-full ${editor.status === "error" ? "bg-danger" : "bg-ok"}`} />
+        <Popover
+          ariaLabel="Per-scope precedence"
+          trigger={<span className="whitespace-nowrap font-mono text-[11px] text-text-faint hover:text-text-muted">{item.isPluginSkill ? sourceLabel(item.source) : "scope"}</span>}
+        >
+          <PerScopePopoverContent item={item} />
+        </Popover>
+        <span className="min-w-0 flex-1">
+          <Popover
+            ariaLabel="File details"
+            fill
+            trigger={
+              <span className="block truncate font-mono text-[11px] text-text-faint hover:text-text-muted" title={item.surface.path}>
+                {item.surface.path}
+              </span>
+            }
+          >
+            <FileDetailsPopoverContent item={item} />
+          </Popover>
+        </span>
+        <span className="ml-auto flex shrink-0 items-center gap-2 whitespace-nowrap">
+          {item.isPluginSkill ? (
+            <span title="Plugin skills live in the marketplace cache and are read-only here.">read-only · plugin</span>
+          ) : (
+            <>
+              <span>{statusText}</span>
+              {editor.status === "dirty-diffed" ? (
+                <>
+                  <kbd className="rounded border border-border border-b-2 px-1 font-mono text-[10px] text-text-muted">⌘S</kbd>
+                  <span>apply · live</span>
+                </>
+              ) : null}
+            </>
+          )}
+        </span>
+      </div>
+    </aside>
+  );
+}
+
+const readOnlyReason =
+  "Plugin skills live in the marketplace cache and are owned by the marketplace — edit via 'Adopt into truth repo' instead.";
+
+function statusLineText(status: ReturnType<typeof useSkillEditor>["status"], changedLineCount: number, errorMessage: string | null): string {
+  switch (status) {
+    case "clean":
+      return "saved";
+    case "dirty-pending":
+      return "checking…";
+    case "dirty-diffed":
+      return `${changedLineCount} line${changedLineCount === 1 ? "" : "s"} changed`;
+    case "dirty-noop":
+      return "saved"; // edits cancelled back to original bytes
+    case "saving":
+      return "saving…";
+    case "error":
+      return errorMessage ?? "error";
+  }
+}
+
+/** Splits the full document string at the frontmatter/body boundary WITHOUT losing any bytes —
+ * editing either half writes back into the single `content` state via a splice, so the
+ * document the dry-run sees is always whole (frontmatter fold's acceptance requirement). */
+function FrontmatterBlock({
+  fullContent,
+  extent,
+  onChangeFullContent,
+  readOnly,
+  readOnlyReason: reason,
+  onCaretLine,
+  activeLine,
+}: {
+  fullContent: string;
+  extent: ReturnType<typeof analyzeFrontmatter>;
+  onChangeFullContent: (next: string) => void;
+  readOnly?: boolean;
+  readOnlyReason?: string;
+  onCaretLine: (line: number) => void;
+  activeLine: number;
+}) {
+  const lines = fullContent.split("\n");
+  // Fence lines included: startLine-1 is the opening `---`, endLine is the closing `---`.
+  const blockLines = lines.slice(extent.startLine - 1, extent.endLine + 1);
+  const blockText = blockLines.join("\n");
+
+  function handleChange(nextBlockText: string) {
+    const nextBlockLines = nextBlockText.split("\n");
+    const next = [...lines.slice(0, extent.startLine - 1), ...nextBlockLines, ...lines.slice(extent.endLine + 1)].join(
+      "\n",
+    );
+    onChangeFullContent(next);
+  }
+
+  return (
+    <CodeEditor
+      value={blockText}
+      onChange={handleChange}
+      firstLineNumber={extent.startLine}
+      mode="frontmatter"
+      activeLine={activeLine}
+      readOnly={readOnly}
+      readOnlyReason={reason}
+      onCaretLine={onCaretLine}
+      aria-label="Frontmatter"
+    />
+  );
+}
+
+function BodyBlock({
+  fullContent,
+  extent,
+  onChangeFullContent,
+  readOnly,
+  readOnlyReason: reason,
+  onCaretLine,
+  activeLine,
+}: {
+  fullContent: string;
+  extent: ReturnType<typeof analyzeFrontmatter>;
+  onChangeFullContent: (next: string) => void;
+  readOnly?: boolean;
+  readOnlyReason?: string;
+  onCaretLine: (line: number) => void;
+  activeLine: number;
+}) {
+  const lines = fullContent.split("\n");
+  const bodyStart = extent.hasFrontmatter ? extent.endLine + 1 : 0;
+  const bodyLines = lines.slice(bodyStart);
+  const bodyText = bodyLines.join("\n");
+
+  function handleChange(nextBodyText: string) {
+    const next = [...lines.slice(0, bodyStart), ...nextBodyText.split("\n")].join("\n");
+    onChangeFullContent(next);
+  }
+
+  return (
+    <CodeEditor
+      value={bodyText}
+      onChange={handleChange}
+      firstLineNumber={bodyStart + 1}
+      mode="body"
+      activeLine={activeLine}
+      readOnly={readOnly}
+      readOnlyReason={reason}
+      onCaretLine={onCaretLine}
+      autoFocus
+      aria-label="File body"
+    />
+  );
+}
+
+function PerScopePopoverContent({ item }: { item: SkillListItem }) {
+  const perTier = item.override?.perTier ?? [];
+  if (item.isPluginSkill) {
+    return <div>Enabled via plugin enablement — not reachable by skillOverrides.</div>;
+  }
+  if (perTier.length === 0) {
+    return <div>No settings tiers resolved for this scope.</div>;
+  }
+  return (
+    <div className="flex flex-col gap-1.5">
+      {perTier.map((tier) => (
+        <div key={tier.source} className="flex items-center gap-2">
+          <span className="min-w-0 flex-1 truncate">{tierScopeLabel(tier.source)}</span>
+          <span className="shrink-0 text-text-faint">
+            {tier.value === undefined ? "no override" : tier.value}
+            {tier.isWinner ? " — wins" : ""}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function FileDetailsPopoverContent({ item }: { item: SkillListItem }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="break-all font-mono text-[11px] text-text">{item.surface.path}</div>
+      {item.surface.isSymlink ? (
+        <div>
+          Symlink → <span className="font-mono">{item.surface.realPath}</span>
+        </div>
+      ) : null}
+      {item.source.kind === "plugin" ? (
+        <div>
+          Owned by plugin <span className="text-text-muted">{item.source.pluginName}</span> ({item.source.marketplace})
+        </div>
+      ) : null}
+    </div>
+  );
+}

@@ -206,14 +206,45 @@ export async function toggleSkillOverride(
   return applySkillOverride(surfacePath, diff, { scope: opts.scope });
 }
 
-// ---- W4 — skill CRUD, routed through R5's dry-run-first shape ----
+// ---- W5 — the sidebar editor's write path, routed through R5's dry-run-first shape ----
 //
-// NOTE: the in-panel whole-file editor's client functions (dryRunSkillContent /
-// applySkillContent) were deliberately REMOVED from this build — the owner rejected the
-// mode-switch panel design and CodeMirror; that surface is being re-briefed separately. The
-// server-side content/diff + content/apply routes remain (app/server/src/index.ts) as generic
-// dry-run infrastructure, matching dry-run.ts's own "whole file content, not tied to any one
-// caller" design — but nothing in THIS client calls them until the editor is re-scoped.
+// W4 deliberately removed these two functions pending the mode/library decision (owner
+// rejected CodeMirror and the mode-switch panel). D10 settled it: textarea-over-highlighted-pre,
+// always editable, in the sidebar. The server-side content/diff + content/apply routes were
+// never removed (app/server/src/index.ts) — this is simply the client wiring landing now.
+
+/** Dry-run a whole-file content edit — never touches disk. The caller must pass the returned
+ * Diff back to applySkillContent to actually write it (R5's "the diff is the product"). */
+export async function dryRunSkillContent(surfacePath: string, content: string): Promise<Diff> {
+  const res = await fetch(`/api/skills/${encodeURIComponent(surfacePath)}/content/diff`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ content }),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? `content dry-run failed: ${res.status}`);
+  }
+  const body = (await res.json()) as { diff: Diff };
+  return body.diff;
+}
+
+/** Apply an already-computed content Diff. Never called except with a Diff just returned from
+ * dryRunSkillContent — the server independently re-checks the diff's path against the skill's
+ * own realPath and refuses plugin skills regardless of what the client sends (index.ts). */
+export async function applySkillContent(surfacePath: string, diff: Diff): Promise<ApplyResult> {
+  const res = await fetch(`/api/skills/${encodeURIComponent(surfacePath)}/content/apply`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ diff }),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? `content apply failed: ${res.status}`);
+  }
+  const body = (await res.json()) as { result: ApplyResult };
+  return body.result;
+}
 
 async function readErrorMessage(res: Response, fallback: string): Promise<string> {
   const body = (await res.json().catch(() => ({}))) as { error?: string };

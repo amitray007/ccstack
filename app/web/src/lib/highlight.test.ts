@@ -1,0 +1,70 @@
+import { describe, test, expect } from "bun:test";
+import { escapeHtml, tokenizeFrontmatterLine, tokenizeMarkdownLine, tokensToHtml } from "./highlight";
+
+describe("escapeHtml", () => {
+  test("escapes all five special characters", () => {
+    expect(escapeHtml(`<script>&"'</script>`)).toBe("&lt;script&gt;&amp;&quot;&#39;&lt;/script&gt;");
+  });
+
+  test("a literal <script> tag in file content never becomes real markup", () => {
+    const html = tokensToHtml(tokenizeMarkdownLine("<script>alert(1)</script>"));
+    expect(html).not.toContain("<script>");
+    expect(html).toContain("&lt;script&gt;");
+  });
+});
+
+describe("tokenizeFrontmatterLine", () => {
+  test("a simple key: value line splits into key + value tokens", () => {
+    const tokens = tokenizeFrontmatterLine("name: autoplan");
+    expect(tokens.map((t) => t.cls)).toEqual(["k", "k", "s"]);
+    expect(tokens.map((t) => t.text).join("")).toBe("name: autoplan");
+  });
+
+  test("a list item line (- foo) tokenizes dash as structure, rest as value", () => {
+    const tokens = tokenizeFrontmatterLine("  - run all reviews");
+    expect(tokens[0]?.cls).toBe("k");
+    expect(tokens.map((t) => t.text).join("")).toBe("  - run all reviews");
+  });
+
+  test("a bare fence line", () => {
+    expect(tokenizeFrontmatterLine("---")).toEqual([{ text: "---", cls: "k" }]);
+  });
+
+  test("round-trips exactly — concatenated token text always equals the input line", () => {
+    const lines = ["name: foo", "  - item", "---", "", "   indented continuation of a block scalar"];
+    for (const line of lines) {
+      const tokens = tokenizeFrontmatterLine(line);
+      expect(tokens.map((t) => t.text).join("")).toBe(line);
+    }
+  });
+});
+
+describe("tokenizeMarkdownLine", () => {
+  test("headings get the 'h' class, whole line", () => {
+    const tokens = tokenizeMarkdownLine("## The six decision principles");
+    expect(tokens).toEqual([{ text: "## The six decision principles", cls: "h" }]);
+  });
+
+  test("a fenced code block marker gets the 'k' class", () => {
+    expect(tokenizeMarkdownLine("```bash")).toEqual([{ text: "```bash", cls: "k" }]);
+  });
+
+  test("a standalone HTML comment line gets the 'cm' class", () => {
+    const tokens = tokenizeMarkdownLine("<!-- run with /autoplan -->");
+    expect(tokens).toEqual([{ text: "<!-- run with /autoplan -->", cls: "cm" }]);
+  });
+
+  test("plain prose gets the 's' class", () => {
+    expect(tokenizeMarkdownLine("Runs the full review gauntlet.")).toEqual([
+      { text: "Runs the full review gauntlet.", cls: "s" },
+    ]);
+  });
+
+  test("round-trips exactly for every line class", () => {
+    const lines = ["# Heading", "```", "plain text", "<!-- comment -->", ""];
+    for (const line of lines) {
+      const tokens = tokenizeMarkdownLine(line);
+      expect(tokens.map((t) => t.text).join("")).toBe(line);
+    }
+  });
+});

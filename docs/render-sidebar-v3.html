@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>claude-stack — sidebar, Pierre-style editor</title>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  /*
+   * Pierre's editor CHROME, our monochrome tokens.
+   *
+   * Metrics lifted from packages/diffs/src/style.css (Apache-2.0) rather than eyeballed:
+   *   --diffs-font-size: 13px       --diffs-line-height: 20px
+   *   --diffs-gap-fallback: 8px     header padding-inline: 16px
+   *   gutter padding-inline: 1ch    grid: minmax(min-content,max-content) 1fr
+   * We do NOT take a dependency — no diffing is needed, only the look.
+   */
+  :root {
+    --bg-app:#0A0A0B; --bg-raised:#141415; --bg-hover:#1D1D1F; --bg-active:#232326;
+    --border-subtle:#232326; --border:#2E2E31; --border-strong:#3E3E42;
+    --text:#EDEDEF; --text-muted:#A0A0A8; --text-faint:#6E6E76;
+    --ok:#4ADE80; --warn:#FBBF24; --focus:#0070F3;
+
+    /* Pierre's structural variables, our values */
+    --d-font: 'Geist Mono', 'SF Mono', Monaco, Consolas, monospace;
+    --d-font-size: 13px;
+    --d-line-height: 20px;
+    --d-gap: 8px;
+    --d-grid: minmax(min-content, max-content) 1fr;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { height:100%; }
+  body { background:var(--bg-app); color:var(--text); font-family:'Geist',sans-serif; font-size:13px; -webkit-font-smoothing:antialiased; }
+  .wrap { display:grid; grid-template-columns:1fr 620px; height:100vh; }
+
+  /* ── left list (abbreviated; this render is about the panel) ── */
+  .ls { border-right:1px solid var(--border-subtle); padding:20px 24px; overflow:hidden; }
+  .h1 { font-size:20px; font-weight:600; letter-spacing:-.01em; }
+  .sub { color:var(--text-faint); font-size:12px; margin:2px 0 14px; }
+  .list { border:1px solid var(--border-subtle); border-radius:8px; background:var(--bg-raised); overflow:hidden; }
+  .row { display:grid; grid-template-columns:44px 1fr 130px; align-items:center; height:36px; padding:0 10px 0 12px; border-bottom:1px solid var(--border-subtle); }
+  .row:last-child { border-bottom:none; }
+  .row.sel { background:var(--bg-active); position:relative; }
+  .row.sel::before { content:''; position:absolute; left:0; top:6px; bottom:6px; width:2px; background:var(--text); border-radius:1px; }
+  .nm { font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .nm .d { font-weight:400; color:var(--text-faint); font-size:12px; margin-left:8px; }
+  .sw { width:28px; height:16px; border-radius:8px; background:var(--text); position:relative; }
+  .sw::after { content:''; position:absolute; top:2px; left:2px; width:12px; height:12px; border-radius:50%; background:var(--bg-app); transform:translateX(12px); }
+  .chip { display:inline-flex; align-items:center; height:20px; padding:0 7px; border:1px solid var(--border); border-radius:6px; font-size:12px; color:var(--text-muted); white-space:nowrap; }
+
+  /* ── the panel ── */
+  aside { display:flex; flex-direction:column; min-height:0; position:relative; }
+
+  /* header — Pierre's [data-header]: flex row, space-between, 16px inline padding */
+  .phead { display:flex; align-items:center; gap:var(--d-gap); min-height:44px; padding:0 12px 0 16px; border-bottom:1px solid var(--border-subtle); flex:none; }
+  .mark { width:16px; height:16px; border-radius:4px; background:var(--bg-active); color:var(--text-muted); display:flex; align-items:center; justify-content:center; font-family:var(--d-font); font-size:9px; flex:none; }
+  .phead .t { font-family:var(--d-font); font-size:13px; color:var(--text); }
+  .phead .t .dim { color:var(--text-faint); }
+  .ico { width:26px; height:26px; border-radius:6px; display:flex; align-items:center; justify-content:center; color:var(--text-faint); cursor:pointer; }
+  .ico:hover { background:var(--bg-hover); color:var(--text); }
+
+  /* collapsed-region bar — Pierre's "11 unmodified lines" affordance, reused for frontmatter */
+  .fold { display:grid; grid-template-columns:var(--d-grid); align-items:center; background:var(--bg-raised); border-bottom:1px solid var(--border-subtle); flex:none; cursor:pointer; font-size:12px; color:var(--text-faint); }
+  .fold:hover { color:var(--text-muted); }
+  .fold .caret { width:44px; text-align:center; font-size:11px; }
+  .fold .lbl { padding:6px 0; }
+  .fold .lbl .keys { font-family:var(--d-font); font-size:11px; color:var(--text-faint); margin-left:10px; }
+
+  /* the code surface — Pierre's grid: number column + content, 13/20 mono */
+  .code { flex:1; min-height:0; overflow:auto; font-family:var(--d-font); font-size:var(--d-font-size); line-height:var(--d-line-height); }
+  .ln { display:grid; grid-template-columns:var(--d-grid); }
+  .ln:hover { background:var(--bg-hover); }
+  .ln .n { padding-inline:1ch; min-width:5ch; text-align:right; color:var(--text-faint); user-select:none; font-variant-numeric:tabular-nums; }
+  .ln .c { padding-inline:1ch; white-space:pre; color:var(--text-muted); }
+  /* caret line — Pierre marks the active row; ours is the editing cursor */
+  .ln.cur { background:var(--bg-hover); }
+  .ln.cur .n { color:var(--text-muted); }
+  /* monochrome syntax: weight and lightness only, no hue (design-guidelines) */
+  .k { color:var(--text-faint); }
+  .s { color:var(--text); }
+  .h { color:var(--text); font-weight:500; }
+  .cm { color:var(--text-faint); }
+
+  /* status line */
+  .status { display:flex; align-items:center; gap:10px; height:30px; padding:0 16px; border-top:1px solid var(--border-subtle); font-size:12px; color:var(--text-faint); flex:none; }
+  .dot { width:6px; height:6px; border-radius:50%; background:var(--ok); flex:none; }
+  .status .path { font-family:var(--d-font); font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer; }
+  .status .right { margin-left:auto; display:flex; align-items:center; gap:8px; white-space:nowrap; }
+  kbd { font-family:var(--d-font); font-size:10px; border:1px solid var(--border); border-bottom-width:2px; border-radius:4px; padding:0 4px; color:var(--text-muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="ls">
+    <div class="h1">Skills</div>
+    <div class="sub">174 · 53/53 enabled · 121 from plugins</div>
+    <div class="list">
+      <div class="row sel"><span class="sw"></span><span class="nm">autoplan <span class="d">Auto-review pipeline — reads the full CEO…</span></span><span><span class="chip">personal</span></span></div>
+      <div class="row"><span class="sw"></span><span class="nm">benchmark <span class="d">Performance regression detection…</span></span><span><span class="chip">personal</span></span></div>
+      <div class="row"><span class="sw"></span><span class="nm">browse <span class="d">Fast headless browser for QA testing…</span></span><span><span class="chip">personal</span></span></div>
+      <div class="row"><span class="sw"></span><span class="nm">canary <span class="d">Post-deploy canary monitoring…</span></span><span><span class="chip">personal</span></span></div>
+    </div>
+  </div>
+
+  <aside>
+    <!-- Pierre's header: mark, path, actions right -->
+    <div class="phead">
+      <span class="mark">cs</span>
+      <span class="t"><span class="dim">skills/autoplan/</span>SKILL.md</span>
+      <span style="flex:1"></span>
+      <span class="chip">personal</span>
+      <span class="ico" title="More actions" aria-label="More actions">⋯</span>
+      <span class="ico" title="Close" aria-label="Close">✕</span>
+    </div>
+
+    <!-- Pierre's collapsed-region bar, reused for frontmatter -->
+    <div class="fold">
+      <span class="caret">⌄</span>
+      <span class="lbl">frontmatter, 9 lines<span class="keys">name · description · preamble-tier · version</span></span>
+    </div>
+
+    <div class="code">
+      <div class="ln"><span class="n">10</span><span class="c"></span></div>
+      <div class="ln"><span class="n">11</span><span class="c"><span class="h"># Autoplan</span></span></div>
+      <div class="ln"><span class="n">12</span><span class="c"></span></div>
+      <div class="ln"><span class="n">13</span><span class="c">Runs the full review gauntlet over a plan file</span></div>
+      <div class="ln cur"><span class="n">14</span><span class="c">without asking you to answer 15–30 questions.</span></div>
+      <div class="ln"><span class="n">15</span><span class="c"></span></div>
+      <div class="ln"><span class="n">16</span><span class="c"><span class="h">## The six decision principles</span></span></div>
+      <div class="ln"><span class="n">17</span><span class="c"></span></div>
+      <div class="ln"><span class="n">18</span><span class="c">1. Prefer the reversible option.</span></div>
+      <div class="ln"><span class="n">19</span><span class="c">2. When two approaches are close, take the one</span></div>
+      <div class="ln"><span class="n">20</span><span class="c">   with fewer moving parts.</span></div>
+      <div class="ln"><span class="n">21</span><span class="c">3. Scope creep is a decision, not an accident.</span></div>
+      <div class="ln"><span class="n">22</span><span class="c">4. If codex disagrees, surface it rather than</span></div>
+      <div class="ln"><span class="n">23</span><span class="c">   averaging.</span></div>
+      <div class="ln"><span class="n">24</span><span class="c">5. Taste calls go to the owner; mechanical calls</span></div>
+      <div class="ln"><span class="n">25</span><span class="c">   do not.</span></div>
+      <div class="ln"><span class="n">26</span><span class="c">6. A plan that cannot be tested is not finished.</span></div>
+      <div class="ln"><span class="n">27</span><span class="c"></span></div>
+      <div class="ln"><span class="n">28</span><span class="c"><span class="h">## Output</span></span></div>
+      <div class="ln"><span class="n">29</span><span class="c"></span></div>
+      <div class="ln"><span class="n">30</span><span class="c">A reviewed plan, plus a short list of the calls</span></div>
+      <div class="ln"><span class="n">31</span><span class="c">that were made on your behalf and why.</span></div>
+      <div class="ln"><span class="n">32</span><span class="c"></span></div>
+      <div class="ln"><span class="n">33</span><span class="c"><span class="cm">&lt;!-- run with /autoplan --&gt;</span></span></div>
+    </div>
+
+    <div class="fold" style="border-top:1px solid var(--border-subtle); border-bottom:none;">
+      <span class="caret">⌃</span>
+      <span class="lbl">30 more lines</span>
+    </div>
+
+    <div class="status">
+      <span class="dot"></span>
+      <span class="path" title="file details">~/.claude/skills/autoplan/SKILL.md</span>
+      <span class="right">
+        <span>2 lines changed</span><kbd>⌘S</kbd><span>apply · live</span>
+      </span>
+    </div>
+  </aside>
+
+</div>
+</body>
+</html>

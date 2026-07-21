@@ -7,6 +7,145 @@
 
 ---
 
+## D11 — Textarea editor with Pierre's chrome · 2026-07-21
+
+**Decision.** The sidebar editor is a **transparent `<textarea>` over a highlighted `<pre>`**,
+wearing **Pierre's editor chrome** rebuilt over our monochrome tokens. No editor framework.
+
+**How we got here, because the reasoning inverted twice.**
+
+1. Research recommended **CodeMirror 6** (172 KB measured, byte-faithful, and
+   `yamlFrontmatter({content: markdown()})` is a built-in — our exact content shape is
+   first-class). I agreed with that against my own earlier draft, because it found the flaw in
+   the textarea approach: `react-simple-code-editor` is unmaintained since 2024-07, and caret
+   alignment between the transparent textarea and the highlight layer breaks on font fallback
+   and tabs.
+2. The owner then asked for the editor to **look like Pierre's viewer**, and clarified that
+   **diffing is not needed — only the look**.
+
+That second point changed the question. We are no longer choosing a framework whose appearance we
+then fight; we are choosing a **text input to sit inside chrome we already control**. CodeMirror
+would mean re-implementing Pierre's chrome inside its extension system — strictly more work for an
+appearance we can already produce. A plain textarea is the only option where the rendered
+appearance is **entirely ours to define**, which is now the requirement rather than a nice-to-have.
+
+**We take the look, not the dependency.** `@pierre/diffs` is Apache-2.0 and real, but it is a
+**read-only viewer** (no `editable`/`onChange`/`contentEditable` anywhere in its types) and it is
+built for diffing, which we do not need. So the metrics were lifted from its stylesheet rather
+than the package installed:
+
+```
+font-size 13px · line-height 20px · gap 8px
+header padding-inline 16px · gutter padding-inline 1ch
+grid: minmax(min-content, max-content) 1fr
+```
+
+**One deliberate divergence:** Pierre ships hue-based syntax colours
+(`--diffs-added: #5ecc71`, `--diffs-modified: #69b1ff`). `design-guidelines.md` forbids an accent
+hue outside diff/status, so our syntax highlighting uses **weight and lightness only**. Structure
+is Pierre's; palette is ours.
+
+**The known risk, stated plainly.** Caret alignment is the failure mode research warned about —
+the textarea and the `<pre>` must agree on font, size, line-height, padding, letter-spacing,
+tab-size and white-space, or the caret drifts. Tabs, font fallback and CJK/emoji are where it
+breaks. The builder is instructed to **stop and say so** if it proves unworkable rather than paper
+over it; CodeMirror remains the escape hatch, and the layout is library-agnostic by design.
+
+**Also recorded:** `@pierre/trees` (file tree, virtualized, WCAG 2.1, Shiki theming) is a strong
+candidate for a future truth-repo file browser, and `@pierre/diffs` is a natural fit for the
+spec's Errata desired-vs-live diff screen. Both noted in `future-scope.md`, neither adopted now.
+
+---
+
+## D10 — The editor lives in the sidebar · 2026-07-21 (SUPERSEDES part of D9)
+
+**Owner decision, overriding mine.** The full skill editor belongs in the **right sidebar**, which
+expands to whatever width the editor needs. D9 declined this; D9 was wrong on that point.
+
+**Where my reasoning failed.** I computed that a 400px panel fits 41 monospace columns and
+concluded "the editor cannot live in the panel". The arithmetic was right; the conclusion did not
+follow, because I treated the **720px max as fixed** instead of recognising it as the thing to
+change. Correctly framed:
+
+| Target | Width |
+|---|---|
+| 80 cols @ 13px | 704px |
+| 100 cols @ 13px | 860px |
+| 120 cols @ 13px | 1016px |
+| **Panel at today's 720 max** | **already 82 columns** |
+| 70% of a 1680px viewport | 1176px |
+
+The panel was *already* one column short of comfortable at its current ceiling. Raising the
+ceiling solves it; a separate route was never required.
+
+**The corrected shape:** 400px default · 320px min · **max `min(1200px, 70vw)`** — viewport-relative
+rather than a hard cap, so the editor gets real width on a large display and degrades sensibly on a
+small one. Sash, persistence and `⌘\` are unchanged.
+
+**What survives from D9's reasoning:** nothing about *routes*. The industry evidence I cited
+(GitHub making the PR sidebar resizable, Figma making Dev Mode's code panel resizable) actually
+argues **for** this — those products widened the panel rather than pushing users elsewhere. I read
+that evidence as supporting a route split when it supported the opposite.
+
+**Lesson worth keeping:** when a constraint makes a request look impossible, check whether the
+constraint is a decision rather than a fact. 720px was a decision.
+
+---
+
+## D9 — Skills rework: sections, not tables; editor stays a route · 2026-07-21
+> **§ "editor stays a route" is SUPERSEDED by D10.** The sections decision stands.
+
+**Decision.** The Skills screen groups by source as **collapsible sections within one list**, and
+the code editor **stays a separate route** rather than moving into the side panel.
+
+**Why sections rather than seven tables.** The owner asked for "multiple grouped tabular fashion".
+Research and the corpus both argue against literal separate tables: two of the seven sources have
+exactly **one skill** (a full table apparatus around a single row), and seven bordered tables
+fragment the single left edge `design-guidelines.md` calls "the #1 amateur tell". Sections deliver
+what the request actually wanted — per-source grouping with per-source bulk control — without that
+cost. Linear, Notion and GitHub Projects all group this way.
+
+**Why the editor is not in the panel — arithmetic, not taste.** Monospace column width is
+`cols × font_px × 0.6`, plus ~80px of editor chrome:
+
+| Target | Needs |
+|---|---|
+| 80 cols @ 13px | 704px |
+| 100 cols @ 13px | 860px |
+| **Panel at 400px** | **41 columns** |
+
+41 columns cannot host code. No major product ships a narrow fixed panel as a permanent editor
+home: GitHub made the PR sidebar resizable after a multi-year campaign, Figma made Dev Mode's code
+panel resizable while leaving the properties panel fixed, Notion escalates peek → full page. The
+locked design already split panel (frontmatter form + peek) from editor route (720px, `⏎`); the
+research arrived at that split independently.
+
+**Group headers are asymmetric, deliberately.** Plugin source → "Disable plugin", one
+`enabledPlugins` write. Personal source → **not a toggle**; "disable all" is 53 discrete
+`skillOverrides` writes, a bulk operation needing a dry-run. Identical toggles would paper over
+that asymmetry; this is the only structure that expresses it honestly.
+
+**Confirm modals are earned, not sprinkled.** Apple HIG's rule: alert only for uncommon actions
+that cannot be undone. So a single toggle gets optimistic-update plus an undo toast, while
+disable-source gets a confirm modal — justified by the verified cascade (disabling
+`compound-engineering` also removes **43 agents**; `superpowers` 4 hooks; `shopify-plugin` an MCP
+server).
+
+**Consequences.**
+- Two requests were **declined on evidence**: editor-in-panel (arithmetic above) and hover-revealed
+  state (hover-only fails WCAG 2.1.1, and state is primary information).
+- One was **deferred**: CRUD over *sources* is plugin management and belongs on the Plugins screen.
+- Two items **not on the request list were promoted above it**: the per-scope toggle rows (the
+  design's "killer control", shipped as a hardcoded stub) and the keyboard layer (`j/k`, `space`,
+  `⏎`, `Esc` — advertised in the status bar, entirely dead). Redrawing tables while the central
+  control and all keyboard interaction stay dead would be polishing the wrong surface.
+- Two defects were fixed ahead of the rework, being independent of it: middle-truncation (121 of
+  174 identifiers rendered indistinguishable) and the inert toggles (an accessibility defect —
+  disabled elements are not focusable, so the explanation was unreachable by the users who needed
+  it).
+
+---
+
 ## D8 — Foundation tech stack · 2026-07-20
 
 **Decision.** Most of this was already pinned by `spec.md` §7 and agrees with the stack KB

@@ -47,6 +47,12 @@ export function SkillsScreen({
 
   const searchRef = useRef<HTMLInputElement>(null);
   const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  // W5's unsaved-changes guard on navigate (not just close) — the editor panel calls
+  // setEditorDirty as its own dirty state changes; `select()` below consults the ref (never
+  // state, so reading it never triggers or waits for a re-render) before switching skills, so
+  // j/k + Enter, a row click, or Esc-with-nothing-open-elsewhere-selected all get the same
+  // confirm as the panel's own Close button.
+  const editorDirtyRef = useRef(false);
 
   const filtered = useMemo(() => {
     if (!skills) return [];
@@ -101,6 +107,19 @@ export function SkillsScreen({
 
   const select = useCallback(
     (path: string | null) => {
+      // The unsaved-changes guard: if the currently-open editor has unapplied edits, switching
+      // away (to a different row, or closing via Escape) would silently discard them. Ask
+      // first, same wording/pattern as SkillEditorPanel's own Close-button guard. Only checked
+      // when actually navigating AWAY from an open panel — selecting the SAME path again (which
+      // `select` treats as a close, `prev === path`) still goes through this, which is correct:
+      // that path also discards the pending edit.
+      if (editorDirtyRef.current && selectedId !== null) {
+        const ok = window.confirm(
+          "You have unsaved changes. Switch anyway? (Esc inside the editor reverts them.)",
+        );
+        if (!ok) return;
+        editorDirtyRef.current = false;
+      }
       // Compute `next` OUTSIDE the setState updater. Calling onSelectionChange (the parent's
       // own setState) from inside setSelectedId's updater function is a
       // "Cannot update a component while rendering a different component" violation — React
@@ -112,7 +131,7 @@ export function SkillsScreen({
         return next;
       });
     },
-    [],
+    [selectedId],
   );
 
   // Keep the parent informed of selection state as an effect, not inline in the updater above
@@ -297,6 +316,9 @@ export function SkillsScreen({
       {selected && !panelCollapsed ? (
         <SkillDetailPanel
           item={selected}
+          onDirtyChange={(dirty) => {
+            editorDirtyRef.current = dirty;
+          }}
           onClose={() => {
             const prevPath = selected.surface.path;
             select(null);
