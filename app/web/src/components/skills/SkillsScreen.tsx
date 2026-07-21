@@ -85,10 +85,13 @@ export function SkillsScreen({
           </button>
         </div>
 
+        {/* One line, like `.effectnote` in the reference. The previous three-sentence version
+            explained the mechanism AND the build state AND pointed at the footer; the grammar
+            was also wrong ("changes applies"). Effect status is a glance, not a paragraph. */}
         <p className="mb-4 mt-0.5 text-xs text-text-faint">
-          skillOverrides changes <b className="font-medium text-text">applies live</b> — settings
-          files are watched, no <span className="font-mono">/reload-plugins</span> or new session
-          needed. (Toggling is read-only in this build; see the panel footer.)
+          Changes <b className="font-medium text-text">apply live</b> — settings files are
+          watched, no <span className="font-mono">/reload-plugins</span> needed
+          <span className="text-text-faint"> · toggling arrives in a later unit</span>
         </p>
 
         {isLoading ? (
@@ -103,7 +106,7 @@ export function SkillsScreen({
           <EmptyState hasQuery={query.trim().length > 0} totalCount={skills?.length ?? 0} />
         ) : (
           <div className="overflow-hidden rounded-panel border border-border-subtle bg-bg-raised">
-            <div className="grid h-[30px] grid-cols-[44px_1fr_140px_180px_32px] items-center border-b border-border-subtle pl-3 pr-2 text-xs text-text-faint">
+            <div className="grid h-[30px] grid-cols-[44px_1fr_168px_180px_32px] items-center border-b border-border-subtle pl-3 pr-2 text-xs text-text-faint">
               <span />
               <span>Name</span>
               <span>Source</span>

@@ -20,9 +20,26 @@ export function SkillDetailPanel({
 
   return (
     <aside className="col-start-3 row-span-2 row-start-1 flex min-h-0 flex-col overflow-y-auto border-l border-border-subtle" data-hairline>
+      {/*
+        Namespaced plugin skills produce long identifiers
+        (compound-engineering:ce-riffrec-feedback-analysis). At text-title with no
+        constraint the name wrapped to three lines and shoved the source chip and close
+        button out of alignment. One line, ellipsized, full value in the tooltip — the
+        panel header is an identifier, not prose.
+      */}
       <div className="flex items-center gap-2 border-b border-border-subtle px-4 pb-3 pt-3.5">
-        <span className="text-title font-semibold">{item.invocationName}</span>
-        <Chip>{sourceLabel(item.source)}</Chip>
+        <span
+          className="min-w-0 flex-1 truncate text-title font-semibold"
+          title={item.invocationName}
+        >
+          {item.invocationName}
+        </span>
+        {/* shrink-0: the chip is an identifier, not filler — truncating "compound-engineering"
+            to "compound-engin…" tells the reader less than letting the long skill name give
+            way instead. The name already truncates and carries a tooltip. */}
+        <span className="shrink-0">
+          <Chip title={sourceLabel(item.source)}>{sourceLabel(item.source)}</Chip>
+        </span>
         <button
           type="button"
           onClick={onClose}
@@ -38,11 +55,22 @@ export function SkillDetailPanel({
           {item.isPluginSkill ? "Enabled" : "Enabled per scope"}
         </div>
         {item.isPluginSkill ? (
-          <div className="flex h-7 items-center">
-            <span className="text-text-muted">via plugin enablement</span>
-            <span className="ml-auto flex items-center gap-2">
+          /*
+            Two labels + a toggle do not fit on one 400px row: "via plugin enablement" and
+            "not reachable by skillOverrides" collided. Stack the explanation under the
+            label instead of fighting for horizontal space — min-h rather than fixed h-7 so
+            the row grows with its content.
+          */
+          <div className="flex min-h-7 items-start gap-3">
+            <div className="flex min-w-0 flex-col">
+              <span className="text-text-muted">via plugin enablement</span>
               <span className="text-xs text-text-faint">not reachable by skillOverrides</span>
-              <SkillToggle state="on" inertReason="skillOverrides does not reach plugin skills — disable via /plugin instead." />
+            </div>
+            <span className="ml-auto mt-0.5 shrink-0">
+              <SkillToggle
+                state="on"
+                inertReason="skillOverrides does not reach plugin skills — disable via /plugin instead."
+              />
             </span>
           </div>
         ) : (
@@ -157,10 +185,13 @@ export function SkillDetailPanel({
 
       <div className="px-4 py-3.5">
         <div className="mb-2.5 text-xs text-text-faint">Content</div>
-        <div className="text-xs text-text-faint">
-          Full editor and content preview ship in a later unit — this build's Skills screen is
-          read-only per R1u's scope.
-        </div>
+        {/* Prose, not a label. 12px is the label/metadata size in this design; a sentence set
+            at label size is what makes type look arbitrarily small. Body copy is text-ui with
+            relaxed leading. */}
+        <p className="max-w-[52ch] text-ui leading-relaxed text-text-faint">
+          Full editor and content preview ship in a later unit — this build&apos;s Skills screen
+          is read-only.
+        </p>
       </div>
 
       <div className="mt-auto sticky bottom-0 flex items-center gap-2.5 border-t border-border-subtle bg-bg-app px-4 py-3">

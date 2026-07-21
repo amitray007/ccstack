@@ -29,7 +29,7 @@ export function SkillRow({
         if (e.key === "Enter") onSelect();
       }}
       className={[
-        "relative grid h-9 cursor-pointer grid-cols-[44px_1fr_140px_180px_32px] items-center border-b border-border-subtle pl-3 pr-2 last:border-b-0",
+        "relative grid h-9 cursor-pointer grid-cols-[44px_1fr_168px_180px_32px] items-center border-b border-border-subtle pl-3 pr-2 last:border-b-0",
         "transition-colors duration-150",
         selected ? "bg-bg-active" : "hover:bg-bg-hover",
       ].join(" ")}
@@ -54,11 +54,18 @@ export function SkillRow({
         </span>
       </span>
 
-      <span>
-        <Chip>{sourceLabel(item.source)}</Chip>
+      {/*
+        min-w-0 is required on EVERY grid cell that holds nowrap content: a grid item's
+        default min-width is auto, so a chip like "compound-engineering" refuses to shrink
+        and overflows into the next column. That was the overlapping text in the Source/State
+        columns — the reference has min-width:0 on `.row .name` for exactly this reason, and
+        the same rule has to apply to the chip cells.
+      */}
+      <span className="flex min-w-0">
+        <Chip title={sourceLabel(item.source)}>{sourceLabel(item.source)}</Chip>
       </span>
 
-      <span className="flex justify-start gap-1.5">
+      <span className="flex min-w-0 justify-start gap-1.5">
         {item.isPluginSkill ? (
           <Chip variant="quiet">not togglable here</Chip>
         ) : item.override?.state === "off" ? (
