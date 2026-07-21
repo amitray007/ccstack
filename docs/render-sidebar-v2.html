@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>claude-stack — sidebar rethink</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  /* tokens verbatim from the locked design system */
+  :root {
+    --bg-app:#0A0A0B; --bg-raised:#141415; --bg-hover:#1D1D1F; --bg-active:#232326;
+    --border-subtle:#232326; --border:#2E2E31; --border-strong:#3E3E42;
+    --text:#EDEDEF; --text-muted:#A0A0A8; --text-faint:#6E6E76;
+    --ok:#4ADE80; --warn:#FBBF24; --focus:#0070F3;
+    --ease:cubic-bezier(.25,.46,.45,.94);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { height:100%; }
+  body { background:var(--bg-app); color:var(--text); font-family:'Geist',sans-serif; font-size:13px; line-height:1.38; -webkit-font-smoothing:antialiased; }
+  .wrap { display:grid; grid-template-columns:1fr 560px; height:100vh; }
+
+  /* ── left: the list, abbreviated (this render is about the panel) ── */
+  .listside { border-right:1px solid var(--border-subtle); padding:20px 24px; overflow:hidden; }
+  .h1 { font-size:20px; font-weight:600; letter-spacing:-.01em; }
+  .sub { color:var(--text-faint); font-size:12px; margin:2px 0 14px; }
+  .list { border:1px solid var(--border-subtle); border-radius:8px; background:var(--bg-raised); overflow:hidden; }
+  .row { display:grid; grid-template-columns:44px 1fr 150px; align-items:center; height:36px; padding:0 10px 0 12px; border-bottom:1px solid var(--border-subtle); }
+  .row:last-child { border-bottom:none; }
+  .row.sel { background:var(--bg-active); position:relative; }
+  .row.sel::before { content:''; position:absolute; left:0; top:6px; bottom:6px; width:2px; background:var(--text); border-radius:1px; }
+  .nm { font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .nm .d { font-weight:400; color:var(--text-faint); font-size:12px; margin-left:8px; }
+  .sw { width:28px; height:16px; border-radius:8px; background:var(--text); position:relative; }
+  .sw::after { content:''; position:absolute; top:2px; left:2px; width:12px; height:12px; border-radius:50%; background:var(--bg-app); transform:translateX(12px); }
+  .chip { display:inline-flex; align-items:center; height:20px; padding:0 7px; border:1px solid var(--border); border-radius:6px; font-size:12px; color:var(--text-muted); white-space:nowrap; }
+
+  /* ── right: THE PANEL ── */
+  aside { display:flex; flex-direction:column; min-height:0; background:var(--bg-app); }
+
+  .phead { display:flex; align-items:center; gap:8px; height:44px; padding:0 12px 0 16px; border-bottom:1px solid var(--border-subtle); flex:none; }
+  .phead .t { font-size:14px; font-weight:600; letter-spacing:-.01em; }
+  .ico { width:26px; height:26px; border-radius:6px; display:flex; align-items:center; justify-content:center; color:var(--text-faint); cursor:pointer; }
+  .ico:hover { background:var(--bg-hover); color:var(--text); }
+
+  /* frontmatter disclosure — one line when collapsed */
+  .fm { display:flex; align-items:center; gap:8px; height:30px; padding:0 16px; border-bottom:1px solid var(--border-subtle); color:var(--text-faint); font-size:12px; flex:none; cursor:pointer; }
+  .fm:hover { background:var(--bg-hover); color:var(--text-muted); }
+  .fm .caret { transition:transform .16s var(--ease); }
+  .fm .keys { margin-left:auto; font-family:'Geist Mono',monospace; font-size:11px; color:var(--text-faint); }
+
+  /* THE FILE — takes everything left */
+  .editor { flex:1; min-height:0; overflow:auto; padding:14px 16px; white-space:pre; font-family:'Geist Mono',monospace; font-size:12px; line-height:1.65; color:var(--text-muted); }
+  .editor .k { color:var(--text-faint); }
+  .editor .s { color:var(--text); }
+  .editor .h { color:var(--text); font-weight:500; }
+  .caret-line { background:var(--bg-hover); display:block; margin:0 -16px; padding:0 16px; }
+
+  /* status line — replaces the old footer AND the file/scope sections */
+  .status { display:flex; align-items:center; gap:10px; height:30px; padding:0 16px; border-top:1px solid var(--border-subtle); font-size:12px; color:var(--text-faint); flex:none; }
+  .dot { width:6px; height:6px; border-radius:50%; background:var(--ok); flex:none; }
+  .status .path { font-family:'Geist Mono',monospace; font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer; }
+  .status .path:hover { color:var(--text-muted); }
+  .status .right { margin-left:auto; display:flex; align-items:center; gap:8px; white-space:nowrap; }
+  kbd { font-family:'Geist Mono',monospace; font-size:10px; border:1px solid var(--border); border-bottom-width:2px; border-radius:4px; padding:0 4px; color:var(--text-muted); }
+
+  /* popover, shown open for the render */
+  .pop { position:absolute; bottom:44px; left:16px; width:300px; background:var(--bg-raised); border:1px solid var(--border); border-radius:8px; padding:10px 12px; box-shadow:0 7px 24px #0000000f, 0 3px 12px #00000017; }
+  .pop .ph { font-size:11px; color:var(--text-faint); text-transform:uppercase; letter-spacing:.06em; margin-bottom:8px; }
+  .pop .r { display:flex; align-items:center; gap:8px; height:24px; font-size:12px; color:var(--text-muted); }
+  .pop .r .w { margin-left:auto; font-family:'Geist Mono',monospace; font-size:11px; }
+  .pop .r.win { color:var(--text); }
+  .pop .r.win .w { color:var(--ok); }
+  aside { position:relative; }
+
+  .note { position:absolute; left:16px; right:16px; bottom:64px; font-size:11px; color:var(--text-faint); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="listside">
+    <div class="h1">Skills</div>
+    <div class="sub">174 · 53/53 enabled · 121 from plugins</div>
+    <div class="list">
+      <div class="row sel"><span class="sw"></span><span class="nm">autoplan <span class="d">Auto-review pipeline — reads the full CEO…</span></span><span><span class="chip">personal</span></span></div>
+      <div class="row"><span class="sw"></span><span class="nm">benchmark <span class="d">Performance regression detection…</span></span><span><span class="chip">personal</span></span></div>
+      <div class="row"><span class="sw"></span><span class="nm">browse <span class="d">Fast headless browser for QA testing…</span></span><span><span class="chip">personal</span></span></div>
+      <div class="row"><span class="sw"></span><span class="nm">canary <span class="d">Post-deploy canary monitoring…</span></span><span><span class="chip">personal</span></span></div>
+      <div class="row"><span class="sw"></span><span class="nm">codex <span class="d">OpenAI Codex CLI wrapper — three modes…</span></span><span><span class="chip">personal</span></span></div>
+    </div>
+  </div>
+
+  <aside>
+    <div class="phead">
+      <span class="t">autoplan</span>
+      <span class="chip">personal</span>
+      <span style="flex:1"></span>
+      <span class="ico" title="More actions" aria-label="More actions">⋯</span>
+      <span class="ico" title="Close" aria-label="Close">✕</span>
+    </div>
+
+    <div class="fm">
+      <span class="caret">›</span> frontmatter
+      <span class="keys">name · description · preamble-tier · version</span>
+    </div>
+
+    <div class="editor">
+<span class="k">---</span>
+<span class="k">name:</span> <span class="s">autoplan</span>
+<span class="k">preamble-tier:</span> <span class="s">3</span>
+<span class="k">version:</span> <span class="s">1.0.0</span>
+<span class="k">description:</span> <span class="s">|</span>
+  Auto-review pipeline — reads the full CEO, design, eng, and DX
+  review skills from disk and runs them sequentially with auto-
+  decisions using 6 decision principles. Surfaces taste decisions
+  (close approaches, borderline scope, codex disagreements) at a
+  final approval gate. One command, fully reviewed plan out.
+  Use when asked to "auto review", "autoplan", "run all reviews",
+  "review this plan automatically", or "make the decisions for me".
+<span class="k">---</span>
+
+<span class="h"># Autoplan</span>
+
+Runs the full review gauntlet over a plan file without asking you
+<span class="caret-line">to answer 15–30 intermediate questions.</span>
+
+<span class="h">## The six decision principles</span>
+
+1. Prefer the reversible option.
+2. When two approaches are close, take the one with fewer moving
+   parts.
+3. Scope creep is a decision, not an accident — name it.
+4. If codex disagrees, surface it rather than averaging.
+5. Taste calls go to the owner; mechanical calls do not.
+6. A plan that cannot be tested is not finished.
+
+<span class="h">## Output</span>
+
+A reviewed plan, plus a short list of the calls that were made on
+your behalf and why.
+    </div>
+
+    <div class="pop">
+      <div class="ph">Enabled per scope</div>
+      <div class="r win">Global <span class="w">on ✓</span></div>
+      <div class="r">Project (checked in) <span class="w">—</span></div>
+      <div class="r">Local (untracked) <span class="w">—</span></div>
+      <div class="r">Managed policy <span class="w">—</span></div>
+    </div>
+
+    <div class="status">
+      <span class="dot"></span>
+      <span class="path" title="click for file details">~/.claude/skills/autoplan/SKILL.md</span>
+      <span class="right">
+        <span>2 lines changed</span>
+        <kbd>⌘S</kbd><span>apply</span>
+        <span>· live</span>
+      </span>
+    </div>
+  </aside>
+
+</div>
+</body>
+</html>
