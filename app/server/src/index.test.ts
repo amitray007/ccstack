@@ -1,6 +1,6 @@
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import { resolve, join } from "node:path";
-import { mkdtempSync, rmSync, cpSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, rmSync, cpSync, readFileSync, writeFileSync, existsSync, mkdirSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createApp } from "./index";
 
@@ -30,6 +30,71 @@ describe("createApp — serves fixture data only", () => {
     const app = createApp({ port: 0, serveWebAssets: false });
     const res = await app.request("/api/config-root");
     expect(res.status).toBe(200);
+  });
+});
+
+describe("POST /api/project-context/pick", () => {
+  test("returns the canonical Git root selected by the native picker", async () => {
+    const root = mkdtempSync(join(tmpdir(), "ccstack-picker-http-"));
+    try {
+      mkdirSync(join(root, ".git"));
+      const nested = join(root, "packages", "web");
+      mkdirSync(nested, { recursive: true });
+      const app = createApp({
+        port: 0,
+        serveWebAssets: false,
+        pickProjectFolder: async () => nested,
+      });
+
+      const res = await app.request("/api/project-context/pick", { method: "POST" });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        cancelled: false,
+        dir: realpathSync(root),
+        label: root.split("/").at(-1)!,
+        isGitRepository: true,
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("returns a quiet cancellation instead of an error", async () => {
+    const app = createApp({
+      port: 0,
+      serveWebAssets: false,
+      pickProjectFolder: async () => undefined,
+    });
+    const res = await app.request("/api/project-context/pick", { method: "POST" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ cancelled: true });
+  });
+});
+
+describe("GET /api/skills — scope views", () => {
+  const fixtureRoot = resolve(import.meta.dirname, "../../../fixtures/golden-tree");
+  const userDir = join(fixtureRoot, "user/.claude");
+  const projectDir = join(fixtureRoot, "project");
+
+  test("project view returns only skills owned by the selected project", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const res = await app.request(
+      `/api/skills?projectDir=${encodeURIComponent(projectDir)}&view=project`,
+    );
+    expect(res.status).toBe(200);
+
+    const body = (await res.json()) as {
+      skills: Array<{ invocationName: string; source: { kind: string }; surface: { scope: string } }>;
+    };
+    expect(body.skills.map((skill) => skill.invocationName)).toEqual(["proj-skill"]);
+    expect(body.skills.every((skill) => skill.source.kind === "project")).toBe(true);
+    expect(body.skills.every((skill) => skill.surface.scope === "project")).toBe(true);
+  });
+
+  test("project view requires a project directory", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const res = await app.request("/api/skills?view=project");
+    expect(res.status).toBe(400);
   });
 });
 
@@ -208,18 +273,64 @@ describe("POST /api/skills/:id/skill-override/diff + /apply — W2", () => {
     expect("real-skill" in (onDisk.skillOverrides ?? {})).toBe(false);
   });
 
-  test("a plugin skill is rejected with 400, never written", async () => {
+  test("a plugin skill gets a reversible managed shadow, while its cache stays untouched", async () => {
     const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
     const skills = await listSkillsViaApi(app);
     const plugin = skills.find((s) => s.isPluginSkill)!;
     expect(plugin).toBeDefined();
+    const pluginFile = plugin.surface.path;
+    const pluginBefore = readFileSync(pluginFile, "utf8");
+    const shadowDir = join(userDir, "skills", plugin.invocationName);
 
-    const res = await app.request(`/api/skills/${encodeURIComponent(plugin.surface.path)}/skill-override/diff`, {
+    const diffRes = await app.request(`/api/skills/${encodeURIComponent(plugin.surface.path)}/skill-override/diff`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ state: "off" }),
     });
-    expect(res.status).toBe(400);
+    expect(diffRes.status).toBe(200);
+    const change = (await diffRes.json()) as {
+      diff: { files: Array<{ after?: string }> };
+      shadowPlan: { action: string };
+    };
+    expect(change.shadowPlan.action).toBe("create");
+    expect(existsSync(shadowDir)).toBe(false); // dry-run is still read-only
+
+    const applyRes = await app.request(`/api/skills/${encodeURIComponent(plugin.surface.path)}/skill-override/apply`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(change),
+    });
+    expect(applyRes.status).toBe(200);
+    expect(existsSync(shadowDir)).toBe(true);
+    expect(readFileSync(pluginFile, "utf8")).toBe(pluginBefore);
+
+    const afterDisable = await listSkillsViaApi(app) as Array<{
+      surface: { path: string };
+      invocationName: string;
+      isPluginSkill: boolean;
+      override?: { state: string };
+      pluginControl?: { kind: string };
+    }>;
+    const controlled = afterDisable.filter((item) => item.invocationName === plugin.invocationName);
+    expect(controlled).toHaveLength(1);
+    expect(controlled[0]?.isPluginSkill).toBe(true);
+    expect(controlled[0]?.pluginControl?.kind).toBe("managed-shadow");
+    expect(controlled[0]?.override?.state).toBe("off");
+
+    const removeRes = await app.request(`/api/skills/${encodeURIComponent(plugin.surface.path)}/skill-override/diff`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ remove: true }),
+    });
+    const removal = await removeRes.json();
+    expect((removal as { shadowPlan: { action: string } }).shadowPlan.action).toBe("remove");
+    const removeApply = await app.request(`/api/skills/${encodeURIComponent(plugin.surface.path)}/skill-override/apply`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(removal),
+    });
+    expect(removeApply.status).toBe(200);
+    expect(existsSync(shadowDir)).toBe(false);
   });
 
   test("concurrent modification between diff and apply is detected and refused over HTTP", async () => {
@@ -290,6 +401,251 @@ describe("POST /api/skills/:id/skill-override/diff + /apply — W2", () => {
     const written = readFileSync(join(emptyProjectDir, ".claude", "settings.json"), "utf8");
     expect(written).toContain("real-skill");
     expect(JSON.parse(written)).toEqual({ skillOverrides: { "real-skill": "off" } });
+  });
+});
+
+describe("source-level skill controls", () => {
+  let workDir: string;
+  let userDir: string;
+  const pluginId = "demo-plugin@demo-marketplace";
+
+  beforeEach(() => {
+    workDir = mkdtempSync(join(tmpdir(), "ccstack-source-http-"));
+    cpSync(resolve(import.meta.dirname, "../../../fixtures/golden-tree"), workDir, {
+      recursive: true,
+    });
+    userDir = join(workDir, "user/.claude");
+
+    const installedPluginsPath = join(userDir, "plugins", "installed_plugins.json");
+    writeFileSync(
+      installedPluginsPath,
+      readFileSync(installedPluginsPath, "utf8").replace(/GOLDEN_TREE_ROOT/g, workDir),
+    );
+    const settingsPath = join(userDir, "settings.json");
+    const settings = JSON.parse(readFileSync(settingsPath, "utf8"));
+    settings.enabledPlugins = { [pluginId]: true };
+    writeFileSync(settingsPath, JSON.stringify(settings, null, 2) + "\n");
+  });
+
+  afterEach(() => {
+    rmSync(workDir, { recursive: true, force: true });
+  });
+
+  test("bulk source disable applies off to every personal skill through one reviewed diff", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const before = readFileSync(join(userDir, "settings.json"), "utf8");
+    const diffRes = await app.request("/api/skill-sources/personal/disable/diff", {
+      method: "POST",
+    });
+    expect(diffRes.status).toBe(200);
+    const { diff, affectedCount } = (await diffRes.json()) as {
+      diff: { summary: string; files: Array<{ path: string; before: string; after: string }> };
+      affectedCount: number;
+    };
+    expect(affectedCount).toBeGreaterThan(0);
+    expect(readFileSync(join(userDir, "settings.json"), "utf8")).toBe(before);
+
+    const applyRes = await app.request("/api/skill-sources/personal/disable/apply", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ diff }),
+    });
+    expect(applyRes.status).toBe(200);
+    const settings = JSON.parse(readFileSync(join(userDir, "settings.json"), "utf8"));
+    expect(Object.values(settings.skillOverrides)).toContain("off");
+  });
+
+  test("project-scoped source state writes only the selected project's settings", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const projectDir = join(workDir, "project");
+    const userSettingsPath = join(userDir, "settings.json");
+    const projectSettingsPath = join(projectDir, ".claude", "settings.json");
+    const userBefore = readFileSync(userSettingsPath, "utf8");
+    const query = `?projectDir=${encodeURIComponent(projectDir)}`;
+
+    const diffRes = await app.request(`/api/skill-sources/personal/state/diff${query}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ enabled: false, scope: "project" }),
+    });
+    expect(diffRes.status).toBe(200);
+    const { diff } = (await diffRes.json()) as {
+      diff: { files: Array<{ path: string; before: string; after: string }> };
+    };
+    expect(diff.files[0]!.path).toBe(projectSettingsPath);
+
+    const applyRes = await app.request(
+      `/api/skill-sources/personal/state/apply${query}&scope=project`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ diff }),
+      },
+    );
+    expect(applyRes.status).toBe(200);
+    expect(readFileSync(userSettingsPath, "utf8")).toBe(userBefore);
+    expect(Object.values(JSON.parse(readFileSync(projectSettingsPath, "utf8")).skillOverrides)).toContain("off");
+  });
+
+  test("plugin source skill state disables and re-enables all skills without disabling the plugin", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const initial = (await (await app.request("/api/skills")).json()) as {
+      skills: Array<{ invocationName: string; isPluginSkill: boolean; pluginControl?: { kind: string } }>;
+    };
+    const pluginSkill = initial.skills.find((item) => item.isPluginSkill)!;
+    const sourceKey = `plugin:${pluginId}`;
+    const routeKey = encodeURIComponent(sourceKey);
+
+    const disableRes = await app.request(`/api/skill-sources/${routeKey}/state/diff`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ enabled: false }),
+    });
+    expect(disableRes.status).toBe(200);
+    const disable = (await disableRes.json()) as {
+      diff: { files: Array<{ path: string; before: string; after: string }> };
+      shadowPlans: Array<{ action: string }>;
+    };
+    expect(disable.shadowPlans.map((plan) => plan.action)).toContain("create");
+    const disableApply = await app.request(`/api/skill-sources/${routeKey}/state/apply`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ diff: disable.diff }),
+    });
+    expect(disableApply.status).toBe(200);
+    const disabled = (await (await app.request("/api/skills")).json()) as {
+      skills: Array<{
+        invocationName: string;
+        override?: { state: string };
+        pluginControl?: { kind: string };
+      }>;
+    };
+    const disabledSkill = disabled.skills.find((item) => item.invocationName === pluginSkill.invocationName)!;
+    expect(disabledSkill.override?.state).toBe("off");
+    expect(disabledSkill.pluginControl?.kind).toBe("managed-shadow");
+    expect(JSON.parse(readFileSync(join(userDir, "settings.json"), "utf8")).enabledPlugins[pluginId]).toBe(true);
+
+    const enableRes = await app.request(`/api/skill-sources/${routeKey}/state/diff`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ enabled: true }),
+    });
+    const enable = (await enableRes.json()) as { diff: unknown; shadowPlans: Array<{ action: string }> };
+    expect(enable.shadowPlans.map((plan) => plan.action)).toContain("remove");
+    const enableApply = await app.request(`/api/skill-sources/${routeKey}/state/apply`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ diff: enable.diff }),
+    });
+    expect(enableApply.status).toBe(200);
+    const restored = (await (await app.request("/api/skills")).json()) as {
+      skills: Array<{
+        invocationName: string;
+        override?: { state: string };
+        pluginControl?: { kind: string };
+      }>;
+    };
+    const restoredSkill = restored.skills.find((item) => item.invocationName === pluginSkill.invocationName)!;
+    expect(restoredSkill.override).toBeUndefined();
+    expect(restoredSkill.pluginControl?.kind).toBe("native");
+  });
+
+  test("plugin disable removes the source and the inverse diff can still re-enable it", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const routeId = encodeURIComponent(pluginId);
+    const diffRes = await app.request(`/api/plugins/${routeId}/enablement/diff`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ enabled: false }),
+    });
+    expect(diffRes.status).toBe(200);
+    const { diff } = (await diffRes.json()) as {
+      diff: { summary: string; files: Array<{ path: string; before: string; after: string }> };
+    };
+
+    const applyRes = await app.request(`/api/plugins/${routeId}/enablement/apply`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ diff }),
+    });
+    expect(applyRes.status).toBe(200);
+    expect(JSON.parse(readFileSync(join(userDir, "settings.json"), "utf8")).enabledPlugins[pluginId]).toBe(false);
+
+    const inverse = {
+      summary: `Re-enable ${pluginId}`,
+      files: diff.files.map((file) => ({
+        path: file.path,
+        before: file.after,
+        after: file.before,
+      })),
+    };
+    const undoRes = await app.request(`/api/plugins/${routeId}/enablement/apply`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ diff: inverse }),
+    });
+    expect(undoRes.status).toBe(200);
+    expect(JSON.parse(readFileSync(join(userDir, "settings.json"), "utf8")).enabledPlugins[pluginId]).toBe(true);
+  });
+
+  test("plugin disable also turns off managed skill shadows and undo restores their state", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const list = (await (await app.request("/api/skills")).json()) as {
+      skills: Array<{ surface: { path: string }; invocationName: string; isPluginSkill: boolean }>;
+    };
+    const pluginSkill = list.skills.find((item) => item.isPluginSkill)!;
+
+    const skillDiffRes = await app.request(
+      `/api/skills/${encodeURIComponent(pluginSkill.surface.path)}/skill-override/diff`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ state: "name-only" }),
+      },
+    );
+    const skillChange = await skillDiffRes.json();
+    await app.request(
+      `/api/skills/${encodeURIComponent(pluginSkill.surface.path)}/skill-override/apply`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(skillChange),
+      },
+    );
+
+    const routeId = encodeURIComponent(pluginId);
+    const disableRes = await app.request(`/api/plugins/${routeId}/enablement/diff`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ enabled: false }),
+    });
+    const { diff } = (await disableRes.json()) as {
+      diff: { summary: string; files: Array<{ path: string; before: string; after: string }> };
+    };
+    expect(JSON.parse(diff.files[0]!.after).skillOverrides[pluginSkill.invocationName]).toBe("off");
+    await app.request(`/api/plugins/${routeId}/enablement/apply`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ diff }),
+    });
+    const disabledList = (await (await app.request("/api/skills")).json()) as {
+      skills: Array<{ invocationName: string }>;
+    };
+    expect(disabledList.skills.some((item) => item.invocationName === pluginSkill.invocationName)).toBe(false);
+
+    const inverse = {
+      summary: `Re-enable ${pluginId}`,
+      files: diff.files.map((file) => ({ path: file.path, before: file.after, after: file.before })),
+    };
+    await app.request(`/api/plugins/${routeId}/enablement/apply`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ diff: inverse }),
+    });
+    const restored = (await (await app.request("/api/skills")).json()) as {
+      skills: Array<{ invocationName: string; override?: { state: string } }>;
+    };
+    expect(restored.skills.find((item) => item.invocationName === pluginSkill.invocationName)?.override?.state).toBe("name-only");
   });
 });
 

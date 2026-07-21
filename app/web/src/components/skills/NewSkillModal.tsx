@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useCreateSkill } from "../../hooks/useSkillCrud";
+import { useModalFocus } from "../../hooks/useModalFocus";
+import { useAppScope } from "../../contexts/ScopeContext";
 
 /**
  * W4 — the "New skill" flow, replacing the disabled stub (request-scorecard.md #6, the largest
@@ -8,44 +10,33 @@ import { useCreateSkill } from "../../hooks/useSkillCrud";
  * + applyCreateSkillDiff) — this modal never writes a file itself.
  *
  * Personal/project scope only (plugin skills are never a creation target — there is no such
- * thing as "create a plugin skill" from this screen). Scope defaults to "user" (Global) since
- * this build has no scope selector wired into the create flow yet, matching the same "Global
- * scope" default the rest of the write paths use.
+ * thing as "create a plugin skill" from this screen). The active app scope is the destination,
+ * and the modal shows the exact directory before creation.
  */
 export function NewSkillModal({
   open,
   onClose,
-  projectDir,
 }: {
   open: boolean;
   onClose: () => void;
-  projectDir?: string;
 }) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [scope, setScope] = useState<"user" | "project">("user");
+  const { scope } = useAppScope();
   const nameRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const { create, pending, error, clearError } = useCreateSkill();
 
   useEffect(() => {
     if (open) {
       setName("");
       setDescription("");
-      setScope("user");
       clearError();
-      requestAnimationFrame(() => nameRef.current?.focus());
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
+  useModalFocus({ open, dialogRef, initialFocusRef: nameRef, onClose, canClose: !pending });
 
   if (!open) return null;
 
@@ -55,7 +46,10 @@ export function NewSkillModal({
   async function handleSubmit() {
     if (!canSubmit) return;
     try {
-      await create(trimmedName, description.trim(), { scope, projectDir });
+      await create(trimmedName, description.trim(), {
+        scope: scope.kind,
+        projectDir: scope.kind === "project" ? scope.projectDir : undefined,
+      });
       onClose();
     } catch {
       // error state is already surfaced via the hook's `error` — stay open so the user can fix
@@ -65,16 +59,18 @@ export function NewSkillModal({
 
   return (
     <div
-      className="fixed inset-0 z-dialog flex items-center justify-center bg-black/40"
+      className="fixed inset-0 z-[var(--z-dialog)] flex items-center justify-center bg-black/40 p-4"
       onMouseDown={(e) => {
         if (!pending && e.target === e.currentTarget) onClose();
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
+        tabIndex={-1}
         aria-modal="true"
         aria-labelledby="new-skill-title"
-        className="w-[440px] rounded-modal border border-border bg-bg-raised p-5 shadow-[var(--shadow-high)]"
+        className="max-h-[calc(100vh-32px)] w-[min(440px,calc(100vw-32px))] overflow-y-auto rounded-modal border border-border bg-bg-raised p-5 shadow-[var(--shadow-high)]"
       >
         <h2 id="new-skill-title" className="text-title font-semibold text-text">
           New skill
@@ -115,29 +111,14 @@ export function NewSkillModal({
           />
         </div>
 
-        {projectDir ? (
-          <div className="mt-3 flex items-center gap-3 text-ui text-text-muted">
-            <span className="text-xs text-text-faint">Scope</span>
-            <label className="flex items-center gap-1.5">
-              <input
-                type="radio"
-                checked={scope === "user"}
-                onChange={() => setScope("user")}
-                className="accent-[var(--text)]"
-              />
-              Global
-            </label>
-            <label className="flex items-center gap-1.5">
-              <input
-                type="radio"
-                checked={scope === "project"}
-                onChange={() => setScope("project")}
-                className="accent-[var(--text)]"
-              />
-              Project
-            </label>
-          </div>
-        ) : null}
+        <div className="mt-3 rounded-control border border-border-subtle bg-bg-app px-3 py-2 text-xs text-text-muted">
+          Creating in <b className="font-medium text-text">{scope.kind === "user" ? "Global" : scope.label}</b>
+          <span className="mt-0.5 block truncate font-mono text-[11px] text-text-faint">
+            {scope.kind === "user"
+              ? "~/.claude/skills/"
+              : `${scope.projectDir}/.claude/skills/`}
+          </span>
+        </div>
 
         {error ? (
           <div className="mt-3 rounded-control border border-border-subtle bg-bg-app px-3 py-2 text-xs text-danger">

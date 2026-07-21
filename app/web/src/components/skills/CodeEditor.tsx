@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { tokenizeFrontmatterLine, tokenizeMarkdownLine, tokensToHtml } from "../../lib/highlight";
 
 /**
@@ -10,9 +19,9 @@ import { tokenizeFrontmatterLine, tokenizeMarkdownLine, tokensToHtml } from "../
  * Both layers share:
  *   - identical font-family / font-size / line-height / letter-spacing / tab-size
  *   - identical padding (padding-inline: 1ch, matching the render's `.ln .c`)
- *   - white-space: pre (never pre-wrap — a wrapped visual line would desync the textarea's
- *     logical line from the pre's rendered line, which is exactly the wrap-related failure
- *     the "long lines" acceptance check is testing for)
+ *   - identical white-space / overflow-wrap rules in both layers. In wrap mode, each gutter
+ *     row adopts the measured height of its highlighted logical line so continuation rows do
+ *     not desync the line numbers from the textarea.
  *   - the SAME box model (border-box, no border on either layer, so neither shifts the other)
  *
  * The textarea has transparent text (`color: transparent`) but a REAL, visible caret
@@ -49,6 +58,8 @@ export interface CodeEditorProps {
   readOnly?: boolean;
   readOnlyReason?: string;
   autoFocus?: boolean;
+  /** Soft-wrap long visual lines without changing the saved document bytes. */
+  wrapLines?: boolean;
   "aria-label"?: string;
 }
 
@@ -67,11 +78,15 @@ export function CodeEditor({
   readOnly,
   readOnlyReason,
   autoFocus,
+  wrapLines = false,
   ...aria
 }: CodeEditorProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const preRef = useRef<HTMLPreElement>(null);
   const gutterRef = useRef<HTMLDivElement>(null);
+  const tabEscapeArmedRef = useRef(false);
+  const instructionsId = useId();
+  const [wrappedLineHeights, setWrappedLineHeights] = useState<number[]>([]);
 
   const lineTexts = useMemo(() => value.split("\n"), [value]);
   const html = useMemo(() => computeHtml(value, mode), [value, mode]);
@@ -105,12 +120,60 @@ export function CodeEditor({
     if (autoFocus) textareaRef.current?.focus();
   }, [autoFocus]);
 
-  // Tab inserts a literal tab character rather than moving focus — a markdown/YAML editor is
-  // useless if Tab can't be typed. The unit brief explicitly calls out tabs as an alignment
-  // test case, so this is not optional polish.
+  // The textarea wraps natively, while the highlighted layer renders one div per logical line.
+  // Measure those divs so the gutter gives each logical line the same visual height. A
+  // ResizeObserver keeps the measurement correct while the resizable editor panel changes
+  // width. This preserves logical line numbers without inserting characters into the document.
+  const measureWrappedLineHeights = useCallback(() => {
+    if (!wrapLines || !preRef.current) {
+      setWrappedLineHeights((current) => (current.length === 0 ? current : []));
+      return;
+    }
+    const next = Array.from(preRef.current.children)
+      .slice(0, html.length)
+      .map((child) => Math.max(20, child.getBoundingClientRect().height));
+    setWrappedLineHeights((current) =>
+      current.length === next.length && current.every((height, index) => height === next[index])
+        ? current
+        : next,
+    );
+  }, [wrapLines, html]);
+
+  useLayoutEffect(() => {
+    measureWrappedLineHeights();
+    const pre = preRef.current;
+    if (!pre || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measureWrappedLineHeights);
+    observer.observe(pre);
+    return () => observer.disconnect();
+  }, [measureWrappedLineHeights]);
+
+  useEffect(() => {
+    if (!wrapLines) return;
+    // A horizontal offset from no-wrap mode would make the freshly wrapped text appear shifted.
+    if (textareaRef.current) textareaRef.current.scrollLeft = 0;
+    if (preRef.current) preRef.current.scrollLeft = 0;
+  }, [wrapLines]);
+
+  // Editable files keep Tab indentation, with the standard "Escape, then Tab" exit path used
+  // by code editors. Read-only plugin files never trap Tab. The escape key is stopped here so
+  // arming focus exit does not also close the entire panel underneath the editor.
   const onKeyDown = useCallback(
     (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+      if (e.key === "Escape") {
+        // A read-only textarea does not consume Tab, so it needs no escape hatch. Let Escape
+        // reach the screen-level handler and close the editor as users expect.
+        if (readOnly) return;
+        e.preventDefault();
+        e.stopPropagation();
+        tabEscapeArmedRef.current = true;
+        return;
+      }
       if (e.key === "Tab") {
+        if (readOnly || tabEscapeArmedRef.current) {
+          tabEscapeArmedRef.current = false;
+          return;
+        }
         e.preventDefault();
         const ta = e.currentTarget;
         const start = ta.selectionStart;
@@ -121,13 +184,20 @@ export function CodeEditor({
           ta.selectionStart = ta.selectionEnd = start + 1;
           ta.focus();
         });
+        return;
       }
+      tabEscapeArmedRef.current = false;
     },
-    [value, onChange],
+    [value, onChange, readOnly],
   );
 
   return (
     <div className="relative flex min-h-0 w-full font-mono text-[13px] leading-[20px]">
+      <span id={instructionsId} className="sr-only">
+        {readOnly
+          ? "Read-only skill content. Tab moves to the next control."
+          : "Skill content editor. Press Escape, then Tab to move focus out of the editor."}
+      </span>
       {/* gutter — tabular-nums line numbers, real document numbers via firstLineNumber */}
       <div
         ref={gutterRef}
@@ -138,7 +208,11 @@ export function CodeEditor({
         {lineTexts.map((_, i) => {
           const docLine = firstLineNumber + i;
           return (
-            <div key={i} className={`px-[1ch] ${docLine === activeLine ? "bg-bg-hover text-text-muted" : ""}`}>
+            <div
+              key={i}
+              className={`px-[1ch] ${docLine === activeLine ? "bg-bg-hover text-text-muted" : ""}`}
+              style={wrapLines ? { height: wrappedLineHeights[i] ?? 20 } : undefined}
+            >
               {docLine}
             </div>
           );
@@ -150,7 +224,9 @@ export function CodeEditor({
         <pre
           ref={preRef}
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 m-0 overflow-hidden whitespace-pre px-[1ch] text-text-muted"
+          className={`pointer-events-none absolute inset-0 m-0 overflow-hidden px-[1ch] text-text-muted ${
+            wrapLines ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre"
+          }`}
           style={{
             fontFamily: "inherit",
             fontSize: "inherit",
@@ -182,12 +258,17 @@ export function CodeEditor({
           onChange={(e) => onChange(e.target.value)}
           onScroll={onScroll}
           onKeyDown={onKeyDown}
+          onBlur={() => {
+            tabEscapeArmedRef.current = false;
+          }}
           onKeyUp={reportCaretLine}
           onClick={reportCaretLine}
           onSelect={reportCaretLine}
           aria-label={aria["aria-label"] ?? "Skill file content"}
+          aria-describedby={instructionsId}
           className={[
-            "relative h-full min-h-[inherit] w-full resize-none whitespace-pre bg-transparent px-[1ch] text-transparent",
+            "relative h-full min-h-[inherit] w-full resize-none bg-transparent px-[1ch] text-transparent",
+            wrapLines ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre",
             "caret-text outline-none",
             readOnly ? "cursor-default" : "",
           ].join(" ")}
@@ -198,7 +279,7 @@ export function CodeEditor({
             letterSpacing: "inherit",
             tabSize: 2,
           }}
-          wrap="off"
+          wrap={wrapLines ? "soft" : "off"}
         />
       </div>
     </div>

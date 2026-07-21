@@ -92,7 +92,7 @@ Each unit: list + 400px detail panel + effect-status chip, read-only. No mutatio
 
 | Unit | Surface | Acceptance check |
 |---|---|---|
-| **R1u** | Skills | 53 real skills listed with scope + source; 4-state `skillOverrides` rendered per `render-skill-toggle.html`; plugin skills show inert switch + reason. **Effect-status copy must read "applies live", NOT "/reload-plugins"** — `render-skills.html` says the latter in two places, but it predates the `skillOverrides` finding (D1) and the live-reload correction (D4). Take the layout from that render, not that string. |
+| **R1u** | Skills | Real skills listed with scope + source; binary enable/disable switches plus distinct 4-state icons/popovers rendered per `render-skill-toggle.html`. Plugin skills use the same controls through a reversible ccstack-managed personal shadow because native `skillOverrides` ignores plugin-sourced definitions; plugin cache content remains read-only. **Effect-status copy must read "applies live", NOT "/reload-plugins"** for individual skill state; whole-plugin enablement still needs `/reload-plugins`. |
 | **R2u** | Plugins + marketplaces | 11 plugins, tri-state per scope, install-scope and enablement-scope as **separate columns**; the live orphan `frontend-design@claude-code-plugins` is surfaced |
 | **R3u** | Settings | Full key reference with provenance per key; managed keys render **locked** |
 | **R4u** | MCP | 4-state server status enum; trust state shown on the scope selector |

@@ -510,8 +510,11 @@ Properties that make this the right primitive for ccstack:
 - **Native UI parity** — the `/skills` menu writes it (Space cycles state, Enter saves to
   `.claude/settings.local.json`). ccstack writing the same key stays consistent with the TUI.
 - `"off"` also hides the skill from Remote Control and Agent SDK command lists (≥2.1.199).
-- **Limitation: plugin skills are not affected by `skillOverrides`.** Manage those via `/plugin` or
-  by disabling the plugin. This is where "Adopt into truth repo" remains the answer.
+- **Native limitation: plugin-sourced skills are not affected by `skillOverrides`.** ccstack can
+  opt one into control without editing the marketplace cache: it snapshots the plugin under its
+  own managed directory and exposes a same-name personal shadow, which Claude's definition
+  precedence selects before the plugin. The ordinary four-state override then applies. A marker
+  makes the fallback reversible, and an existing personal collision is never overwritten.
 
 The user's `~/.claude/settings.json` currently has **no `skillOverrides` key** — ccstack will be
 creating it. Note it is *not* array-merged across scopes; it's an object, so verify merge semantics

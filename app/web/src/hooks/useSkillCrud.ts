@@ -9,6 +9,7 @@ import {
   SkillNameCollisionError,
   type CreateSkillScope,
 } from "../lib/skills-api";
+import { scopeProjectDir, useAppScope } from "../contexts/ScopeContext";
 
 /**
  * W4 — skill CRUD write hooks (create / delete / rename). Every write here goes through the
@@ -18,12 +19,21 @@ import {
  * created one until an unrelated refetch happens to fire.
  */
 export function useCreateSkill() {
+  const { scope } = useAppScope();
+  const projectDir = scopeProjectDir(scope);
   const queryClient = useQueryClient();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const create = useCallback(
-    async (name: string, description: string, opts: { scope?: CreateSkillScope; projectDir?: string } = {}) => {
+    async (
+      name: string,
+      description: string,
+      opts: { scope?: CreateSkillScope; projectDir?: string } = {
+        scope: scope.kind,
+        projectDir,
+      },
+    ) => {
       setPending(true);
       setError(null);
       try {
@@ -43,7 +53,7 @@ export function useCreateSkill() {
         setPending(false);
       }
     },
-    [queryClient],
+    [projectDir, queryClient, scope.kind],
   );
 
   return { create, pending, error, clearError: () => setError(null) };
@@ -53,35 +63,45 @@ export function useCreateSkill() {
  * files disappear) and applied only on explicit confirm — the modal's onConfirm callback IS the
  * apply step, never triggered by merely opening the modal. */
 export function useDeleteSkill() {
+  const { scope } = useAppScope();
+  const projectDir = scopeProjectDir(scope);
   const queryClient = useQueryClient();
 
-  const dryRun = useCallback((surfacePath: string) => dryRunDeleteSkill(surfacePath), []);
+  const dryRun = useCallback(
+    (surfacePath: string) => dryRunDeleteSkill(surfacePath, { projectDir }),
+    [projectDir],
+  );
 
   const apply = useCallback(
     async (surfacePath: string, diff: Awaited<ReturnType<typeof dryRunDeleteSkill>>) => {
-      const result = await applyDeleteSkill(surfacePath, diff);
+      const result = await applyDeleteSkill(surfacePath, diff, { projectDir });
       await queryClient.invalidateQueries({ queryKey: ["skills"] });
       return result;
     },
-    [queryClient],
+    [projectDir, queryClient],
   );
 
   return { dryRun, apply };
 }
 
 export function useRenameSkill() {
+  const { scope } = useAppScope();
+  const projectDir = scopeProjectDir(scope);
   const queryClient = useQueryClient();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const dryRun = useCallback((surfacePath: string, newName: string) => dryRunRenameSkill(surfacePath, newName), []);
+  const dryRun = useCallback(
+    (surfacePath: string, newName: string) => dryRunRenameSkill(surfacePath, newName, { projectDir }),
+    [projectDir],
+  );
 
   const apply = useCallback(
     async (surfacePath: string, diff: Awaited<ReturnType<typeof dryRunRenameSkill>>["diff"]) => {
       setPending(true);
       setError(null);
       try {
-        const result = await applyRenameSkill(surfacePath, diff);
+        const result = await applyRenameSkill(surfacePath, diff, { projectDir });
         await queryClient.invalidateQueries({ queryKey: ["skills"] });
         return result;
       } catch (err) {
@@ -97,7 +117,7 @@ export function useRenameSkill() {
         setPending(false);
       }
     },
-    [queryClient],
+    [projectDir, queryClient],
   );
 
   return { dryRun, apply, pending, error, clearError: () => setError(null) };

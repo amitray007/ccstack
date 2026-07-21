@@ -3,10 +3,11 @@ import { Nav } from "./components/Nav";
 import { SkillsScreen } from "./components/skills/SkillsScreen";
 import { UndoToast, type UndoToastState } from "./components/skills/UndoToast";
 import { useSkills } from "./hooks/useSkills";
+import { useAppScope } from "./contexts/ScopeContext";
 
 /**
- * App frame — a full-viewport grid, matching docs/render-skills.html:
- *   grid-template-columns: 240px 1fr 400px  ·  grid-template-rows: 1fr 28px
+ * App frame — a full-viewport grid, matching docs/render-skills.html on wide screens:
+ *   grid-template-columns: 240px minmax(0, 1fr) auto  ·  grid-template-rows: 1fr 28px
  *
  * Deliberately NOT a padded flex row of floating cards. The panes meet at 1px
  * hairlines and run edge to edge, which is what makes this read as application
@@ -19,9 +20,11 @@ import { useSkills } from "./hooks/useSkills";
  * up — App.tsx only needs to know whether column 3 exists at all, via
  * hasSelection, since the grid template's third track is `auto` when present
  * (letting the panel's own inline `width` style — plus its sash — drive the
- * actual pixel width) and absent otherwise.
+ * actual pixel width) and absent otherwise. Below the compact-shell breakpoint the nav is
+ * removed and the panel overlays/full-screens instead of compressing the list.
  */
 export function App() {
+  const { scope, scopeKey } = useAppScope();
   const [hasSelection, setHasSelection] = useState(false);
   const [toast, setToast] = useState<UndoToastState | null>(null);
   const [panelCollapsed, setPanelCollapsed] = useState(false);
@@ -51,12 +54,15 @@ export function App() {
   return (
     <div
       className={`grid h-screen grid-rows-[1fr_28px] ${
-        showPanel ? "grid-cols-[240px_1fr_auto]" : "grid-cols-[240px_1fr]"
+        showPanel
+          ? "grid-cols-[240px_minmax(0,1fr)_auto] max-[1099px]:grid-cols-[minmax(0,1fr)]"
+          : "grid-cols-[240px_minmax(0,1fr)] max-[1099px]:grid-cols-[minmax(0,1fr)]"
       }`}
     >
       <Nav activeLabel="Skills" counts={navCounts} />
 
       <SkillsScreen
+        key={scopeKey}
         onSelectionChange={setHasSelection}
         onToastRequest={setToast}
         panelCollapsed={panelCollapsed}
@@ -64,23 +70,25 @@ export function App() {
 
       <div
         data-hairline
-        className="col-start-2 row-start-2 flex items-center gap-4 border-t border-border-subtle px-4 text-xs text-text-faint"
+        className="col-start-2 row-start-2 flex min-w-0 items-center gap-4 overflow-hidden whitespace-nowrap border-t border-border-subtle px-4 text-xs text-text-faint max-[1099px]:col-start-1"
       >
-        <span>Global scope</span>
+        <span className="min-w-0 truncate">
+          {scope.kind === "user" ? "Global scope" : `${scope.label} · Project scope`}
+        </span>
         <div className="ml-auto flex gap-3.5">
-          <span>
+          <span className="max-[700px]:hidden">
             <b className="font-mono text-[11px] font-normal text-text-muted">j/k</b> navigate
           </span>
-          <span>
+          <span className="max-[820px]:hidden">
             <b className="font-mono text-[11px] font-normal text-text-muted">space</b> toggle
           </span>
-          <span>
+          <span className="max-[620px]:hidden">
             <b className="font-mono text-[11px] font-normal text-text-muted">⏎</b> open
           </span>
           <span>
             <b className="font-mono text-[11px] font-normal text-text-muted">/</b> search
           </span>
-          <span>
+          <span className="max-[920px]:hidden">
             <b className="font-mono text-[11px] font-normal text-text-muted">⌘\</b> panel
           </span>
         </div>

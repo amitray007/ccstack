@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { computeMaxWidthFor, clampPanelWidth } from "./usePanelWidth";
+import {
+  clampPanelWidth,
+  computeMaxWidthFor,
+  shouldFullscreenPanel,
+  shouldOverlayPanel,
+} from "./usePanelWidth";
 
 /**
  * D10 acceptance: the panel ceiling is viewport-relative `min(1200, 70vw)`, not the old fixed
@@ -46,5 +51,26 @@ describe("clampPanelWidth", () => {
     const storedFromWideMonitor = computeMaxWidthFor(1680); // 1176
     const smallViewportMax = computeMaxWidthFor(900); // 630
     expect(clampPanelWidth(storedFromWideMonitor, smallViewportMax)).toBe(smallViewportMax);
+  });
+});
+
+describe("responsive panel presentation", () => {
+  test("keeps the approved split view when both list and editor remain useful", () => {
+    expect(shouldOverlayPanel(1680, 400)).toBe(false);
+  });
+
+  test("overlays a widened editor before it crushes the list pane", () => {
+    expect(shouldOverlayPanel(1360, 560)).toBe(true);
+    expect(shouldOverlayPanel(1680, 1176)).toBe(true);
+  });
+
+  test("compact shells always overlay, and very small screens use the editor full-screen", () => {
+    expect(shouldOverlayPanel(1024, 400)).toBe(true);
+    expect(shouldFullscreenPanel(800)).toBe(true);
+    expect(shouldFullscreenPanel(801)).toBe(false);
+  });
+
+  test("the default width still clamps below its own 70vw maximum", () => {
+    expect(clampPanelWidth(400, computeMaxWidthFor(500))).toBe(350);
   });
 });

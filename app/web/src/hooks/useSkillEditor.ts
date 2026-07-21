@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { dryRunSkillContent, applySkillContent, type Diff } from "../lib/skills-api";
+import { scopeProjectDir, useAppScope } from "../contexts/ScopeContext";
 
 /**
  * W5's save model (docs/research/sidebar-redesign.md "Save model — no Save button either", and
@@ -52,6 +53,8 @@ function countChangedLines(before: string | undefined, after: string | undefined
 }
 
 export function useSkillEditor(surfacePath: string, diskContent: string | undefined): UseSkillEditorResult {
+  const { scope } = useAppScope();
+  const projectDir = scopeProjectDir(scope);
   const [content, setContentState] = useState(diskContent ?? "");
   const [status, setStatus] = useState<EditorStatus>("clean");
   const [pendingDiff, setPendingDiff] = useState<Diff | null>(null);
@@ -81,7 +84,7 @@ export function useSkillEditor(surfacePath: string, diskContent: string | undefi
   const runDryRun = useCallback(
     async (next: string, generation: number) => {
       try {
-        const diff = await dryRunSkillContent(surfacePath, next);
+        const diff = await dryRunSkillContent(surfacePath, next, { projectDir });
         if (generationRef.current !== generation) return; // superseded — drop this response
         const file = diff.files[0];
         const changed = file ? file.before !== file.after : false;
@@ -98,7 +101,7 @@ export function useSkillEditor(surfacePath: string, diskContent: string | undefi
         setStatus("error");
       }
     },
-    [surfacePath],
+    [projectDir, surfacePath],
   );
 
   const setContent = useCallback(
@@ -137,7 +140,7 @@ export function useSkillEditor(surfacePath: string, diskContent: string | undefi
     generationRef.current += 1;
     setStatus("saving");
     try {
-      const result = await applySkillContent(surfacePath, pendingDiff);
+      const result = await applySkillContent(surfacePath, pendingDiff, { projectDir });
       if (result.status === "conflict") {
         setErrorMessage(
           "This file changed on disk since you started editing — reload before saving to avoid overwriting the other change.",
@@ -152,7 +155,7 @@ export function useSkillEditor(surfacePath: string, diskContent: string | undefi
       setErrorMessage(err instanceof Error ? err.message : "Save failed.");
       setStatus("error");
     }
-  }, [status, pendingDiff, surfacePath, content]);
+  }, [status, pendingDiff, surfacePath, content, projectDir]);
 
   const revert = useCallback(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);

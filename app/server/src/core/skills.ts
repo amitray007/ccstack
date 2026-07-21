@@ -8,6 +8,12 @@ import {
   type SourcedSettings,
   type ProvenanceSource,
 } from "./effective-config";
+import {
+  isManagedPluginSkillShadow,
+  pluginSkillShadowPath,
+  readPluginSkillShadowMarker,
+  type PluginSkillControl,
+} from "./plugin-skill-shadows";
 
 /**
  * Skills read model — R1u. Extends the F3 scanner's approach (it does not modify scanner.ts;
@@ -47,9 +53,8 @@ export interface SkillOverrideTierEntry {
   isWinner: boolean;
 }
 
-/** The effective skillOverrides state for one skill name, with provenance (R4). Plugin
- * skills never get one of these with a real source — skillOverrides does not reach them
- * (skills.md §9.1's stated limitation) — callers should not call this for plugin skills. */
+/** The effective skillOverrides state for one skill name, with provenance (R4). A native
+ * plugin definition does not receive one; a user-owned shadow of that plugin skill does. */
 export interface EffectiveSkillOverride {
   state: SkillOverrideState;
   /** Which settings tier's skillOverrides entry won, or undefined if no tier sets this name
@@ -239,10 +244,12 @@ export interface SkillListItem {
   invocationName: string;
   source: SkillSource;
   frontmatter: SkillFrontmatterView;
-  /** undefined for plugin skills — skillOverrides does not reach them (skills.md §9.1). */
+  /** Plugin skills receive this only when a user-owned definition shadows the plugin. */
   override: EffectiveSkillOverride | undefined;
-  /** True for plugin skills — the toggle must render inert with a reason, never togglable. */
+  /** True for plugin-provided definitions. Their cache content remains read-only. */
   isPluginSkill: boolean;
+  /** How this plugin skill is currently sourced for Claude. Undefined for non-plugin skills. */
+  pluginControl?: PluginSkillControl;
 }
 
 function safeReaddir(dir: string): string[] {
@@ -419,6 +426,12 @@ function discoverPluginSkills(entry: InstalledPluginEntry): SkillListItem[] {
       frontmatter: fm,
       override: undefined,
       isPluginSkill: true,
+      pluginControl: {
+        kind: "native",
+        pluginRoot: entry.installPath,
+        originalSkillDir: entry.installPath,
+        shadowPath: "",
+      },
     });
     return items;
   }
@@ -450,6 +463,12 @@ function discoverPluginSkills(entry: InstalledPluginEntry): SkillListItem[] {
         frontmatter: readSkillFrontmatter(raw, skillName),
         override: undefined,
         isPluginSkill: true,
+        pluginControl: {
+          kind: "native",
+          pluginRoot: entry.installPath,
+          originalSkillDir: entryDir,
+          shadowPath: "",
+        },
       });
     }
   }
@@ -493,13 +512,40 @@ export function listSkills(input: ListSkillsInput): SkillListItem[] {
     items.push(...discoverPluginSkills(plugin));
   }
 
-  // Attach the effective skillOverrides state to every non-plugin skill. Plugin skills keep
-  // override: undefined — skillOverrides does not reach them (skills.md §9.1's limitation);
-  // the UI renders their toggle inert with a reason chip instead of a real state.
+  const userPlainByName = new Map(
+    items
+      .filter((item) => !item.isPluginSkill && item.source.kind === "personal")
+      .map((item) => [item.invocationName, item] as const),
+  );
+  const collapsedUserPaths = new Set<string>();
+
   for (const item of items) {
-    if (item.isPluginSkill) continue;
+    if (!item.isPluginSkill) {
+      item.override = computeEffectiveSkillOverride(input.settingsSources, item.invocationName);
+      continue;
+    }
+    const control = item.pluginControl!;
+    control.shadowPath = pluginSkillShadowPath(input.userDir, item.invocationName);
+    const shadow = userPlainByName.get(item.invocationName);
+    if (!shadow) continue;
+
+    const shadowDir = join(input.userDir, "skills", item.invocationName);
+    control.kind = isManagedPluginSkillShadow(input.userDir, item.invocationName, shadowDir)
+      ? "managed-shadow"
+      : "user-shadow";
     item.override = computeEffectiveSkillOverride(input.settingsSources, item.invocationName);
+    // A managed snapshot is byte-derived from the plugin, so retain the plugin-relative
+    // frontmatter interpretation (otherwise the qualified shadow directory falsely looks like
+    // a name mismatch). An independently user-owned shadow may genuinely differ and wins.
+    if (control.kind === "user-shadow") item.frontmatter = shadow.frontmatter;
+    collapsedUserPaths.add(shadow.surface.path);
   }
 
-  return items;
+  return items.filter((item) => {
+    if (collapsedUserPaths.has(item.surface.path)) return false;
+    if (item.isPluginSkill || item.source.kind !== "personal") return true;
+    // A managed shadow whose plugin is disabled/uninstalled must remain hidden from the
+    // Personal table. Its marker and override are retained so undo can restore the source.
+    return readPluginSkillShadowMarker(input.userDir, item.invocationName) === undefined;
+  });
 }

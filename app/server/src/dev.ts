@@ -14,6 +14,9 @@ Bun.serve({
   fetch: app.fetch,
   port: API_PORT,
   hostname: "127.0.0.1",
+  // Native folder selection is intentionally human-paced; Bun's 10s default can abort the
+  // request while Finder is still open. Bun caps this value at 255 seconds.
+  idleTimeout: 255,
 });
 
 console.log(`API on http://localhost:${API_PORT}`);

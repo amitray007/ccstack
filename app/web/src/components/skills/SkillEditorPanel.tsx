@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { WrapText } from "lucide-react";
 import type { SkillListItem } from "../../lib/skills-api";
 import { sourceLabel, tierScopeLabel } from "../../lib/skills-api";
 import { CodeEditor } from "./CodeEditor";
@@ -43,6 +44,7 @@ export function SkillEditorPanel({
   const editor = useSkillEditor(item.surface.path, content);
   const [frontmatterOpen, setFrontmatterOpen] = useState(false);
   const [caretLine, setCaretLine] = useState(1);
+  const [wrapLines, setWrapLines] = useState(readWrapPreference);
 
   const extent = useMemo(() => analyzeFrontmatter(editor.content), [editor.content]);
 
@@ -51,6 +53,14 @@ export function SkillEditorPanel({
   useEffect(() => {
     setFrontmatterOpen(false);
   }, [item.surface.path]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(WRAP_STORAGE_KEY, String(wrapLines));
+    } catch {
+      // Wrapping still works for this session when storage is unavailable.
+    }
+  }, [wrapLines]);
 
   useEffect(() => {
     onDirtyChange(editor.isDirty);
@@ -132,6 +142,20 @@ export function SkillEditorPanel({
         <span className="shrink-0">
           <Chip title={sourceLabel(item.source)}>{sourceLabel(item.source)}</Chip>
         </span>
+        <button
+          type="button"
+          aria-pressed={wrapLines}
+          aria-label={wrapLines ? "Disable text wrapping" : "Wrap long lines"}
+          title={wrapLines ? "Disable text wrapping" : "Wrap long lines"}
+          onClick={() => setWrapLines((current) => !current)}
+          className={`flex h-7 w-7 flex-none items-center justify-center rounded-control active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
+            wrapLines
+              ? "bg-bg-active text-text"
+              : "text-text-faint hover:bg-bg-hover hover:text-text"
+          }`}
+        >
+          <WrapText aria-hidden="true" size={14} strokeWidth={1.8} />
+        </button>
         {item.isPluginSkill ? null : <OverflowMenu items={menuItems} ariaLabel="More actions" />}
         <button
           type="button"
@@ -180,6 +204,7 @@ export function SkillEditorPanel({
                   readOnlyReason={item.isPluginSkill ? readOnlyReason : undefined}
                   onCaretLine={setCaretLine}
                   activeLine={caretLine}
+                  wrapLines={wrapLines}
                 />
               </div>
             ) : null}
@@ -191,6 +216,7 @@ export function SkillEditorPanel({
               readOnlyReason={item.isPluginSkill ? readOnlyReason : undefined}
               onCaretLine={setCaretLine}
               activeLine={caretLine}
+              wrapLines={wrapLines}
             />
           </>
         )}
@@ -243,6 +269,17 @@ export function SkillEditorPanel({
 const readOnlyReason =
   "Plugin skills live in the marketplace cache and are owned by the marketplace — edit via 'Adopt into truth repo' instead.";
 
+const WRAP_STORAGE_KEY = "ccstack:skill-editor-wrap";
+
+function readWrapPreference(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return localStorage.getItem(WRAP_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
 function statusLineText(status: ReturnType<typeof useSkillEditor>["status"], changedLineCount: number, errorMessage: string | null): string {
   switch (status) {
     case "clean":
@@ -271,6 +308,7 @@ function FrontmatterBlock({
   readOnlyReason: reason,
   onCaretLine,
   activeLine,
+  wrapLines,
 }: {
   fullContent: string;
   extent: ReturnType<typeof analyzeFrontmatter>;
@@ -279,6 +317,7 @@ function FrontmatterBlock({
   readOnlyReason?: string;
   onCaretLine: (line: number) => void;
   activeLine: number;
+  wrapLines: boolean;
 }) {
   const lines = fullContent.split("\n");
   // Fence lines included: startLine-1 is the opening `---`, endLine is the closing `---`.
@@ -303,6 +342,7 @@ function FrontmatterBlock({
       readOnly={readOnly}
       readOnlyReason={reason}
       onCaretLine={onCaretLine}
+      wrapLines={wrapLines}
       aria-label="Frontmatter"
     />
   );
@@ -316,6 +356,7 @@ function BodyBlock({
   readOnlyReason: reason,
   onCaretLine,
   activeLine,
+  wrapLines,
 }: {
   fullContent: string;
   extent: ReturnType<typeof analyzeFrontmatter>;
@@ -324,6 +365,7 @@ function BodyBlock({
   readOnlyReason?: string;
   onCaretLine: (line: number) => void;
   activeLine: number;
+  wrapLines: boolean;
 }) {
   const lines = fullContent.split("\n");
   const bodyStart = extent.hasFrontmatter ? extent.endLine + 1 : 0;
@@ -346,6 +388,7 @@ function BodyBlock({
       readOnlyReason={reason}
       onCaretLine={onCaretLine}
       autoFocus
+      wrapLines={wrapLines}
       aria-label="File body"
     />
   );
@@ -380,7 +423,7 @@ function FileDetailsPopoverContent({ item }: { item: SkillListItem }) {
       <div className="break-all font-mono text-[11px] text-text">{item.surface.path}</div>
       {item.surface.isSymlink ? (
         <div>
-          Symlink → <span className="font-mono">{item.surface.realPath}</span>
+          Symlink → <span className="break-all font-mono">{item.surface.realPath}</span>
         </div>
       ) : null}
       {item.source.kind === "plugin" ? (

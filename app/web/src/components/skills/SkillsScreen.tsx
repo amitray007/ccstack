@@ -2,15 +2,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSkills } from "../../hooks/useSkills";
 import { useSkillsKeyboard } from "../../hooks/useSkillsKeyboard";
 import { useSkillOverrideToggle } from "../../hooks/useSkillOverrideToggle";
+import { useSkillSourceDisable } from "../../hooks/useSkillSourceDisable";
 import { buildSkillSections } from "../../lib/skill-sections";
 import type { SkillSection } from "../../lib/skill-sections";
 import { SkillRow } from "./SkillRow";
 import { SkillSectionHeader } from "./SkillSectionHeader";
 import { SkillDetailPanel } from "./SkillDetailPanel";
-import { CascadeConfirmModal, type CascadeConfirmData } from "./CascadeConfirmModal";
 import { NewSkillModal } from "./NewSkillModal";
 import type { UndoToastState } from "./UndoToast";
 import type { SkillListItem } from "../../lib/skills-api";
+import { rovingSkillPath } from "../../lib/skill-row-focus";
+import { isSkillOverrideEnabled } from "../../lib/skill-state";
+import { ScopeSelector } from "../ScopeSelector";
 
 /**
  * The Skills screen — render-skills.html is the full-frame visual ground truth: page header
@@ -18,8 +21,8 @@ import type { SkillListItem } from "../../lib/skills-api";
  * row → 36px rows. The 400px detail panel lives in App.tsx's grid column 3, not nested here,
  * so the list and panel share one grid rather than the panel floating over the list.
  *
- * R1u-b adds: source sections (item 5), the keyboard layer (item 2), and wires the cascade
- * confirm modal + undo toast shells (item 6) — all read-only, per the unit's scope boundary.
+ * Source sections render as independent tables while keyboard traversal remains one continuous
+ * sequence across them. Source and row state controls are immediate and undoable.
  */
 export function SkillsScreen({
   onSelectionChange,
@@ -38,10 +41,10 @@ export function SkillsScreen({
 }) {
   const { data: skills, isLoading, isError } = useSkills();
   const { toggleOnOff, setState } = useSkillOverrideToggle(onToastRequest);
+  const { setSourceEnabled } = useSkillSourceDisable(onToastRequest);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [collapsedKeys, setCollapsedKeys] = useState<Set<string> | null>(null);
-  const [cascadeConfirm, setCascadeConfirm] = useState<CascadeConfirmData | null>(null);
   const [focusedPath, setFocusedPath] = useState<string | null>(null);
   const [newSkillOpen, setNewSkillOpen] = useState(false);
 
@@ -103,6 +106,13 @@ export function SkillsScreen({
     return out;
   }, [sections, isCollapsed]);
 
+  // Keep exactly one visible row in the natural Tab order. Before j/k has run (or when the
+  // focused row disappears after filtering/collapse), the first visible row is the fallback.
+  const rovingPath = rovingSkillPath(
+    focusedPath,
+    visibleRows.map((row) => row.surface.path),
+  );
+
   const selected = filtered.find((s) => s.surface.path === selectedId) ?? null;
 
   const select = useCallback(
@@ -149,16 +159,16 @@ export function SkillsScreen({
   }
 
   useSkillsKeyboard({
-    onNext: () => {
-      const idx = visibleRows.findIndex((r) => r.surface.path === focusedPath);
+    onNext: (domFocusedPath) => {
+      const idx = visibleRows.findIndex((r) => r.surface.path === domFocusedPath);
       focusRowAt(idx < 0 ? 0 : Math.min(idx + 1, visibleRows.length - 1));
     },
-    onPrev: () => {
-      const idx = visibleRows.findIndex((r) => r.surface.path === focusedPath);
+    onPrev: (domFocusedPath) => {
+      const idx = visibleRows.findIndex((r) => r.surface.path === domFocusedPath);
       focusRowAt(idx < 0 ? 0 : Math.max(idx - 1, 0));
     },
-    onOpen: () => {
-      if (focusedPath) select(focusedPath);
+    onOpen: (domFocusedPath) => {
+      if (domFocusedPath) select(domFocusedPath);
     },
     onEscape: () => {
       if (selectedId) {
@@ -168,16 +178,9 @@ export function SkillsScreen({
         requestAnimationFrame(() => rowRefs.current.get(prevFocused)?.focus());
       }
     },
-    onToggle: () => {
-      const row = visibleRows.find((r) => r.surface.path === focusedPath);
+    onToggle: (domFocusedPath) => {
+      const row = visibleRows.find((r) => r.surface.path === domFocusedPath);
       if (!row) return;
-      if (row.isPluginSkill) {
-        onToastRequest({
-          message: "skillOverrides does not reach plugin skills — disable via /plugin instead.",
-          onUndo: () => {},
-        });
-        return;
-      }
       // space: the real write (W2). D1: binary on<->off; the two intermediate states
       // (name-only/user-invocable-only) are reachable only from the row menu/panel, never here.
       void toggleOnOff(row);
@@ -186,62 +189,65 @@ export function SkillsScreen({
     isSearchFocused: () => document.activeElement === searchRef.current,
   });
 
-  /*
-   * "N · M enabled" is only informative when M can actually differ from N. Plugin skills
-   * carry override: null (skillOverrides cannot reach them — skills.md §9.1), so counting
-   * them as "enabled" made the header read "174 · 174 enabled" on this machine: technically
-   * true, and useless. Split the two populations instead, which is also the honest framing —
-   * only personal/project skills are governed by skillOverrides at all.
-   */
-  const all = skills ?? [];
-  const governed = all.filter((s) => !s.isPluginSkill);
-  const enabledCount = governed.filter((s) => s.override?.state !== "off").length;
-  const pluginCount = all.length - governed.length;
+  // Keep the summary exception-focused: repeating "N enabled" beside "N total" adds no
+  // information. Once any row is off, show only that disabled delta.
+  const all = useMemo(() => skills ?? [], [skills]);
+  const enabledCount = all.filter((s) => isSkillOverrideEnabled(s.override?.state)).length;
+  const pluginCount = all.filter((s) => s.isPluginSkill).length;
+  const allSections = useMemo(() => buildSkillSections(all), [all]);
 
   return (
     <>
-      <main className="col-start-2 row-start-1 overflow-y-auto px-8 pb-6 pt-5">
-        <div className="mb-1 flex items-center gap-3">
-          <h1 className="text-page font-semibold tracking-tight text-text">Skills</h1>
-          {skills ? (
-            <span className="mt-0.5 tabular-nums text-text-faint">
-              {all.length}
-              {governed.length > 0 ? ` · ${enabledCount}/${governed.length} enabled` : ""}
-              {pluginCount > 0 ? ` · ${pluginCount} from plugins` : ""}
-            </span>
-          ) : null}
-          <div className="flex-1" />
-          <div className="flex h-8 w-[260px] items-center gap-2 rounded-control border border-border bg-bg-raised px-2.5 text-text-faint">
-            <input
-              ref={searchRef}
-              type="text"
-              placeholder="Search skills…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  e.currentTarget.blur();
-                }
-              }}
-              className="w-full bg-transparent text-ui text-text placeholder:text-text-faint focus:outline-none"
-            />
-            <kbd className="ml-auto rounded border border-border border-b-2 bg-bg-raised px-1.5 font-mono text-[11px] text-text-muted">
-              /
-            </kbd>
+      <main className="skills-main col-start-2 row-start-1 min-w-0 overflow-y-auto px-8 pb-6 pt-5 max-[1099px]:col-start-1 max-[700px]:px-4">
+        <div className="skills-page-header mb-1 flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <h1 className="shrink-0 text-page font-semibold tracking-tight text-text">Skills</h1>
+            {skills ? (
+              <span className="mt-0.5 min-w-0 whitespace-nowrap text-ui tabular-nums text-text-faint">
+                {all.length} total
+                <span className="skills-summary-detail">
+                  {enabledCount === all.length ? "" : ` · ${all.length - enabledCount} disabled`}
+                  {pluginCount > 0 ? ` · ${pluginCount} plugin-provided` : ""}
+                </span>
+              </span>
+            ) : null}
           </div>
-          <button
-            type="button"
-            onClick={() => setNewSkillOpen(true)}
-            className="flex h-8 items-center rounded-control bg-primary px-3 text-ui font-medium text-primary-fg hover:opacity-90"
-          >
-            New skill
-          </button>
+          <div className="skills-header-actions flex min-w-0 shrink-0 items-center gap-3">
+            <div className="min-[1100px]:hidden">
+              <ScopeSelector compact />
+            </div>
+            <div className="skills-search flex h-8 w-[260px] min-w-0 items-center gap-2 rounded-control border border-border bg-bg-raised px-2.5 text-text-faint">
+              <input
+                ref={searchRef}
+                type="text"
+                placeholder="Search skills…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    e.currentTarget.blur();
+                  }
+                }}
+                className="w-full bg-transparent text-ui text-text placeholder:text-text-faint focus:outline-none"
+              />
+              <kbd className="ml-auto rounded border border-border border-b-2 bg-bg-raised px-1.5 font-mono text-[11px] text-text-muted">
+                /
+              </kbd>
+            </div>
+            <button
+              type="button"
+              onClick={() => setNewSkillOpen(true)}
+              className="flex h-8 shrink-0 items-center whitespace-nowrap rounded-control bg-primary px-3 text-ui font-medium text-primary-fg hover:opacity-90"
+            >
+              New skill
+            </button>
+          </div>
         </div>
 
         {/* One line, like `.effectnote` in the reference. */}
         <p className="mb-4 mt-0.5 text-xs text-text-faint">
-          Changes <b className="font-medium text-text">apply live</b> — settings files are
-          watched, no <span className="font-mono">/reload-plugins</span> needed
+          Skill state changes, including bulk source controls,{" "}
+          <b className="font-medium text-text">apply live</b>.
         </p>
 
         {isLoading ? (
@@ -259,54 +265,65 @@ export function SkillsScreen({
             onNewSkill={() => setNewSkillOpen(true)}
           />
         ) : (
-          <div role="grid" aria-label="Skills" className="overflow-hidden rounded-panel border border-border-subtle bg-bg-raised">
-            <div
-              role="row"
-              className="sticky top-0 z-content grid h-[30px] grid-cols-[44px_1fr_168px_180px_32px] items-center border-b border-border-subtle bg-bg-raised pl-3 pr-2 text-xs text-text-faint"
-            >
-              <span />
-              <span>Name</span>
-              <span>Source</span>
-              <span>State</span>
-              <span />
-            </div>
-
+          <div className="space-y-4" aria-label="Skill sources">
             {sections.map((section) => {
               const collapsed = isCollapsed(section);
+              // Search only changes what is visible. Bulk state always targets the complete
+              // source and the button label reflects that source's complete effective state.
+              const completeSection =
+                allSections.find((candidate) => candidate.key === section.key) ?? section;
+              const allDisabled = completeSection.items.every(
+                (item) => !isSkillOverrideEnabled(item.override?.state),
+              );
               return (
-                <div key={section.key}>
+                <section
+                  key={section.key}
+                  aria-label={`${section.heading} skills`}
+                  data-skill-section={section.key}
+                  className="overflow-clip rounded-panel border border-border-subtle bg-bg-raised"
+                >
                   <SkillSectionHeader
                     section={section}
                     collapsed={collapsed}
                     onToggleCollapse={() => toggleCollapse(section)}
-                    onOpenCascadeConfirm={() =>
-                      setCascadeConfirm(cascadeDataFor(section))
-                    }
+                    allDisabled={allDisabled}
+                    onSetEnabled={(enabled) => setSourceEnabled(completeSection, enabled)}
                   />
-                  {collapsed
-                    ? null
-                    : section.items.map((item) => (
-                        <SkillRow
-                          key={item.surface.path}
-                          item={item}
-                          selected={selected?.surface.path === item.surface.path}
-                          focused={focusedPath === item.surface.path}
-                          onSelect={() => {
-                            setFocusedPath(item.surface.path);
-                            select(item.surface.path);
-                          }}
-                          onRequestToggleExplanation={(reason) =>
-                            onToastRequest({ message: reason, onUndo: () => {} })
-                          }
-                          onToggleOnOff={() => void toggleOnOff(item)}
-                          onSetState={(state) => void setState(item, state)}
-                          rowRef={(el) => {
-                            if (el) rowRefs.current.set(item.surface.path, el);
-                            else rowRefs.current.delete(item.surface.path);
-                          }}
-                        />
-                      ))}
-                </div>
+                  {collapsed ? null : (
+                    <>
+                      <div
+                        aria-hidden="true"
+                        className="skill-grid grid min-h-[30px] items-center border-b border-border-subtle bg-bg-app/30 py-1 pl-3 pr-2 text-xs text-text-faint"
+                      >
+                        <span />
+                        <span>Name</span>
+                        <span className="text-center">State</span>
+                        <span />
+                      </div>
+                      <div role="list" aria-label={`${section.heading} skills`}>
+                        {section.items.map((item) => (
+                          <SkillRow
+                            key={item.surface.path}
+                            item={item}
+                            selected={selected?.surface.path === item.surface.path}
+                            focused={rovingPath === item.surface.path}
+                            onSelect={() => {
+                              setFocusedPath(item.surface.path);
+                              select(item.surface.path);
+                            }}
+                            onFocus={() => setFocusedPath(item.surface.path)}
+                            onToggleOnOff={() => void toggleOnOff(item)}
+                            onSetState={(state) => void setState(item, state)}
+                            rowRef={(el) => {
+                              if (el) rowRefs.current.set(item.surface.path, el);
+                              else rowRefs.current.delete(item.surface.path);
+                            }}
+                          />
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </section>
               );
             })}
           </div>
@@ -327,43 +344,9 @@ export function SkillsScreen({
         />
       ) : null}
 
-      <CascadeConfirmModal data={cascadeConfirm} onClose={() => setCascadeConfirm(null)} />
       <NewSkillModal open={newSkillOpen} onClose={() => setNewSkillOpen(false)} />
     </>
   );
-}
-
-/** Cascade data for the confirm modal — two DIFFERENT shapes (CascadeConfirmData is a
- * discriminated union), not one generic object, per the honesty requirement: a personal-skills
- * section is not a plugin, and must not get plugin copy ("this plugin also provides…") or the
- * "Disable plugin" button label. The real agent/hook/MCP counts per plugin come from a
- * cross-surface read (agents.md / hooks.md / mcp.md scanners) that R1u-b does not build; this
- * unit wires the modal's UI honestly using the VERIFIED counts from skills-rework-critique.md
- * for the plugins that research covered, and zero counts otherwise — never fabricating a count
- * the app hasn't actually read. */
-function cascadeDataFor(section: SkillSection): CascadeConfirmData {
-  if (!section.isPlugin) {
-    return { kind: "personal-bulk", sourceName: section.heading, skillCount: section.items.length };
-  }
-
-  const name = section.pluginName ?? section.heading;
-  const verified: Record<string, { agentCount: number; hookCount: number; hasMcpServer: boolean; commandCount: number }> = {
-    "compound-engineering": { agentCount: 43, hookCount: 0, hasMcpServer: false, commandCount: 0 },
-    superpowers: { agentCount: 0, hookCount: 4, hasMcpServer: false, commandCount: 0 },
-    "shopify-plugin": { agentCount: 0, hookCount: 0, hasMcpServer: true, commandCount: 0 },
-    "pr-review-toolkit": { agentCount: 6, hookCount: 0, hasMcpServer: false, commandCount: 1 },
-    "commit-commands": { agentCount: 0, hookCount: 0, hasMcpServer: false, commandCount: 3 },
-  };
-  const known = verified[name];
-  return {
-    kind: "plugin",
-    sourceName: name,
-    skillCount: section.items.length,
-    agentCount: known?.agentCount ?? 0,
-    hookCount: known?.hookCount ?? 0,
-    hasMcpServer: known?.hasMcpServer ?? false,
-    commandCount: known?.commandCount ?? 0,
-  };
 }
 
 /** Cross-cutting acceptance rule (plan.md §2): an empty surface renders as "supported,
@@ -395,9 +378,7 @@ function EmptyState({
     <div className="flex flex-col items-center gap-3 rounded-panel border border-border-subtle bg-bg-raised px-8 py-12 text-center">
       <p className="text-body text-text-muted">Skills are supported — nothing here yet.</p>
       <p className="max-w-[420px] text-xs text-text-faint">
-        Create a <span className="font-mono">SKILL.md</span> under{" "}
-        <span className="font-mono">~/.claude/skills/&lt;name&gt;/</span> and it will show up
-        here automatically.
+        Create a <span className="font-mono">SKILL.md</span> in the active scope and it will show up here automatically.
       </p>
       <button
         type="button"

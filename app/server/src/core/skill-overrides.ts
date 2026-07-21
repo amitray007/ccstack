@@ -20,9 +20,9 @@ import type { SkillOverrideState } from "./skills";
  * included for completeness/parity with the native /skills TUI, which the research notes
  * "saves to .claude/settings.local.json" by default in a project context.
  *
- * Plugin skills are NEVER writable here — skillOverrides does not reach them (skills.md §9.1's
- * stated limitation, D1's consequence). Callers must reject a plugin-skill request before ever
- * calling into this module; see the isPluginSkill guard in the HTTP route (index.ts).
+ * This writer is definition-source agnostic: it writes a validated invocation name. The HTTP
+ * layer handles plugin skills by materializing a user-owned shadow first, because Claude ignores
+ * this setting while the winning definition still comes directly from a plugin.
  */
 
 export type SkillOverrideScope = "user" | "project" | "local";

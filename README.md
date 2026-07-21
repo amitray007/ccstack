@@ -1,78 +1,63 @@
 # ccstack
 
-A local-first web app that is the single control surface for Claude Code configuration —
-skills, agents, MCP servers, hooks, plugins, settings, and memory — across global
-(`~/.claude`) and per-project (`.claude/`) scopes.
+Local-first control surface for managing Claude Code configuration. The current build focuses
+on Skills across global (`~/.claude`) and project (`.claude/`) scopes.
 
-The app is a frontend over Claude Code's own primitives. Bypassing it must never break
-anything.
+> **Project status:** early development. Skills management is usable; Agents, MCP servers,
+> Hooks, Plugins, Settings, and Memory are planned but are not complete management surfaces yet.
 
-## Run it
+## Current capabilities
+
+- Discover personal, project, and installed-plugin skills, grouped by source.
+- Switch between the global view and a selected project; project scope shows project-owned
+  skills only.
+- Search, inspect, create, edit, rename, and delete personal or project skills.
+- Enable or disable individual skills and whole skill-source groups, including supported
+  plugin-skill overrides.
+- Use keyboard navigation, source-level controls, undo feedback, and a wrapping text editor.
+- Select a project with Finder on macOS or paste an absolute path on any supported platform.
+
+## Requirements
+
+- [Bun](https://bun.sh/)
+- A Claude Code configuration to manage (ccstack also works with an empty config directory)
+
+The native Finder picker is macOS-only. Manual project-path selection remains available on
+other platforms.
+
+## Run locally
 
 ```bash
 bun install
-bun run dev          # → http://localhost:5273   (API on :4317)
+bun run dev
 ```
 
-**Use `localhost`, not `127.0.0.1`** — Vite binds IPv6 `[::1]` only.
-
-Point it at a fixture tree instead of your real config — this is what makes it safe to develop
-against:
+Open [http://localhost:5273](http://localhost:5273). To develop against a fixture instead of
+your real Claude Code configuration:
 
 ```bash
 CLAUDE_CONFIG_DIR=./fixtures/golden-tree/user bun run dev
 ```
 
+## Build and verify
+
 ```bash
-bun test          # 258 tests
-bun run lint      # zero-tolerance
-bun run typecheck
 bun run build
+bun test
+bun run typecheck
+bun run lint
 ```
 
-## Where to start reading
+`bun run build` writes the web bundle to `app/server/dist-web/` and the compiled server artifact
+to `dist/ccstack`.
 
-| Doc | What it is |
-|---|---|
-| `docs/spec.md` | Product contract — north star, architecture, safety model |
-| `docs/plan.md` | The frozen implementation plan. **§0's rules are acceptance criteria, not advice** |
-| `docs/decisions.md` | D1–D11, newest first. Several are owner overrides of earlier conclusions |
-| `docs/surface-inventory.md` | Every configurable surface, and its tier |
-| `docs/formats/` | 29 reference docs (~15k lines) verified against the 2.1.215 binary |
-| `docs/research/` | Design research behind the current UI |
-| `docs/bugs/` | Filed defects with root cause and required regression tests |
-| `INTERFACES.md` | The contract later units build against |
-| `DESIGN.md` | The locked design system |
+## Local-first and safety
 
-Renders (`docs/*.html`) are the visual ground truth. **`render-skills.html` is the full frame**;
-`render-nav.html` and `render-skill-toggle.html` are component studies whose framing is a mockup
-artifact, not the design.
+ccstack runs on localhost and treats Claude Code's existing files as the source of truth. It
+does not require a hosted service. Writes use validated diff/apply operations and are restricted
+to the relevant Claude Code configuration paths, but they can still change your live setup.
+Use `CLAUDE_CONFIG_DIR` with a fixture or backup when evaluating write operations.
 
-## The rules that outrank convenience
-
-From `plan.md` §0 — each came out of research and has a named source.
-
-- **Never write `~/.claude.json`.** It holds OAuth credentials and verbatim prompt text, and
-  live sessions rewrite it constantly. Read only; never back it up.
-- **Tier is enforced in the type system.** A `RuntimeClaudeWritten` surface has no write path
-  that compiles. A wrong tier is data loss, not a lint warning.
-- **No module calls `homedir()`** outside the ConfigRoot resolver. Lint-enforced. This is what
-  makes the whole app testable against fixtures.
-- **Never present a computed value without provenance and mode.** `defaultMode: "auto"`
-  silently drops wildcarded allow rules, so the effective view is parameterized by both.
-- **Every mutation is dry-run first.** The diff is the product; apply is a second, explicit act.
-- **Take the frame from `render-skills.html` only.**
-
-## Built so far
-
-Foundation (scanner, effective-config engine, ConfigRoot) · Skills read paths with source
-sections and a keyboard layer · W1 dry-run/apply engine · the real `skillOverrides` toggle ·
-skill CRUD · the in-sidebar editor.
-
-## Open
-
-- **Row density** — one-line vs two-line. Both rendered in `docs/render-row-compare.html`;
-  needs a call, not more analysis.
-- **`Enter` focus desync** — `docs/bugs/w5-enter-focus-desync.md`. Small, well-specified, and in
-  the keyboard layer, which the design treats as the "feels pro" lever.
-- Remaining read paths: Plugins, Settings, MCP, Hooks, Memory, Agents (`plan.md` §2).
+For implementation details and design constraints, start with
+[`docs/spec.md`](docs/spec.md), [`docs/decisions.md`](docs/decisions.md), and
+[`DESIGN.md`](DESIGN.md).

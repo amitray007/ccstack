@@ -16,6 +16,10 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 const MIN_WIDTH = 320;
 const DEFAULT_WIDTH = 400;
 const STORAGE_KEY = "ccstack:skills-panel-width";
+export const COMPACT_SHELL_BREAKPOINT = 1100;
+export const FULLSCREEN_PANEL_BREAKPOINT = 800;
+export const MIN_LIST_PANE_WIDTH = 640;
+export const NAV_WIDTH = 240;
 
 /** `min(1200, 70vw)`, pure — exported so a plain unit test (no DOM) can assert D10's exact
  * arithmetic against a range of viewport widths without mounting the hook. */
@@ -25,8 +29,26 @@ export function computeMaxWidthFor(viewportWidth: number): number {
 
 /** `min(1200, 70vw)` — recomputed against the CURRENT viewport, never cached from mount time. */
 function computeMaxWidth(): number {
-  const viewportWidth = typeof window !== "undefined" ? window.innerWidth : 1200;
+  const viewportWidth = currentViewportWidth();
   return computeMaxWidthFor(viewportWidth);
+}
+
+function currentViewportWidth(): number {
+  return typeof window !== "undefined" ? window.innerWidth : 1200;
+}
+
+/**
+ * Split view is useful only while the list keeps a real working width. Below the compact-shell
+ * breakpoint the nav is removed and the editor always overlays; above it, a widened editor
+ * switches to overlay before it can crush the list into intrinsic-size overflow.
+ */
+export function shouldOverlayPanel(viewportWidth: number, panelWidth: number): boolean {
+  if (viewportWidth < COMPACT_SHELL_BREAKPOINT) return true;
+  return viewportWidth - NAV_WIDTH - panelWidth < MIN_LIST_PANE_WIDTH;
+}
+
+export function shouldFullscreenPanel(viewportWidth: number): boolean {
+  return viewportWidth <= FULLSCREEN_PANEL_BREAKPOINT;
 }
 
 /** Pure clamp, exported for the same testability reason as computeMaxWidthFor. */
@@ -39,17 +61,18 @@ const clamp = clampPanelWidth;
 function readStored(maxWidth: number): number {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_WIDTH;
+    if (!raw) return clamp(DEFAULT_WIDTH, maxWidth);
     const n = Number(raw);
-    return Number.isFinite(n) ? clamp(n, maxWidth) : DEFAULT_WIDTH;
+    return Number.isFinite(n) ? clamp(n, maxWidth) : clamp(DEFAULT_WIDTH, maxWidth);
   } catch {
     // localStorage can throw in privacy modes / disabled-storage environments — fall back
     // rather than crash the panel.
-    return DEFAULT_WIDTH;
+    return clamp(DEFAULT_WIDTH, maxWidth);
   }
 }
 
 export function usePanelWidth() {
+  const [viewportWidth, setViewportWidth] = useState<number>(currentViewportWidth);
   const [maxWidth, setMaxWidth] = useState<number>(computeMaxWidth);
   const [width, setWidth] = useState<number>(() => readStored(computeMaxWidth()));
   const [isDragging, setIsDragging] = useState(false);
@@ -60,7 +83,9 @@ export function usePanelWidth() {
   // 70vw) after the window shrinks, rather than only affecting the ceiling for the NEXT drag.
   useEffect(() => {
     function onResize() {
-      const nextMax = computeMaxWidth();
+      const nextViewportWidth = currentViewportWidth();
+      const nextMax = computeMaxWidthFor(nextViewportWidth);
+      setViewportWidth(nextViewportWidth);
       setMaxWidth(nextMax);
       setWidth((w) => clamp(w, nextMax));
     }
@@ -110,7 +135,26 @@ export function usePanelWidth() {
     };
   }, [isDragging]);
 
-  const resetWidth = useCallback(() => setWidth(DEFAULT_WIDTH), []);
+  const resetWidth = useCallback(() => setWidth(clamp(DEFAULT_WIDTH, maxWidth)), [maxWidth]);
+  const resizeBy = useCallback(
+    (delta: number) => setWidth((currentWidth) => clamp(currentWidth + delta, maxWidth)),
+    [maxWidth],
+  );
+  const setPanelWidth = useCallback(
+    (nextWidth: number) => setWidth(clamp(nextWidth, maxWidth)),
+    [maxWidth],
+  );
 
-  return { width, startDrag, isDragging, resetWidth, MIN_WIDTH, MAX_WIDTH: maxWidth, DEFAULT_WIDTH };
+  return {
+    width,
+    viewportWidth,
+    startDrag,
+    isDragging,
+    resetWidth,
+    resizeBy,
+    setPanelWidth,
+    MIN_WIDTH,
+    MAX_WIDTH: maxWidth,
+    DEFAULT_WIDTH,
+  };
 }

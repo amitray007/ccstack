@@ -1,8 +1,15 @@
 {
   "name": "ccstack",
   "version": "0.1.0",
+  "description": "Local-first control surface for managing Claude Code skills across global and project scopes.",
   "private": true,
   "type": "module",
+  "keywords": [
+    "claude-code",
+    "developer-tools",
+    "skills",
+    "configuration"
+  ],
   "scripts": {
     "dev": "bun run app/server/src/dev.ts",
     "build:web": "vite build --config app/web/vite.config.ts",

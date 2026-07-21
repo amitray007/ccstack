@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { skillPathFromActiveElement } from "../lib/skill-row-focus";
 
 /**
  * The keyboard layer — item 2 of the unit brief. The status bar has advertised `j/k navigate
@@ -32,11 +33,11 @@ import { useEffect, useRef } from "react";
  * completely dead, because every keypress after the first re-ran the first render's closure).
  */
 export interface SkillsKeyboardHandlers {
-  onNext: () => void;
-  onPrev: () => void;
-  onOpen: () => void;
+  onNext: (focusedPath: string | null) => void;
+  onPrev: (focusedPath: string | null) => void;
+  onOpen: (focusedPath: string | null) => void;
   onEscape: () => void;
-  onToggle: () => void;
+  onToggle: (focusedPath: string | null) => void;
   onFocusSearch: () => void;
   /** The search input's own ref-holding element, so we know when NOT to intercept keys. */
   isSearchFocused: () => boolean;
@@ -52,6 +53,11 @@ export function useSkillsKeyboard(handlers: SkillsKeyboardHandlers) {
       const searchFocused = h.isSearchFocused();
 
       if (e.key === "Escape") {
+        // Layered UI owns its own Escape. Let the topmost dialog/menu/popover close without
+        // also closing the editor panel underneath it in the same keypress.
+        if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) {
+          return;
+        }
         // Escape always works, even inside search — it's the universal "back out" key and
         // the search input has its own separate Escape-to-clear-then-blur behavior handled
         // by the input's own onKeyDown, which fires before this document-level listener only
@@ -76,24 +82,37 @@ export function useSkillsKeyboard(handlers: SkillsKeyboardHandlers) {
         (active instanceof HTMLElement && active.isContentEditable);
       if (isFormField) return;
 
+      // Real DOM focus is authoritative. React's roving-tabindex state only decides which
+      // row participates in the natural Tab order; it must not decide which row Enter/Space
+      // acts on because focus can arrive through Tab, .focus(), restored dialog focus, or a
+      // screen reader without first passing through j/k. Interactive descendants resolve to
+      // null so their native button behavior remains the sole owner of Enter/Space.
+      const focusedPath = skillPathFromActiveElement(active);
+      const isInteractiveControl =
+        active instanceof HTMLElement &&
+        active.matches('button, a[href], select, summary, [role="button"], [role="menuitem"]');
+      if (isInteractiveControl && !focusedPath) return;
+
       switch (e.key) {
         case "j":
         case "ArrowDown":
           e.preventDefault();
-          h.onNext();
+          h.onNext(focusedPath);
           break;
         case "k":
         case "ArrowUp":
           e.preventDefault();
-          h.onPrev();
+          h.onPrev(focusedPath);
           break;
         case "Enter":
+          if (!focusedPath) return;
           e.preventDefault();
-          h.onOpen();
+          h.onOpen(focusedPath);
           break;
         case " ":
+          if (!focusedPath) return;
           e.preventDefault();
-          h.onToggle();
+          h.onToggle(focusedPath);
           break;
         case "/":
           e.preventDefault();

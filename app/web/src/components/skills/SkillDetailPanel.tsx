@@ -7,6 +7,7 @@ import { useDeleteSkill } from "../../hooks/useSkillCrud";
 import { CascadeConfirmModal, type CascadeConfirmData } from "./CascadeConfirmModal";
 import { RenameSkillModal } from "./RenameSkillModal";
 import { SkillEditorPanel } from "./SkillEditorPanel";
+import { shouldFullscreenPanel, shouldOverlayPanel } from "../../hooks/usePanelWidth";
 
 /**
  * The resizable (320–min(1200,70vw) per D10) detail panel — now the sidebar EDITOR (W5,
@@ -30,7 +31,17 @@ export function SkillDetailPanel({
    * than a second one duplicated at the panel level. */
   onDirtyChange: (dirty: boolean) => void;
 }) {
-  const { width, startDrag, isDragging, resetWidth } = usePanelWidth();
+  const {
+    width,
+    viewportWidth,
+    startDrag,
+    isDragging,
+    resetWidth,
+    resizeBy,
+    setPanelWidth,
+    MIN_WIDTH,
+    MAX_WIDTH,
+  } = usePanelWidth();
   const { data: content, isLoading: contentLoading, isError: contentError } = useSkillContent(
     item.surface.path,
   );
@@ -39,6 +50,8 @@ export function SkillDetailPanel({
   const [renameOpen, setRenameOpen] = useState(false);
 
   const deleteSkill = useDeleteSkill();
+  const overlay = shouldOverlayPanel(viewportWidth, width);
+  const fullscreen = shouldFullscreenPanel(viewportWidth);
 
   async function handleDeleteClick() {
     try {
@@ -61,10 +74,25 @@ export function SkillDetailPanel({
 
   return (
     <div
-      className="col-start-3 row-span-2 row-start-1 flex min-h-0"
-      style={{ width }}
+      className={
+        overlay
+          ? "fixed inset-y-0 right-0 z-[var(--z-dialog)] flex min-h-0 max-w-full bg-bg-app"
+          : "col-start-3 row-span-2 row-start-1 flex min-h-0"
+      }
+      style={{ width: fullscreen ? "100vw" : width }}
     >
-      <PanelSash onPointerDown={startDrag} isDragging={isDragging} onDoubleClick={resetWidth} />
+      {fullscreen ? null : (
+        <PanelSash
+          value={width}
+          min={MIN_WIDTH}
+          max={MAX_WIDTH}
+          onPointerDown={startDrag}
+          isDragging={isDragging}
+          onDoubleClick={resetWidth}
+          onResizeBy={resizeBy}
+          onResizeTo={setPanelWidth}
+        />
+      )}
 
       <SkillEditorPanel
         item={item}

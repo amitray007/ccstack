@@ -7,6 +7,23 @@
 
 ---
 
+## D12 — Source headers control skills, one click at a time · 2026-07-22
+
+**Owner decision.** Every skill-source header exposes one direct bulk action: **Disable all**
+when any skill in the source is active, and **Enable all** when every skill is off. The action is
+immediate and reversible through Undo; it does not open a confirmation modal.
+
+For plugin sources, this action controls the source's **skills only**. It deliberately does not
+disable the plugin itself, because doing so would also remove unrelated agents, hooks, commands,
+and MCP servers. Whole-plugin enablement remains a separate plugin-management concern.
+
+**Consequences.** D9's asymmetric header controls and confirm-first bulk interaction are
+superseded. The implementation still dry-runs and applies the full diff, but that safety work is
+behind the single click. Plugin skills use managed shadows where native plugin files cannot be
+edited, and enabling the source removes those shadows to restore native behavior.
+
+---
+
 ## D11 — Textarea editor with Pierre's chrome · 2026-07-21
 
 **Decision.** The sidebar editor is a **transparent `<textarea>` over a highlighted `<pre>`**,
@@ -361,23 +378,24 @@ effective value.
 
 ---
 
-## D1 — Skill toggle: binary switch + partial state · 2026-07-20
+## D1 — Skill toggle: binary switch + state icons · 2026-07-21
 
 **Decision.** `space` stays a **binary** on↔off toggle. The two intermediate `skillOverrides`
-states (`name-only`, `user-invocable-only`) render as a **partial** switch plus a mono state
-chip, and are reachable only from the row menu (`⋯`) or the detail panel.
-
-Mockup: `render-skill-toggle.html` (verified by screenshot).
+states (`name-only`, `user-invocable-only`) render as **enabled** because the skill remains
+available somewhere. Their precise visibility is communicated by distinct state-column icons
+and popovers, and they are reachable only from the row menu (`⋯`) or the detail panel.
 
 **Why.** `skillOverrides` has four states, but the locked design specifies a binary
 space-toggle and the "no ambiguity on high-frequency keyboard actions" rule. Cycling four
 states would make the most common action — turn it off — take up to three presses. The
 intermediates are context-budget tuning: rare, deliberate edits that belong behind a menu.
 
-**Visual.** Partial = knob at mid-track on a `--text-faint` track. It sits between `off`
-(dark track, knob left) and `on` (bright track, knob right). One component, no new token,
-no accent hue — consistent with the monochrome rule.
+**Visual.** The switch has exactly two positions: enabled (knob right) and disabled (knob left).
+The state column uses the tag icon for `name-only` and the person icon for
+`user-invocable-only`; activating either icon opens the full visibility and provenance popover.
+No new colour token or accent hue is introduced.
 
 **Consequences.** Amends `design-guidelines.md` (which describes only a binary switch). Plugin
-skills are **not** reachable by `skillOverrides`: their row still appears, with an inert switch
-and a chip explaining why, because hiding it would be the dishonesty the spec forbids.
+skills are **not** reachable by `skillOverrides`: their row still appears without a switch, and
+its plugin-managed state icon explains why, because hiding it would be the dishonesty the spec
+forbids.

@@ -2,7 +2,7 @@
 
 **Found:** 2026-07-21 reviewing W5 (`feat/w5-sidebar-editor`, `eb557f1`).
 **Severity:** medium — an accessibility and interaction bug, not data loss.
-**Status:** open.
+**Status:** fixed (2026-07-21).
 
 ## What happens
 
@@ -54,3 +54,14 @@ that route, the global handler must stop claiming `Enter` — one owner for the 
 - Focus via `Tab` from the search field, press `Enter`, assert the panel opens.
 - Assert `Enter` opens **exactly once** — the double-fire this previously caused is the trap on the
   other side of the fix.
+
+## Resolution
+
+- The document keyboard listener now resolves the action target from the row that owns
+  `document.activeElement`; the mirrored React path no longer decides what Enter/Space acts on.
+- `onFocus` synchronizes the roving path for Tab, programmatic focus, restored focus, and
+  screen-reader focus routes.
+- The first visible row is the fallback `tabIndex=0` target before j/k runs and whenever filtering
+  or collapsing removes the previous target.
+- Interactive descendants deliberately resolve to no row action, preserving their native
+  Enter/Space behavior and avoiding a second double-fire path through toggle buttons.

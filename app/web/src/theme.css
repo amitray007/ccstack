@@ -34,15 +34,18 @@
   --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-linear-ui: cubic-bezier(0.25, 0.46, 0.45, 0.94);
 
-  /* z-index tiers — DESIGN.md "Linear-verified refinements" */
-  --z-content: 1;
-  --z-command-menu: 650;
-  --z-dialog: 700;
-  --z-toast: 800;
 }
 
 /* ---- role tokens: dark values (default) ---- */
 :root {
+  /* Floating-layer tiers. These stay as role tokens and are consumed through Tailwind's
+   * arbitrary-value syntax (`z-[var(--z-dialog)]`). `z-dialog` by itself does not compile:
+   * z-index values are not part of Tailwind's custom `@theme` namespace. */
+  --z-content: 1;
+  --z-command-menu: 650;
+  --z-dialog: 700;
+  --z-toast: 800;
+
   --bg-app: #0a0a0b;
   --bg-raised: #141415;
   --bg-hover: #1d1d1f;
@@ -132,6 +135,54 @@ body {
   color: var(--text);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+}
+
+/*
+ * The Skills list shares one column contract between its header and every row. The center pane
+ * is a query container because its usable width changes independently of the viewport whenever
+ * the editor is resized. Source is represented by section headers rather than repeated per row.
+ */
+.skills-main {
+  container-type: inline-size;
+}
+
+.skill-grid {
+  grid-template-columns: 44px minmax(0, 1fr) 44px 32px;
+}
+
+@container (max-width: 900px) {
+  .skills-page-header {
+    align-items: stretch;
+    flex-wrap: wrap;
+  }
+
+  .skills-header-actions {
+    width: 100%;
+  }
+
+  .skills-search {
+    flex: 1 1 auto;
+    width: auto;
+  }
+}
+
+@container (max-width: 560px) {
+  .skills-header-actions {
+    flex-wrap: wrap;
+  }
+
+  .skills-search {
+    order: 3;
+    flex-basis: 100%;
+  }
+
+  .skills-summary-detail {
+    display: none;
+  }
+
+  .skill-grid {
+    grid-template-columns: 44px minmax(0, 1fr) 40px 32px;
+  }
 }
 
 /*

@@ -4,7 +4,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { resolveConfigRoot } from "./core/config-root";
 import { buildSettingsSources } from "./core/settings-sources";
-import { listEffectivelyEnabledPlugins } from "./core/installed-plugins";
+import { isInstalledPlugin, listEffectivelyEnabledPlugins } from "./core/installed-plugins";
 import { listSkills } from "./core/skills";
 import type { SkillListItem, SkillOverrideState } from "./core/skills";
 import {
@@ -29,12 +29,31 @@ import {
   SkillScopeError,
 } from "./core/skill-crud";
 import type { Diff } from "./core/diff";
+import { tolerantParseJSON } from "./core/jsonc-edit";
+import {
+  applyPluginSkillShadowPlan,
+  computePluginSkillShadowPlan,
+  type PluginSkillShadowPlan,
+} from "./core/plugin-skill-shadows";
+import {
+  applySkillSourceControlDiff,
+  computePluginEnablementDiff,
+  computeSkillSourceDisableDiff,
+  computeSkillSourceStateDiff,
+} from "./core/skill-source-controls";
+import { ProjectContextError, resolveProjectContext } from "./core/project-context";
+import {
+  NativeFolderPickerUnavailableError,
+  pickProjectFolderMacOS,
+} from "./core/project-folder-picker";
 
 export interface ServerOptions {
   port: number;
   claudeDirOverride?: string;
   /** Serve built web assets from dist-web/. Off in dev, where Vite serves the web app. */
   serveWebAssets?: boolean;
+  /** Test seam for the native folder chooser. Production uses the macOS picker. */
+  pickProjectFolder?: () => Promise<string | undefined>;
 }
 
 /**
@@ -43,6 +62,7 @@ export interface ServerOptions {
  */
 export function createApp(opts: ServerOptions) {
   const configRoot = resolveConfigRoot({ cliFlag: opts.claudeDirOverride });
+  const pickProjectFolder = opts.pickProjectFolder ?? pickProjectFolderMacOS;
 
   const app = new Hono();
 
@@ -50,20 +70,57 @@ export function createApp(opts: ServerOptions) {
     return c.json({ path: configRoot.path, source: configRoot.source });
   });
 
-  // R1u — Skills read model. `?projectDir=` is an explicit query param rather than a
-  // server-side cwd guess: F1-F5 did not wire project-scope resolution into the HTTP layer
-  // (D2's scope sequence is a client-side/CLI-argument concern in the current build), so
-  // this stays a plain optional parameter until a scope-selector unit threads it properly.
+  app.get("/api/project-context", (c) => {
+    try {
+      return c.json(resolveProjectContext(c.req.query("path") ?? ""));
+    } catch (error) {
+      if (error instanceof ProjectContextError) return c.json({ error: error.message }, 400);
+      throw error;
+    }
+  });
+
+  app.post("/api/project-context/pick", async (c) => {
+    try {
+      const selectedPath = await pickProjectFolder();
+      if (!selectedPath) return c.json({ cancelled: true as const });
+      return c.json({ cancelled: false as const, ...resolveProjectContext(selectedPath) });
+    } catch (error) {
+      if (error instanceof NativeFolderPickerUnavailableError) {
+        return c.json({ error: error.message }, 501);
+      }
+      if (error instanceof ProjectContextError) return c.json({ error: error.message }, 400);
+      return c.json(
+        { error: error instanceof Error ? error.message : "Could not open the native folder picker." },
+        500,
+      );
+    }
+  });
+
+  // R1u — Skills read model. `?projectDir=` is explicit rather than guessed from the server's
+  // cwd: the UI resolves a user-chosen folder through /api/project-context, then threads that
+  // canonical root through every project-aware read and write.
   app.get("/api/skills", (c) => {
     const projectDir = c.req.query("projectDir") || undefined;
+    const view = c.req.query("view") || undefined;
+    if (view === "project" && !projectDir) {
+      return c.json({ error: 'view "project" requires ?projectDir=' }, 400);
+    }
     const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
     const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
-    const skills = listSkills({
+    const discoveredSkills = listSkills({
       userDir: configRoot.path,
       projectDir,
       installedPlugins,
       settingsSources,
     });
+    // A projectDir supplies settings context to discovery, but it does not by itself mean
+    // "show everything visible from this project". The Skills screen's Project scope is a
+    // management view for project-owned definitions only, so exclude personal and plugin
+    // sources from that response. Other routes intentionally retain the complete discovery
+    // set so project-level overrides can still resolve their target safely.
+    const skills = view === "project"
+      ? discoveredSkills.filter((skill) => skill.source.kind === "project")
+      : discoveredSkills;
     return c.json({ skills });
   });
 
@@ -116,19 +173,37 @@ export function createApp(opts: ServerOptions) {
   function resolveSkillOrError(
     id: string,
     projectDir: string | undefined,
-  ): { error: { message: string; status: 404 | 400 } } | { invocationName: string } {
+  ): { error: { message: string; status: 404 | 400 } } | { item: SkillListItem } {
     const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
     const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
     const skills = listSkills({ userDir: configRoot.path, projectDir, installedPlugins, settingsSources });
     const match = skills.find((s) => s.surface.path === id);
     if (!match) return { error: { message: "not found", status: 404 } };
-    if (match.isPluginSkill) {
-      // R1's plugin-skill guard, enforced server-side too — not just a disabled button client-
-      // side. skillOverrides does not reach plugin skills (skills.md §9.1); this must be a hard
-      // 400, never a write attempt.
-      return { error: { message: "skillOverrides does not reach plugin skills", status: 400 } };
+    return { item: match };
+  }
+
+  function diffKeepsOverride(diff: Diff, invocationName: string): boolean {
+    const after = diff.files[0]?.after;
+    if (!after) return false;
+    const { value } = tolerantParseJSON(after);
+    const root = value as Record<string, unknown> | undefined;
+    const overrides = root?.skillOverrides as Record<string, unknown> | undefined;
+    return overrides !== undefined && Object.prototype.hasOwnProperty.call(overrides, invocationName);
+  }
+
+  function shadowPlanFor(item: SkillListItem, diff: Diff): PluginSkillShadowPlan {
+    if (!item.isPluginSkill || item.source.kind !== "plugin" || !item.pluginControl) {
+      return { action: "none" };
     }
-    return { invocationName: match.invocationName };
+    return computePluginSkillShadowPlan({
+      userDir: configRoot.path,
+      invocationName: item.invocationName,
+      pluginId: item.source.pluginId,
+      pluginRoot: item.pluginControl.pluginRoot,
+      originalSkillDir: item.pluginControl.originalSkillDir,
+      currentKind: item.pluginControl.kind,
+      desiredOverridePresent: diffKeepsOverride(diff, item.invocationName),
+    });
   }
 
   function parseScope(raw: string | undefined): SkillOverrideScope | undefined {
@@ -162,11 +237,15 @@ export function createApp(opts: ServerOptions) {
 
     const diff = computeSkillOverrideDiff({
       target: { scope, scopeDir: scopeDir! },
-      skillName: resolved.invocationName,
+      skillName: resolved.item.invocationName,
       state: state ?? "on",
       remove,
     });
-    return c.json({ diff });
+    try {
+      return c.json({ diff, shadowPlan: shadowPlanFor(resolved.item, diff) });
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "could not prepare plugin skill override" }, 400);
+    }
   });
 
   app.post("/api/skills/:id/skill-override/apply", async (c) => {
@@ -175,7 +254,7 @@ export function createApp(opts: ServerOptions) {
     const resolved = resolveSkillOrError(id, projectDir);
     if ("error" in resolved) return c.json({ error: resolved.error.message }, resolved.error.status);
 
-    const body = (await c.req.json().catch(() => ({}))) as { diff?: unknown };
+    const body = (await c.req.json().catch(() => ({}))) as { diff?: unknown; shadowPlan?: unknown };
     const diff = body.diff as { summary: string; files: { path: string; before: string | undefined; after: string | undefined }[] } | undefined;
     if (!diff || !Array.isArray(diff.files)) {
       return c.json({ error: "missing diff in request body — apply requires the exact Diff returned by /diff" }, 400);
@@ -192,13 +271,266 @@ export function createApp(opts: ServerOptions) {
       return c.json({ error: `scope "${scope}" requires ?projectDir=` }, 400);
     }
     const expectedPath = settingsPathForScope({ scope, scopeDir: scopeDir! });
-    const pathsMatch = diff.files.every((f) => f.path === expectedPath);
+    const pathsMatch = diff.files.length === 1 && diff.files.every((f) => f.path === expectedPath);
     if (!pathsMatch) {
       return c.json({ error: "diff targets an unexpected path for this scope" }, 400);
     }
 
-    const result = applySkillOverrideDiff(diff);
-    return c.json({ result });
+    let expectedPlan: PluginSkillShadowPlan;
+    try {
+      expectedPlan = shadowPlanFor(resolved.item, diff);
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "could not validate plugin skill override" }, 400);
+    }
+    if (JSON.stringify(body.shadowPlan ?? { action: "none" }) !== JSON.stringify(expectedPlan)) {
+      return c.json({ error: "shadow plan does not match the current plugin skill state" }, 409);
+    }
+
+    try {
+      if (expectedPlan.action === "create") {
+        const shadowFiles = applyPluginSkillShadowPlan(configRoot.path, expectedPlan);
+        let result;
+        try {
+          result = applySkillOverrideDiff(diff);
+        } catch (error) {
+          applyPluginSkillShadowPlan(configRoot.path, { action: "remove", marker: expectedPlan.marker });
+          throw error;
+        }
+        if (result.status === "conflict") {
+          applyPluginSkillShadowPlan(configRoot.path, { action: "remove", marker: expectedPlan.marker });
+          return c.json({ result });
+        }
+        return c.json({
+          result: result.status === "no-op"
+            ? { status: "applied", changedFiles: shadowFiles }
+            : { ...result, changedFiles: [...result.changedFiles, ...shadowFiles] },
+        });
+      }
+
+      const result = applySkillOverrideDiff(diff);
+      if (result.status === "conflict") return c.json({ result });
+      const shadowFiles = applyPluginSkillShadowPlan(configRoot.path, expectedPlan);
+      if (shadowFiles.length === 0) return c.json({ result });
+      return c.json({
+        result: result.status === "no-op"
+          ? { status: "applied", changedFiles: shadowFiles }
+          : { ...result, changedFiles: [...result.changedFiles, ...shadowFiles] },
+      });
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "could not apply plugin skill override" }, 500);
+    }
+  });
+
+  // ---- Source-level controls --------------------------------------------------------------
+  // A source-level skill state is a bulk skillOverrides write. Plugin skill definitions need
+  // the same managed-shadow fallback as an individual plugin skill, but this does NOT disable
+  // the whole plugin or affect its agents/hooks/MCP servers; that stays on the plugin route.
+
+  function sourceKeyForSkill(item: SkillListItem): string {
+    switch (item.source.kind) {
+      case "personal":
+        return "personal";
+      case "project":
+        return `project:${item.source.label}`;
+      case "plugin":
+        return `plugin:${item.source.pluginId}`;
+    }
+  }
+
+  function resolveSkillSource(key: string, projectDir: string | undefined) {
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
+    const skills = listSkills({ userDir: configRoot.path, projectDir, installedPlugins, settingsSources });
+    const items = skills.filter((item) => sourceKeyForSkill(item) === key);
+    if (items.length === 0) return undefined;
+    return { items, sourceName: key === "personal" ? "Personal" : key.replace(/^[^:]+:/, "") };
+  }
+
+  function sourceShadowPlans(items: SkillListItem[], diff: Diff): PluginSkillShadowPlan[] {
+    return items
+      .filter((item) => item.isPluginSkill)
+      .map((item) => shadowPlanFor(item, diff))
+      .filter((plan) => plan.action !== "none");
+  }
+
+  function applySourceStateChange(items: SkillListItem[], diff: Diff) {
+    const plans = sourceShadowPlans(items, diff);
+    const creates = plans.filter(
+      (plan): plan is Extract<PluginSkillShadowPlan, { action: "create" }> => plan.action === "create",
+    );
+    const removes = plans.filter(
+      (plan): plan is Extract<PluginSkillShadowPlan, { action: "remove" }> => plan.action === "remove",
+    );
+    const shadowFiles: string[] = [];
+    const appliedCreates: typeof creates = [];
+
+    const rollbackCreates = () => {
+      for (const plan of [...appliedCreates].reverse()) {
+        applyPluginSkillShadowPlan(configRoot.path, { action: "remove", marker: plan.marker });
+      }
+      appliedCreates.length = 0;
+    };
+
+    try {
+      for (const plan of creates) {
+        shadowFiles.push(...applyPluginSkillShadowPlan(configRoot.path, plan));
+        appliedCreates.push(plan);
+      }
+      const result = applySkillSourceControlDiff(diff);
+      if (result.status === "conflict") {
+        rollbackCreates();
+        return result;
+      }
+      for (const plan of removes) {
+        shadowFiles.push(...applyPluginSkillShadowPlan(configRoot.path, plan));
+      }
+      if (shadowFiles.length === 0) return result;
+      return result.status === "no-op"
+        ? { status: "applied" as const, changedFiles: shadowFiles }
+        : { ...result, changedFiles: [...result.changedFiles, ...shadowFiles] };
+    } catch (error) {
+      rollbackCreates();
+      throw error;
+    }
+  }
+
+  app.post("/api/skill-sources/:key/state/diff", async (c) => {
+    const key = c.req.param("key");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const source = resolveSkillSource(key, projectDir);
+    if (!source) return c.json({ error: "source not found" }, 404);
+    const body = (await c.req.json().catch(() => ({}))) as { enabled?: unknown; scope?: string };
+    if (typeof body.enabled !== "boolean") {
+      return c.json({ error: "enabled must be a boolean" }, 400);
+    }
+    const scope = parseScope(body.scope) ?? "user";
+    const scopeDir = scope === "user" ? configRoot.path : projectDir;
+    if (scope !== "user" && !scopeDir) {
+      return c.json({ error: `scope "${scope}" requires ?projectDir=` }, 400);
+    }
+    const names = [...new Set(source.items.map((item) => item.invocationName))];
+    const diff = computeSkillSourceStateDiff({
+      target: { scope, scopeDir: scopeDir! },
+      sourceName: source.sourceName,
+      skillNames: names,
+      enabled: body.enabled,
+      enableMode: scope === "user" ? "inherit" : "explicit-on",
+    });
+    try {
+      return c.json({ diff, affectedCount: names.length, shadowPlans: sourceShadowPlans(source.items, diff) });
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "could not prepare source state" }, 400);
+    }
+  });
+
+  app.post("/api/skill-sources/:key/state/apply", async (c) => {
+    const key = c.req.param("key");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const source = resolveSkillSource(key, projectDir);
+    if (!source) return c.json({ error: "source not found" }, 404);
+    const body = (await c.req.json().catch(() => ({}))) as { diff?: Diff };
+    if (!body.diff || !Array.isArray(body.diff.files)) {
+      return c.json({ error: "missing diff in request body" }, 400);
+    }
+    const scope = parseScope(c.req.query("scope") || undefined) ?? "user";
+    const scopeDir = scope === "user" ? configRoot.path : projectDir;
+    if (scope !== "user" && !scopeDir) {
+      return c.json({ error: `scope "${scope}" requires ?projectDir=` }, 400);
+    }
+    const expectedPath = settingsPathForScope({ scope, scopeDir: scopeDir! });
+    if (body.diff.files.length !== 1 || body.diff.files.some((file) => file.path !== expectedPath)) {
+      return c.json({ error: "diff targets an unexpected path for this source" }, 400);
+    }
+    try {
+      return c.json({ result: applySourceStateChange(source.items, body.diff) });
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "could not apply source state" }, 500);
+    }
+  });
+
+  app.post("/api/skill-sources/:key/disable/diff", (c) => {
+    const key = c.req.param("key");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const source = resolveSkillSource(key, projectDir);
+    if (!source) return c.json({ error: "source not found" }, 404);
+    if (source.items.some((item) => item.isPluginSkill)) {
+      return c.json({ error: "plugin sources must use the plugin enablement route" }, 400);
+    }
+
+    const diff = computeSkillSourceDisableDiff({
+      target: { scope: "user", scopeDir: configRoot.path },
+      sourceName: source.sourceName,
+      skillNames: source.items.map((item) => item.invocationName),
+    });
+    return c.json({ diff, affectedCount: new Set(source.items.map((item) => item.invocationName)).size });
+  });
+
+  app.post("/api/skill-sources/:key/disable/apply", async (c) => {
+    const key = c.req.param("key");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const source = resolveSkillSource(key, projectDir);
+    if (!source) return c.json({ error: "source not found" }, 404);
+    if (source.items.some((item) => item.isPluginSkill)) {
+      return c.json({ error: "plugin sources must use the plugin enablement route" }, 400);
+    }
+
+    const body = (await c.req.json().catch(() => ({}))) as { diff?: Diff };
+    if (!body.diff || !Array.isArray(body.diff.files)) {
+      return c.json({ error: "missing diff in request body" }, 400);
+    }
+    const expectedPath = settingsPathForScope({ scope: "user", scopeDir: configRoot.path });
+    if (body.diff.files.length !== 1 || body.diff.files.some((file) => file.path !== expectedPath)) {
+      return c.json({ error: "diff targets an unexpected path for this source" }, 400);
+    }
+
+    return c.json({ result: applySkillSourceControlDiff(body.diff) });
+  });
+
+  app.post("/api/plugins/:id/enablement/diff", async (c) => {
+    const pluginId = c.req.param("id");
+    if (!isInstalledPlugin(configRoot.path, pluginId)) {
+      return c.json({ error: "plugin not found" }, 404);
+    }
+    const body = (await c.req.json().catch(() => ({}))) as { enabled?: unknown };
+    if (typeof body.enabled !== "boolean") {
+      return c.json({ error: "enabled must be a boolean" }, 400);
+    }
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path });
+    const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
+    const pluginSkills = listSkills({
+      userDir: configRoot.path,
+      installedPlugins,
+      settingsSources,
+    }).filter(
+      (item) =>
+        item.source.kind === "plugin" &&
+        item.source.pluginId === pluginId &&
+        item.pluginControl?.kind !== "native",
+    );
+    const diff = computePluginEnablementDiff({
+      target: { scope: "user", scopeDir: configRoot.path },
+      pluginId,
+      enabled: body.enabled,
+      shadowedSkillNames: pluginSkills.map((item) => item.invocationName),
+    });
+    return c.json({ diff });
+  });
+
+  app.post("/api/plugins/:id/enablement/apply", async (c) => {
+    const pluginId = c.req.param("id");
+    if (!isInstalledPlugin(configRoot.path, pluginId)) {
+      return c.json({ error: "plugin not found" }, 404);
+    }
+    const body = (await c.req.json().catch(() => ({}))) as { diff?: Diff };
+    if (!body.diff || !Array.isArray(body.diff.files)) {
+      return c.json({ error: "missing diff in request body" }, 400);
+    }
+    const expectedPath = settingsPathForScope({ scope: "user", scopeDir: configRoot.path });
+    if (body.diff.files.length !== 1 || body.diff.files.some((file) => file.path !== expectedPath)) {
+      return c.json({ error: "diff targets an unexpected path for this plugin" }, 400);
+    }
+
+    return c.json({ result: applySkillSourceControlDiff(body.diff) });
   });
 
   // ---- W4: skill CRUD + the whole-file editor save path ----

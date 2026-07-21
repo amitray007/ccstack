@@ -3,6 +3,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toggleSkillOverride } from "../lib/skills-api";
 import type { SkillListItem, SkillOverrideState } from "../lib/skills-api";
 import type { UndoToastState } from "../components/skills/UndoToast";
+import { scopeProjectDir, scopeWriteTarget, useAppScope } from "../contexts/ScopeContext";
+import { skillsQueryKey } from "./useSkills";
 
 /**
  * The optimistic-patch state for a pending skillOverrides write, given what the caller asked
@@ -37,13 +39,18 @@ export function optimisticStateFor(opts: {
  */
 export function useSkillOverrideToggle(showToast: (t: UndoToastState | null) => void) {
   const queryClient = useQueryClient();
+  const { scope } = useAppScope();
+  const queryKey = skillsQueryKey(scope);
+  const writeScope = scopeWriteTarget(scope);
+  const projectDir = scopeProjectDir(scope);
+  const targetSource = writeScope === "project" ? "projectSettings" : "userSettings";
   // Tracks the in-flight request per skill so a rapid double-toggle (e.g. holding space) can't
   // race two overlapping writes against the same file — the second call waits for the first.
   const inFlight = useRef<Map<string, Promise<unknown>>>(new Map());
 
   const patchCache = useCallback(
     (surfacePath: string, next: { state: SkillOverrideState | undefined }) => {
-      queryClient.setQueryData<SkillListItem[]>(["skills"], (prev) => {
+      queryClient.setQueryData<SkillListItem[]>(queryKey, (prev) => {
         if (!prev) return prev;
         return prev.map((item) =>
           item.surface.path === surfacePath
@@ -51,13 +58,24 @@ export function useSkillOverrideToggle(showToast: (t: UndoToastState | null) => 
                 ...item,
                 override: item.override
                   ? { ...item.override, state: next.state ?? "on" }
-                  : item.override,
+                  : {
+                      state: next.state ?? "on",
+                      winningSource: targetSource,
+                      contributingSources: [targetSource],
+                      perTier: [
+                        {
+                          source: targetSource,
+                          value: next.state ?? "on",
+                          isWinner: true,
+                        },
+                      ],
+                    },
               }
             : item,
         );
       });
     },
-    [queryClient],
+    [queryClient, queryKey, targetSource],
   );
 
   const write = useCallback(
@@ -68,7 +86,9 @@ export function useSkillOverrideToggle(showToast: (t: UndoToastState | null) => 
     ) => {
       const surfacePath = item.surface.path;
       const previousState = item.override?.state;
-      const previousWinningSource = item.override?.winningSource;
+      const previousTargetValue = item.override?.perTier.find(
+        (entry) => entry.source === targetSource,
+      )?.value;
 
       // Optimistic patch — reflects the state the user asked for immediately (see
       // optimisticStateFor's docstring for the regression this specific mapping guards).
@@ -76,7 +96,11 @@ export function useSkillOverrideToggle(showToast: (t: UndoToastState | null) => 
 
       const run = (async () => {
         try {
-          const result = await toggleSkillOverride(surfacePath, opts);
+          const result = await toggleSkillOverride(surfacePath, {
+            ...opts,
+            scope: writeScope,
+            projectDir,
+          });
           if (result.status === "conflict") {
             // Roll back — a live session changed this file since we read it. Never silently
             // clobber; surface it plainly and restore the last-known-good UI state.
@@ -99,13 +123,14 @@ export function useSkillOverrideToggle(showToast: (t: UndoToastState | null) => 
             onUndo: () => {
               void write(
                 item,
-                previousWinningSource === undefined
+                previousTargetValue === undefined
                   ? { remove: true }
-                  : { state: previousState ?? "on" },
+                  : { state: previousTargetValue },
                 "Reverted.",
               );
             },
           });
+          await queryClient.invalidateQueries({ queryKey: ["skills"] });
         } catch {
           // Network/server error — roll back optimistic UI, tell the user plainly.
           patchCache(surfacePath, { state: previousState });
@@ -118,7 +143,7 @@ export function useSkillOverrideToggle(showToast: (t: UndoToastState | null) => 
       inFlight.current.set(surfacePath, run);
       await run;
     },
-    [patchCache, queryClient, showToast],
+    [patchCache, projectDir, queryClient, showToast, targetSource, writeScope],
   );
 
   /** `space` — binary on/off cycle (D1). Toggling OFF writes the literal "off"; toggling back
@@ -131,11 +156,15 @@ export function useSkillOverrideToggle(showToast: (t: UndoToastState | null) => 
     (item: SkillListItem) => {
       const isOff = item.override?.state === "off";
       if (isOff) {
-        return write(item, { remove: true }, `Enabled '${item.invocationName}'.`);
+        return write(
+          item,
+          writeScope === "project" ? { state: "on" } : { remove: true },
+          `Enabled '${item.invocationName}'.`,
+        );
       }
       return write(item, { state: "off" }, `Disabled '${item.invocationName}'.`);
     },
-    [write],
+    [write, writeScope],
   );
 
   /** Row menu / detail panel — explicit 4-state picker (D1: intermediates are menu/panel-only). */

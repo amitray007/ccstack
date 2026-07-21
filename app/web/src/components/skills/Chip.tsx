@@ -22,7 +22,7 @@ export function Chip({
     default: "border border-border px-1.5 text-text-muted",
     quiet: "px-0.5 text-text-faint",
     warn: "px-0.5 text-warn",
-    // mono state chip (name-only / user-invocable-only) — render-skill-toggle.html `.chip.state`
+    // Mono state chip retained for compact metadata contexts outside the main list.
     state: "rounded bg-bg-active px-1.5 font-mono text-[11px] text-text-muted",
   } as const;
   return (

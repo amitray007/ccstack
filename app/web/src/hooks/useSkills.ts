@@ -1,10 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
 import { fetchSkills } from "../lib/skills-api";
+import { scopeProjectDir, useAppScope, type ActiveScope } from "../contexts/ScopeContext";
+
+export function skillsQueryKey(scope: ActiveScope) {
+  return ["skills", scope.kind, scopeProjectDir(scope) ?? null] as const;
+}
 
 /** TanStack Query hook for the Skills screen (D8: TanStack Query is the pinned data layer). */
 export function useSkills() {
+  const { scope } = useAppScope();
   return useQuery({
-    queryKey: ["skills"],
-    queryFn: fetchSkills,
+    queryKey: skillsQueryKey(scope),
+    queryFn: () => fetchSkills({
+      projectDir: scopeProjectDir(scope),
+      view: scope.kind === "project" ? "project" : undefined,
+    }),
   });
 }

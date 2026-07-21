@@ -1,4 +1,9 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
+import {
+  floatingMenuPosition,
+  type FloatingMenuPosition,
+} from "../../lib/floating-menu-position";
 
 /**
  * The `⋯` overflow menu — W3C APG menu-button pattern
@@ -14,10 +19,10 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
  *   Home/End     — jump to first/last item
  *   [a-z0-9]     — typeahead, jumps to next item starting with that character
  *
- * Trigger opens on `mousedown`, not `click` (Rauno: click fires on mouseup and reads as lag).
- * The trigger stays in the DOM and in tab order at all times — never hover-only (WCAG 2.1.1) —
- * it may be visually de-emphasised until hover/focus, but a keyboard user must be able to tab
- * to it and see it.
+ * The trigger opens on click, after the pointer has completed its press. Opening on mousedown
+ * caused a clamped, upward-flipped menu to appear under the pointer before mouseup; the click
+ * then landed on "Open panel" and immediately replaced the menu with the editor. The trigger
+ * stays in the DOM and in the tab order at all times — never hover-only (WCAG 2.1.1).
  */
 export interface OverflowMenuItem {
   key: string;
@@ -29,22 +34,94 @@ export interface OverflowMenuItem {
   disabled?: boolean;
 }
 
-export function OverflowMenu({ items, ariaLabel }: { items: OverflowMenuItem[]; ariaLabel: string }) {
+export function OverflowMenu({
+  items,
+  ariaLabel,
+  tabIndex,
+}: {
+  items: OverflowMenuItem[];
+  ariaLabel: string;
+  tabIndex?: number;
+}) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const [position, setPosition] = useState<FloatingMenuPosition | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   // Destructive items last (Polaris convention) — sort once, not a mutation of caller order.
-  const ordered = [...items.filter((i) => !i.destructive), ...items.filter((i) => i.destructive)];
+  const ordered = useMemo(
+    () => [...items.filter((i) => !i.destructive), ...items.filter((i) => i.destructive)],
+    [items],
+  );
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setPosition(null);
+      return;
+    }
+
+    function updatePosition() {
+      const trigger = triggerRef.current;
+      const menu = menuRef.current;
+      if (!trigger || !menu) return;
+
+      const triggerRect = trigger.getBoundingClientRect();
+      if (
+        triggerRect.bottom <= 0 ||
+        triggerRect.top >= window.innerHeight ||
+        triggerRect.right <= 0 ||
+        triggerRect.left >= window.innerWidth
+      ) {
+        // A portalled menu must not remain floating after its owning row scrolls away.
+        setOpen(false);
+        return;
+      }
+      const menuRect = menu.getBoundingClientRect();
+      const next = floatingMenuPosition(
+        triggerRect,
+        menuRect,
+        { width: window.innerWidth, height: window.innerHeight },
+      );
+      setPosition((current) =>
+        current?.left === next.left &&
+        current.top === next.top &&
+        current.placement === next.placement &&
+        current.maxHeight === next.maxHeight
+          ? current
+          : next,
+      );
+    }
+
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    // Capture scroll events from every possible scrolling ancestor. The menu lives in a
+    // portal, so it must follow its trigger rather than the document's scroll position.
+    window.addEventListener("scroll", updatePosition, true);
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(updatePosition);
+    if (triggerRef.current) observer?.observe(triggerRef.current);
+    if (menuRef.current) observer?.observe(menuRef.current);
+
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+      observer?.disconnect();
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
     if (activeIndex !== null) itemRefs.current[activeIndex]?.focus();
 
     function onDocMousedown(e: MouseEvent) {
-      if (menuRef.current?.contains(e.target as Node) || triggerRef.current?.contains(e.target as Node)) return;
+      if (
+        menuRef.current?.contains(e.target as Node) ||
+        triggerRef.current?.contains(e.target as Node)
+      ) {
+        return;
+      }
       setOpen(false);
     }
     document.addEventListener("mousedown", onDocMousedown);
@@ -65,11 +142,7 @@ export function OverflowMenu({ items, ariaLabel }: { items: OverflowMenuItem[]; 
   function onTriggerKeyDown(e: KeyboardEvent) {
     // stopPropagation so the SAME keydown doesn't also reach SkillsScreen's document-level
     // row-navigation listener underneath the trigger (same reasoning as onMenuKeyDown below).
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      e.stopPropagation();
-      openMenu(0);
-    } else if (e.key === "ArrowUp") {
+    if (e.key === "ArrowUp") {
       e.preventDefault();
       e.stopPropagation();
       openMenu(ordered.length - 1);
@@ -149,13 +222,12 @@ export function OverflowMenu({ items, ariaLabel }: { items: OverflowMenuItem[]; 
       <button
         ref={triggerRef}
         type="button"
+        tabIndex={tabIndex}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={ariaLabel}
-        // mousedown, not click — per Rauno's guidance cited in the research: click fires on
-        // mouseup and the delay reads as lag for a menu trigger.
-        onMouseDown={(e) => {
-          e.preventDefault();
+        onClick={(e) => {
+          e.stopPropagation();
           if (open) closeMenu(false);
           else openMenu(0);
         }}
@@ -165,40 +237,52 @@ export function OverflowMenu({ items, ariaLabel }: { items: OverflowMenuItem[]; 
         ⋯
       </button>
 
-      {open ? (
-        <div
-          ref={menuRef}
-          role="menu"
-          aria-label={ariaLabel}
-          onKeyDown={onMenuKeyDown}
-          className="absolute right-0 top-7 z-dialog min-w-[180px] rounded-control border border-border bg-bg-raised py-1 shadow-[var(--shadow-medium)]"
-        >
-          {ordered.map((item, i) => (
-            <button
-              key={item.key}
-              ref={(el) => {
-                itemRefs.current[i] = el;
+      {open && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              ref={menuRef}
+              role="menu"
+              aria-label={ariaLabel}
+              onKeyDown={onMenuKeyDown}
+              data-placement={position?.placement}
+              style={{
+                left: position?.left ?? 0,
+                top: position?.top ?? 0,
+                maxHeight: position?.maxHeight,
+                visibility: position ? "visible" : "hidden",
               }}
-              role="menuitem"
-              type="button"
-              tabIndex={-1}
-              disabled={item.disabled}
-              onClick={() => {
-                item.onSelect();
-                closeMenu(true);
-              }}
-              className={[
-                "flex h-8 w-full items-center px-3 text-left text-ui",
-                "focus:outline-none focus-visible:bg-bg-active",
-                item.disabled ? "cursor-not-allowed text-text-faint" : "hover:bg-bg-hover",
-                item.destructive && !item.disabled ? "text-danger" : "text-text-muted",
-              ].join(" ")}
+              className="fixed z-[var(--z-dialog)] min-w-[180px] overflow-y-auto rounded-control border border-border bg-bg-raised py-1 shadow-[var(--shadow-medium)]"
             >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      ) : null}
+              {ordered.map((item, i) => (
+                <button
+                  key={item.key}
+                  ref={(el) => {
+                    itemRefs.current[i] = el;
+                  }}
+                  role="menuitem"
+                  type="button"
+                  tabIndex={-1}
+                  disabled={item.disabled}
+                  onClick={() => {
+                    item.onSelect();
+                    closeMenu(true);
+                  }}
+                  className={[
+                    "flex h-8 w-full items-center px-3 text-left text-ui",
+                    "focus:outline-none focus-visible:bg-bg-active",
+                    item.disabled
+                      ? "cursor-not-allowed text-text-faint"
+                      : "hover:bg-bg-hover",
+                    item.destructive && !item.disabled ? "text-danger" : "text-text-muted",
+                  ].join(" ")}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>,
+            document.body,
+          )
+        : null}
     </span>
   );
 }

@@ -2,18 +2,14 @@ import type { SkillListItem } from "./skills-api";
 import { sourceGroupKey, sourceLabel } from "./skills-api";
 
 /**
- * Source sections — item 5 of the unit brief. "One list, collapsible sticky sections, one per
- * source" (panel-and-table-patterns.md §2), NOT seven bordered tables — seven tables fragment
- * the single left edge design-guidelines.md calls "the #1 amateur tell". This module owns the
- * grouping + ordering + collapse-default decision; the section list still renders as ONE
- * `.list` container in SkillsScreen.tsx, not seven.
+ * Source sections own grouping, ordering, and collapse defaults. SkillsScreen renders each
+ * section as its own compact table so source-level actions and boundaries remain independent;
+ * this module stays presentation-agnostic and only supplies the stable section model.
  */
 export interface SkillSection {
   key: string;
-  /** "Disable plugin" for plugin sources (one enabledPlugins write) vs "Disable all personal
-   * skills" for personal (53 discrete skillOverrides writes) — group headers must NOT be
-   * identical, per the critique's honesty requirement: identical toggles would paper over the
-   * enabledPlugins/skillOverrides asymmetry that is the actual difference between these rows. */
+  /** Display label for this skill source. Header bulk actions always mean its skills only;
+   * whole-plugin enablement is deliberately kept out of this presentation model. */
   heading: string;
   isPlugin: boolean;
   pluginName?: string;

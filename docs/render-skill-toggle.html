@@ -30,11 +30,6 @@
   .sw::after { content:''; position:absolute; top:2px; left:2px; width:12px; height:12px; border-radius:50%; background:var(--text-muted); transition:transform .16s var(--ease), background .16s var(--ease); }
   .sw.on { background:var(--text); }
   .sw.on::after { transform:translateX(12px); background:var(--bg-app); }
-  /* NEW: partial — knob mid-track, track at --text-faint. Sits visually between
-     off (--border-strong track, muted knob) and on (--text track, dark knob):
-     brighter track than off, knob not yet travelled. Monochrome, no new token. */
-  .sw.partial { background:var(--text-faint); }
-  .sw.partial::after { transform:translateX(6px); background:var(--bg-app); }
   .sw:focus-visible { outline:none; box-shadow:0 0 0 2px var(--bg-app), 0 0 0 4px var(--focus); }
 
   /* ── list rows: verbatim grid from the approved render ── */
@@ -98,25 +93,25 @@
 <p class="sub">
   <code>skillOverrides</code> has four states, but the locked design specifies a binary
   <kbd>space</kbd> toggle. Resolution: <b>the binary switch stays exactly as approved</b> for the
-  common case. The two intermediate states are visibility tuning — rare — so they get a distinct
-  <b>partial</b> switch plus a mono state chip, and are reachable from the row menu or the panel,
-  never from <kbd>space</kbd>.
+  common case. The two intermediate states are still enabled, so they keep the switch on and use
+  <b>distinct state icons</b> for their visibility detail. They remain reachable from the row
+  menu or the panel, never from <kbd>space</kbd>.
 </p>
 
 <h2>The four states</h2>
-<p class="h2sub">Only the track/knob position changes — no new colour, no new component.</p>
+<p class="h2sub">The switch reports enabled/disabled only; the state icon carries the finer meaning.</p>
 <table>
   <thead><tr><th></th><th>value</th><th>meaning</th><th>how you get there</th></tr></thead>
   <tbody>
     <tr><td><span class="swwrap"><span class="sw on"></span></span></td><td><b>on</b> <span class="chip quiet">(or absent)</span></td><td>name + description listed to Claude; in the <code>/</code> menu</td><td><kbd>space</kbd></td></tr>
-    <tr><td><span class="swwrap"><span class="sw partial"></span></span></td><td><b>name-only</b></td><td>name listed, description withheld — saves context budget</td><td>menu · panel</td></tr>
-    <tr><td><span class="swwrap"><span class="sw partial"></span></span></td><td><b>user-invocable-only</b></td><td>hidden from Claude, still in the <code>/</code> menu for you</td><td>menu · panel</td></tr>
+    <tr><td><span class="swwrap"><span class="sw on"></span></span></td><td><b>name-only</b></td><td>name listed, description withheld — saves context budget</td><td>menu · panel</td></tr>
+    <tr><td><span class="swwrap"><span class="sw on"></span></span></td><td><b>user-invocable-only</b></td><td>hidden from Claude, still in the <code>/</code> menu for you</td><td>menu · panel</td></tr>
     <tr><td><span class="swwrap"><span class="sw"></span></span></td><td><b>off</b></td><td>hidden from Claude and from the <code>/</code> menu</td><td><kbd>space</kbd></td></tr>
   </tbody>
 </table>
 
 <h2>List view</h2>
-<p class="h2sub">Intermediate states announce themselves with a mono chip; on/off rows stay visually identical to the approved render.</p>
+<p class="h2sub">Intermediate states keep the enabled switch and announce themselves in the state column.</p>
 <div class="list">
   <div class="row selected"><span class="sw on" tabindex="0"></span>
     <span class="name">brainstorming <span class="desc">Explore intent and design before implementation</span></span>
@@ -128,15 +123,15 @@
     <span><span class="chip">personal</span></span>
     <span></span><span class="dots">⋯</span>
   </div>
-  <div class="row"><span class="sw partial"></span>
+  <div class="row"><span class="sw on"></span>
     <span class="name">investigate <span class="desc">Root-cause debugging, four phases</span></span>
     <span><span class="chip">gstack</span></span>
-    <span><span class="chip state">name-only</span></span><span class="dots">⋯</span>
+    <span><span class="chip state">tag · name-only</span></span><span class="dots">⋯</span>
   </div>
-  <div class="row"><span class="sw partial"></span>
+  <div class="row"><span class="sw on"></span>
     <span class="name">ship <span class="desc">Test, review, version, commit, PR</span></span>
     <span><span class="chip">gstack</span></span>
-    <span><span class="chip state">user-invocable-only</span></span><span class="dots">⋯</span>
+    <span><span class="chip state">person · user-invocable-only</span></span><span class="dots">⋯</span>
   </div>
   <div class="row off"><span class="sw"></span>
     <span class="name">review <span class="desc">Pre-landing PR review</span></span>
@@ -166,7 +161,7 @@
         <span class="ctl"><span class="seg"><span>off</span><span class="sel">name-only</span><span>user-inv</span><span>on</span></span></span>
       </div>
       <div class="scoperow"><span class="sn">wok</span>
-        <span class="ctl"><span class="inh">inherits global</span><span class="sw partial"></span></span>
+        <span class="ctl"><span class="inh">inherits global</span><span class="sw on"></span></span>
       </div>
       <div class="scoperow"><span class="sn">ccstack</span>
         <span class="ctl"><span class="inh">local override</span><span class="sw on"></span></span>
@@ -197,8 +192,8 @@
       That is a considered edit, so it belongs in the menu and panel, not under the fast key.
     </p>
     <p class="note">
-      <b>Partial is one component, not a new one.</b> Knob at mid-track on the dimmed track —
-      no new colour, no accent hue, consistent with borders-over-shadows and the monochrome rule.
+      <b>Visibility detail belongs in state.</b> Both intermediate values keep the binary switch
+      on; the tag and person icons distinguish them without adding colour or toggle ambiguity.
     </p>
     <p class="note">
       <b>Effect status is now honest.</b> Settings are watched live, so this reads

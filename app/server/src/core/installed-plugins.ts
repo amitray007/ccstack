@@ -28,6 +28,14 @@ function readInstalledPluginsFile(userDir: string): InstalledPluginsFile | undef
   }
 }
 
+/** Validation helper for enablement writes. Unlike listEffectivelyEnabledPlugins, this checks
+ * the install registry regardless of current enablement so an undo can re-enable a plugin that
+ * disappeared from the active Skills list immediately after being disabled. */
+export function isInstalledPlugin(userDir: string, pluginId: string): boolean {
+  const file = readInstalledPluginsFile(userDir);
+  return Boolean(file?.plugins[pluginId]?.length);
+}
+
 /**
  * Every installed plugin whose EFFECTIVE enablement (via F4's computePluginEnablementState,
  * across the given settings tiers) is "enabled" — "no-opinion"/"disabled" plugins are

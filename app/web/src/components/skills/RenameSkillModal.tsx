@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRenameSkill } from "../../hooks/useSkillCrud";
 import type { RenameDryRunResult } from "../../lib/skills-api";
+import { useModalFocus } from "../../hooks/useModalFocus";
 
 /**
  * W4 — rename: directory rename + frontmatter `name` if present (skill-crud.ts's
@@ -25,6 +26,7 @@ export function RenameSkillModal({
   const [dryRunError, setDryRunError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const { dryRun, apply, pending, error, clearError } = useRenameSkill();
 
   useEffect(() => {
@@ -33,19 +35,15 @@ export function RenameSkillModal({
       setDryRunResult(null);
       setDryRunError(null);
       clearError();
-      requestAnimationFrame(() => nameRef.current?.select());
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, currentName]);
 
+  useModalFocus({ open, dialogRef, initialFocusRef: nameRef, onClose, canClose: !pending });
+
   useEffect(() => {
-    if (!open) return;
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
+    if (open) requestAnimationFrame(() => nameRef.current?.select());
+  }, [open]);
 
   if (!open || !surfacePath) return null;
 
@@ -78,16 +76,18 @@ export function RenameSkillModal({
 
   return (
     <div
-      className="fixed inset-0 z-dialog flex items-center justify-center bg-black/40"
+      className="fixed inset-0 z-[var(--z-dialog)] flex items-center justify-center bg-black/40 p-4"
       onMouseDown={(e) => {
         if (!pending && e.target === e.currentTarget) onClose();
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
+        tabIndex={-1}
         aria-modal="true"
         aria-labelledby="rename-skill-title"
-        className="w-[440px] rounded-modal border border-border bg-bg-raised p-5 shadow-[var(--shadow-high)]"
+        className="max-h-[calc(100vh-32px)] w-[min(440px,calc(100vw-32px))] overflow-y-auto rounded-modal border border-border bg-bg-raised p-5 shadow-[var(--shadow-high)]"
       >
         <h2 id="rename-skill-title" className="text-title font-semibold text-text">
           Rename &apos;{currentName}&apos;

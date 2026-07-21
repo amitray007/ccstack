@@ -52,6 +52,8 @@ async function main(argv: string[]) {
     fetch: app.fetch,
     port,
     hostname: "127.0.0.1", // localhost-only, never bind 0.0.0.0
+    // A native folder chooser can reasonably stay open longer than Bun's 10s default.
+    idleTimeout: 255,
   });
 
   process.on("exit", () => clearLock(lockPath));
