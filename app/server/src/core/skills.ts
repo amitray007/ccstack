@@ -1,0 +1,465 @@
+import { readdirSync, readFileSync, statSync, lstatSync, realpathSync } from "node:fs";
+import { join, basename } from "node:path";
+import type { Surface, ScopeName } from "./surface";
+import { parseFrontmatter, frontmatterToJS } from "./frontmatter";
+import {
+  computeEffectiveKey,
+  type SourcedSettings,
+  type ProvenanceSource,
+} from "./effective-config";
+
+/**
+ * Skills read model — R1u. Extends the F3 scanner's approach (it does not modify scanner.ts;
+ * per INTERFACES.md, later units follow the scanner's established pattern rather than
+ * reimplementing it) to cover what scan() deliberately leaves out for this unit to build:
+ *
+ *   1. Plugin-provided skills (scan() only enumerates personal/project skill dirs).
+ *   2. Per-skill frontmatter (name label vs directory identity, description, unknown keys).
+ *   3. The skillOverrides effective state, resolved through the F4 effective-config engine,
+ *      WITH provenance (R4) — never presented as a bare fact.
+ *
+ * Read-only. This module has no write path — R1u is READ ONLY per the unit brief. skills.md
+ * §9.1 is the only place skillOverrides is written, and that is unit W2's job, not this one.
+ */
+
+// ---- skillOverrides — the 4-state value skills.md §9.1 documents ----
+
+/** The four states of skillOverrides for a name, per skills.md §9.1's table. "on" is also
+ * what an ABSENT entry means — computeEffectiveKey returning no value maps to "on" here. */
+export type SkillOverrideState = "on" | "name-only" | "user-invocable-only" | "off";
+
+function normalizeOverrideValue(raw: unknown): SkillOverrideState {
+  if (raw === "name-only" || raw === "user-invocable-only" || raw === "off") return raw;
+  // "on" or any other/absent value defaults to "on" (skills.md §9.1 table: "on" (or absent)).
+  return "on";
+}
+
+/** The effective skillOverrides state for one skill name, with provenance (R4). Plugin
+ * skills never get one of these with a real source — skillOverrides does not reach them
+ * (skills.md §9.1's stated limitation) — callers should not call this for plugin skills. */
+export interface EffectiveSkillOverride {
+  state: SkillOverrideState;
+  /** Which settings tier's skillOverrides entry won, or undefined if no tier sets this name
+   * (state is then the "on"/absent default — still worth surfacing which tiers were even
+   * consulted, so contributingSources is populated even when winningSource isn't). */
+  winningSource: ProvenanceSource | undefined;
+  contributingSources: ProvenanceSource[];
+}
+
+/**
+ * Resolve the effective skillOverrides state for a skill name across settings tiers, via
+ * F4's computeEffectiveKey (skillOverrides is registered as an "open-map-deep-merge" key in
+ * effective-config.ts — the correct merge class per merge-semantics-tests.md §3, NOT the
+ * skills precedence order from skills.md §1.1, which governs which skill *definition* wins,
+ * a different question from which *settings tier's override* wins. Do not conflate the two.)
+ */
+export function computeEffectiveSkillOverride(
+  sources: SourcedSettings[],
+  skillName: string,
+): EffectiveSkillOverride {
+  const effective = computeEffectiveKey(sources, "skillOverrides");
+  const merged = effective.value as Record<string, unknown> | undefined;
+  const raw = merged?.[skillName];
+  const state = normalizeOverrideValue(raw);
+
+  // skillOverrides merges as an open map (higher tier wins PER KEY), so the "winning source"
+  // for this particular skill name is whichever tier's own skillOverrides object defined this
+  // key — not necessarily the highest-precedence tier overall if that tier left this name
+  // unset. Walk tiers highest-precedence-first (contributingSources is already ordered that
+  // way by computeEffectiveKey) and find the first that actually defines this name.
+  let winningSource: ProvenanceSource | undefined;
+  for (const source of effective.contributingSources) {
+    const tier = sources.find((s) => s.source === source);
+    const tierMap = tier?.value.skillOverrides as Record<string, unknown> | undefined;
+    if (tierMap && skillName in tierMap) {
+      winningSource = source;
+      break;
+    }
+  }
+
+  return {
+    state,
+    winningSource,
+    contributingSources: effective.contributingSources,
+  };
+}
+
+// ---- Frontmatter view ----
+
+/** Known-documented frontmatter keys (skills.md §2 + the three official-undocumented ones,
+ * §2.1). Anything else present is preserved-but-unmanaged per skills.md §3's takeaway. */
+const KNOWN_FRONTMATTER_KEYS = new Set([
+  "name",
+  "description",
+  "when_to_use",
+  "argument-hint",
+  "arguments",
+  "disable-model-invocation",
+  "user-invocable",
+  "allowed-tools",
+  "disallowed-tools",
+  "disallowedTools",
+  "model",
+  "effort",
+  "context",
+  "agent",
+  "hooks",
+  "paths",
+  "shell",
+  "version",
+  "created_by",
+  "improved_by",
+  "metadata",
+  "license",
+  "compatibility",
+  "hide-from-slash-command-tool",
+]);
+
+export interface SkillFrontmatterView {
+  /** True if the file had a parseable frontmatter block at all. */
+  hasFrontmatter: boolean;
+  /** frontmatter `name`, if present — a display label, NOT necessarily the invocation name
+   * (skills.md §7 pitfall table: `connect-chrome` declares `name: open-gstack-browser`). */
+  name: string | undefined;
+  /** The effective description Claude uses: frontmatter `description`, falling back to the
+   * body's first paragraph per skills.md §7's "empty/whitespace description" pitfall. */
+  description: string | undefined;
+  disableModelInvocation: boolean;
+  userInvocable: boolean;
+  allowedTools: string[] | undefined;
+  model: string | undefined;
+  /** Every key present in frontmatter, split into known (documented/official-undocumented)
+   * and unknown (third-party/dead, skills.md §3) — the UI must render unknown keys as
+   * preserved-but-unmanaged, never flag them as errors or offer to "clean them up". */
+  knownKeys: Record<string, unknown>;
+  unknownKeys: Record<string, unknown>;
+  /** True when the directory name and frontmatter `name` diverge — the invocation-name
+   * pitfall (skills.md §7). The UI must flag this, since users read `name` and get it wrong. */
+  nameDivergesFromDirectory: boolean;
+}
+
+function firstBodyParagraph(body: string): string | undefined {
+  const trimmed = body.replace(/^\r?\n+/, "");
+  const para = trimmed.split(/\r?\n\s*\r?\n/)[0]?.trim();
+  return para ? para : undefined;
+}
+
+function toStringArray(v: unknown): string[] | undefined {
+  if (v === undefined) return undefined;
+  if (Array.isArray(v)) return v.map(String);
+  if (typeof v === "string") return v.split(/\s+/).filter(Boolean);
+  return undefined;
+}
+
+export function readSkillFrontmatter(raw: string, directoryName: string): SkillFrontmatterView {
+  const parsed = parseFrontmatter(raw);
+  const fm = frontmatterToJS(parsed) ?? {};
+
+  const known: Record<string, unknown> = {};
+  const unknown: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(fm)) {
+    if (KNOWN_FRONTMATTER_KEYS.has(k)) known[k] = v;
+    else unknown[k] = v;
+  }
+
+  const nameField = typeof fm.name === "string" ? fm.name : undefined;
+  const descriptionField = typeof fm.description === "string" ? fm.description : undefined;
+
+  return {
+    hasFrontmatter: parsed.hasFrontmatter,
+    name: nameField,
+    description: descriptionField ?? firstBodyParagraph(parsed.body),
+    disableModelInvocation: fm["disable-model-invocation"] === true,
+    // default true per skills.md §2's table ("user-invocable" default true).
+    userInvocable: fm["user-invocable"] !== false,
+    allowedTools: toStringArray(fm["allowed-tools"]),
+    model: typeof fm.model === "string" ? fm.model : undefined,
+    knownKeys: known,
+    unknownKeys: unknown,
+    nameDivergesFromDirectory: nameField !== undefined && nameField !== directoryName,
+  };
+}
+
+// ---- Discovery: personal/project + plugin skills ----
+
+export type SkillSource =
+  | { kind: "personal" }
+  | { kind: "project"; label: string }
+  | { kind: "plugin"; pluginId: string; pluginName: string; marketplace: string };
+
+/** A discovered skill, combining its Surface identity with skill-specific read-model data.
+ * Deliberately NOT reusing scan()'s Surface<"skill"> alone — R1u needs source/override data
+ * scan() has no reason to carry (scan() is the generic filesystem-discovery primitive; this
+ * is the surface-specific read model INTERFACES.md's "What is explicitly NOT in this
+ * contract" section says belongs to R1u, not effective-config.ts). */
+export interface SkillListItem {
+  surface: Surface<"EditableConfig">;
+  /** Invocation name — directory name in every case except a plugin-root SKILL.md (skills.md
+   * §5's derivation table), where the frontmatter name wins with directory-name fallback. */
+  invocationName: string;
+  source: SkillSource;
+  frontmatter: SkillFrontmatterView;
+  /** undefined for plugin skills — skillOverrides does not reach them (skills.md §9.1). */
+  override: EffectiveSkillOverride | undefined;
+  /** True for plugin skills — the toggle must render inert with a reason, never togglable. */
+  isPluginSkill: boolean;
+}
+
+function safeReaddir(dir: string): string[] {
+  try {
+    return readdirSync(dir);
+  } catch {
+    return [];
+  }
+}
+
+function isDir(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function isFile(path: string): boolean {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function readJSON(path: string): Record<string, unknown> | undefined {
+  try {
+    return JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+  } catch {
+    return undefined;
+  }
+}
+
+function buildSkillSurface(
+  skillMdPath: string,
+  scope: ScopeName,
+  identity: string,
+  linkAncestor: string,
+  suffixFromAncestor: string,
+): Surface<"EditableConfig"> {
+  const isSymlink = (() => {
+    try {
+      return lstatSync(linkAncestor).isSymbolicLink();
+    } catch {
+      return false;
+    }
+  })();
+  const realPath = (() => {
+    try {
+      const realAncestor = realpathSync(linkAncestor);
+      return suffixFromAncestor ? join(realAncestor, suffixFromAncestor) : realAncestor;
+    } catch {
+      return skillMdPath;
+    }
+  })();
+  return {
+    tier: "EditableConfig",
+    kind: "skill",
+    path: skillMdPath,
+    realPath,
+    isSymlink,
+    scope,
+    identity,
+  };
+}
+
+/** Discover plain skills (not skills-dir plugins) directly under `skillsDir`, one level,
+ * matching scan()'s scanSkills behaviour exactly (dedupe on realpath, probe plugin.json). */
+function discoverPlainSkills(
+  skillsDir: string,
+  scope: ScopeName,
+  source: SkillSource,
+): SkillListItem[] {
+  if (!isDir(skillsDir)) return [];
+  const items: SkillListItem[] = [];
+  const seenRealPaths = new Set<string>();
+
+  for (const entry of safeReaddir(skillsDir).sort()) {
+    const entryDir = join(skillsDir, entry);
+    if (!isDir(entryDir)) continue;
+
+    const skillMd = join(entryDir, "SKILL.md");
+    if (!isFile(skillMd)) continue;
+
+    const pluginManifest = join(entryDir, ".claude-plugin", "plugin.json");
+    if (isFile(pluginManifest)) continue; // skills-dir plugin — not a plain skill (skills.md §1.3)
+
+    const surface = buildSkillSurface(skillMd, scope, entry, entryDir, "SKILL.md");
+    if (seenRealPaths.has(surface.realPath)) continue;
+    seenRealPaths.add(surface.realPath);
+
+    const raw = (() => {
+      try {
+        return readFileSync(surface.realPath, "utf8");
+      } catch {
+        return "";
+      }
+    })();
+
+    items.push({
+      surface,
+      invocationName: entry, // personal/project: directory name always wins (skills.md §5)
+      source,
+      frontmatter: readSkillFrontmatter(raw, entry),
+      override: undefined, // filled in by caller once sources[] is known
+      isPluginSkill: false,
+    });
+  }
+
+  return items;
+}
+
+/** Resolve the directory a plugin's manifest points skills at (plugins.md: `skills` field
+ * ADDS to the default `skills/` dir; string|array; special-cases the marketplace-root form).
+ * Falls back to `<pluginRoot>/skills`, and additionally checks for a plugin-root SKILL.md
+ * single-skill plugin (plugins.md: "a plugin with SKILL.md at its root, no skills/ subdir,
+ * and no skills manifest field is automatically loaded as a single-skill plugin"). */
+function resolvePluginSkillDirs(pluginRoot: string, manifest: Record<string, unknown> | undefined): string[] {
+  const dirs = new Set<string>();
+  const defaultDir = join(pluginRoot, "skills");
+  if (isDir(defaultDir)) dirs.add(defaultDir);
+
+  const skillsField = manifest?.skills;
+  if (typeof skillsField === "string") {
+    dirs.add(join(pluginRoot, skillsField));
+  } else if (Array.isArray(skillsField)) {
+    for (const d of skillsField) {
+      if (typeof d === "string") dirs.add(join(pluginRoot, d));
+    }
+  }
+
+  return [...dirs];
+}
+
+/** Enumerate skills for every plugin listed in `installedPlugins` (installed_plugins.json's
+ * shape — the authoritative installPath per plugin id; do NOT reconstruct paths by walking
+ * marketplace/plugin/version folders, since the version segment can be "unknown"). Only
+ * plugins the caller has already filtered to "effectively enabled" should be passed in —
+ * R1u lists what a session would actually load, not every plugin ever installed. */
+export interface InstalledPluginEntry {
+  pluginId: string; // "<plugin-name>@<marketplace>"
+  installPath: string;
+}
+
+function discoverPluginSkills(entry: InstalledPluginEntry): SkillListItem[] {
+  const [pluginName, marketplace] = entry.pluginId.split("@");
+  const manifestPath = join(entry.installPath, ".claude-plugin", "plugin.json");
+  const manifest = readJSON(manifestPath);
+
+  const items: SkillListItem[] = [];
+  const seenRealPaths = new Set<string>();
+
+  // Plugin-root single-skill form (plugins.md §1.3-adjacent / "automatic single-skill
+  // plugin"): SKILL.md at plugin root, no skills/ subdir, no skills manifest field.
+  const rootSkillMd = join(entry.installPath, "SKILL.md");
+  const hasSkillsSubdir = isDir(join(entry.installPath, "skills"));
+  if (isFile(rootSkillMd) && !hasSkillsSubdir && manifest?.skills === undefined) {
+    const surface = buildSkillSurface(rootSkillMd, "plugin", pluginName ?? entry.pluginId, entry.installPath, "SKILL.md");
+    const raw = (() => {
+      try {
+        return readFileSync(surface.realPath, "utf8");
+      } catch {
+        return "";
+      }
+    })();
+    const fm = readSkillFrontmatter(raw, pluginName ?? entry.pluginId);
+    // plugin root SKILL.md: frontmatter `name` decides invocation name, falling back to the
+    // plugin directory name (skills.md §5's derivation table, last row).
+    items.push({
+      surface,
+      invocationName: fm.name ?? pluginName ?? entry.pluginId,
+      source: { kind: "plugin", pluginId: entry.pluginId, pluginName: pluginName ?? entry.pluginId, marketplace: marketplace ?? "" },
+      frontmatter: fm,
+      override: undefined,
+      isPluginSkill: true,
+    });
+    return items;
+  }
+
+  for (const skillsDir of resolvePluginSkillDirs(entry.installPath, manifest)) {
+    for (const skillName of safeReaddir(skillsDir).sort()) {
+      const entryDir = join(skillsDir, skillName);
+      if (!isDir(entryDir)) continue;
+      const skillMd = join(entryDir, "SKILL.md");
+      if (!isFile(skillMd)) continue;
+
+      const surface = buildSkillSurface(skillMd, "plugin", skillName, entryDir, "SKILL.md");
+      if (seenRealPaths.has(surface.realPath)) continue;
+      seenRealPaths.add(surface.realPath);
+
+      const raw = (() => {
+        try {
+          return readFileSync(surface.realPath, "utf8");
+        } catch {
+          return "";
+        }
+      })();
+
+      items.push({
+        surface,
+        // plugin skills namespace as <plugin>:<skill> (skills.md §1 table + §5).
+        invocationName: `${pluginName}:${skillName}`,
+        source: { kind: "plugin", pluginId: entry.pluginId, pluginName: pluginName ?? entry.pluginId, marketplace: marketplace ?? "" },
+        frontmatter: readSkillFrontmatter(raw, skillName),
+        override: undefined,
+        isPluginSkill: true,
+      });
+    }
+  }
+
+  return items;
+}
+
+export interface ListSkillsInput {
+  userDir: string; // ConfigRoot.path (or a fixture dir)
+  projectDir?: string | undefined;
+  projectLabel?: string | undefined;
+  /** Plugins to scan for skills — callers pass the effectively-enabled set (§ "no-opinion"/
+   * disabled plugins should already be filtered out by the caller using
+   * computePluginEnablementState from effective-config.ts). Empty array is a valid input —
+   * every "surface supported, nothing here yet" case must be an empty list, never a throw. */
+  installedPlugins?: InstalledPluginEntry[];
+  /** Settings sources for resolving skillOverrides — see effective-config.ts. */
+  settingsSources: SourcedSettings[];
+}
+
+/**
+ * List every skill across personal, project, and plugin scope, with frontmatter and the
+ * effective skillOverrides state resolved and attached. Read-only; never writes; tolerant of
+ * absent directories (mirrors scan()'s "return [], not a throw" contract).
+ */
+export function listSkills(input: ListSkillsInput): SkillListItem[] {
+  const items: SkillListItem[] = [];
+
+  items.push(...discoverPlainSkills(join(input.userDir, "skills"), "user", { kind: "personal" }));
+
+  if (input.projectDir) {
+    items.push(
+      ...discoverPlainSkills(join(input.projectDir, ".claude", "skills"), "project", {
+        kind: "project",
+        label: input.projectLabel ?? basename(input.projectDir),
+      }),
+    );
+  }
+
+  for (const plugin of input.installedPlugins ?? []) {
+    items.push(...discoverPluginSkills(plugin));
+  }
+
+  // Attach the effective skillOverrides state to every non-plugin skill. Plugin skills keep
+  // override: undefined — skillOverrides does not reach them (skills.md §9.1's limitation);
+  // the UI renders their toggle inert with a reason chip instead of a real state.
+  for (const item of items) {
+    if (item.isPluginSkill) continue;
+    item.override = computeEffectiveSkillOverride(input.settingsSources, item.invocationName);
+  }
+
+  return items;
+}

@@ -1,1 +1,4 @@
-{ "permissions": { "allow": [] } }
+{
+  "permissions": { "allow": [] },
+  "skillOverrides": { "real-skill": "off", "quirky-skill": "name-only" }
+}

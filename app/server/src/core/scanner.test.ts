@@ -16,6 +16,7 @@ describe("scan — golden fixture tree (F3 acceptance)", () => {
     expect(readdirSync(resolve(USER_DIR, "skills")).sort()).toEqual([
       "linked-skill",
       "plugin-masquerade",
+      "quirky-skill", // added in R1u — a skill with unknown frontmatter keys (skills.md §3)
       "real-skill",
     ]);
     expect(readdirSync(resolve(USER_DIR, "agents")).sort()).toEqual(["nested", "top-level.md"]);
@@ -26,7 +27,7 @@ describe("scan — golden fixture tree (F3 acceptance)", () => {
   test("finds both plain skills, dedupes the symlinked one, and skips the plugin masquerade", () => {
     const skillNames = surfaces.filter((s) => s.kind === "skill").map((s) => s.identity).sort();
     // "plugin-masquerade" must NOT appear as a skill — it has .claude-plugin/plugin.json.
-    expect(skillNames).toEqual(["linked-skill", "proj-skill", "real-skill"]);
+    expect(skillNames).toEqual(["linked-skill", "proj-skill", "quirky-skill", "real-skill"]);
   });
 
   test("the symlinked skill records both the link path and the resolved real path", () => {

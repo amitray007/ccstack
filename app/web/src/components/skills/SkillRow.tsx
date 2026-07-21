@@ -1,0 +1,76 @@
+import type { SkillListItem } from "../../lib/skills-api";
+import { sourceLabel } from "../../lib/skills-api";
+import { SkillToggle } from "./SkillToggle";
+import { Chip } from "./Chip";
+
+/**
+ * A single 36px list row — grid template `44px 1fr 140px 180px 32px` from render-skills.html's
+ * `.row`/`.lhead` (toggle · name+description · source · state · overflow). Overridden/plugin
+ * rows get a quiet state chip rather than a second row, matching the reference exactly.
+ */
+export function SkillRow({
+  item,
+  selected,
+  onSelect,
+}: {
+  item: SkillListItem;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const isOff = item.override?.state === "off";
+  const dimmed = isOff && !item.isPluginSkill;
+
+  return (
+    <div
+      role="row"
+      tabIndex={0}
+      onClick={onSelect}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") onSelect();
+      }}
+      className={[
+        "relative grid h-9 cursor-pointer grid-cols-[44px_1fr_140px_180px_32px] items-center border-b border-border-subtle pl-3 pr-2 last:border-b-0",
+        "transition-colors duration-150",
+        selected ? "bg-bg-active" : "hover:bg-bg-hover",
+      ].join(" ")}
+    >
+      {selected ? (
+        <span className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-sm bg-text" />
+      ) : null}
+
+      <SkillToggle
+        state={item.override?.state}
+        inertReason={
+          item.isPluginSkill
+            ? "skillOverrides does not reach plugin skills — disable via /plugin instead."
+            : undefined
+        }
+      />
+
+      <span className={`flex min-w-0 items-center gap-2 whitespace-nowrap text-ui font-medium ${dimmed ? "text-text-faint" : "text-text"}`}>
+        {item.invocationName}
+        <span className="overflow-hidden text-ellipsis whitespace-nowrap font-normal text-text-faint">
+          {item.frontmatter.description ?? "—"}
+        </span>
+      </span>
+
+      <span>
+        <Chip>{sourceLabel(item.source)}</Chip>
+      </span>
+
+      <span className="flex justify-start gap-1.5">
+        {item.isPluginSkill ? (
+          <Chip variant="quiet">not togglable here</Chip>
+        ) : item.override?.state === "off" ? (
+          <Chip variant="quiet">disabled</Chip>
+        ) : item.override?.state === "name-only" || item.override?.state === "user-invocable-only" ? (
+          <Chip variant="state">{item.override.state}</Chip>
+        ) : item.frontmatter.nameDivergesFromDirectory ? (
+          <Chip variant="warn">name ≠ &quot;{item.frontmatter.name}&quot;</Chip>
+        ) : null}
+      </span>
+
+      <span className="justify-self-center rounded-control text-center text-text-faint">···</span>
+    </div>
+  );
+}

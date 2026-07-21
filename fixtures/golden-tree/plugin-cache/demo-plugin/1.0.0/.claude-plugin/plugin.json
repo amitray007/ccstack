@@ -1,0 +1,5 @@
+{
+  "name": "demo-plugin",
+  "description": "Fixture plugin for R1u's plugin-skill discovery test.",
+  "version": "1.0.0"
+}

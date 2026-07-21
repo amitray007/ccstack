@@ -2,6 +2,9 @@ import { Hono } from "hono";
 import { serveStatic } from "hono/bun";
 import { existsSync } from "node:fs";
 import { resolveConfigRoot } from "./core/config-root";
+import { buildSettingsSources } from "./core/settings-sources";
+import { listEffectivelyEnabledPlugins } from "./core/installed-plugins";
+import { listSkills } from "./core/skills";
 
 export interface ServerOptions {
   port: number;
@@ -21,6 +24,23 @@ export function createApp(opts: ServerOptions) {
 
   app.get("/api/config-root", (c) => {
     return c.json({ path: configRoot.path, source: configRoot.source });
+  });
+
+  // R1u — Skills read model. `?projectDir=` is an explicit query param rather than a
+  // server-side cwd guess: F1-F5 did not wire project-scope resolution into the HTTP layer
+  // (D2's scope sequence is a client-side/CLI-argument concern in the current build), so
+  // this stays a plain optional parameter until a scope-selector unit threads it properly.
+  app.get("/api/skills", (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
+    const skills = listSkills({
+      userDir: configRoot.path,
+      projectDir,
+      installedPlugins,
+      settingsSources,
+    });
+    return c.json({ skills });
   });
 
   const serveWeb = opts.serveWebAssets ?? existsSync("./dist-web/index.html");

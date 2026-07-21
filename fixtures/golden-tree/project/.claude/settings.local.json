@@ -1,1 +1,4 @@
-{ "permissions": { "allow": ["Bash(echo *)"] } }
+{
+  "permissions": { "allow": ["Bash(echo *)"] },
+  "skillOverrides": { "real-skill": "user-invocable-only" }
+}

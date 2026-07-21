@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { Nav } from "./components/Nav";
+import { SkillsScreen } from "./components/skills/SkillsScreen";
 
 /**
  * App frame — a full-viewport grid, matching docs/render-skills.html:
@@ -6,21 +8,23 @@ import { Nav } from "./components/Nav";
  *
  * Deliberately NOT a padded flex row of floating cards. The panes meet at 1px
  * hairlines and run edge to edge, which is what makes this read as application
- * chrome rather than a widget sitting on a web page. The 400px detail panel
- * (column 3) arrives with the first read-path unit; until then the grid is two
- * columns so the main region takes the full remaining width.
+ * chrome rather than a widget sitting on a web page. The third column (400px
+ * detail panel) only exists in the grid template while a row is selected —
+ * with nothing selected the main region takes the full remaining width, same
+ * as the pre-R1u two-column frame.
  */
 export function App() {
-  return (
-    <div className="grid h-screen grid-cols-[240px_1fr] grid-rows-[1fr_28px]">
-      <Nav />
+  const [hasSelection, setHasSelection] = useState(false);
 
-      <main className="col-start-2 row-start-1 overflow-y-auto px-8 pb-6 pt-5">
-        <h1 className="text-page font-semibold tracking-tight text-text">claude-stack</h1>
-        <p className="mt-1.5 max-w-[640px] text-body text-text-muted">
-          Foundation scaffold — read paths land in the next units.
-        </p>
-      </main>
+  return (
+    <div
+      className={`grid h-screen grid-rows-[1fr_28px] ${
+        hasSelection ? "grid-cols-[240px_1fr_400px]" : "grid-cols-[240px_1fr]"
+      }`}
+    >
+      <Nav activeLabel="Skills" />
+
+      <SkillsScreen onSelectionChange={setHasSelection} />
 
       <div data-hairline
         className="col-start-2 row-start-2 flex items-center gap-4 border-t border-border-subtle px-4 text-xs text-text-faint">
