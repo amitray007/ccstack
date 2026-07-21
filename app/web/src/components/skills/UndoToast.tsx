@@ -2,9 +2,9 @@ import { useEffect, useRef } from "react";
 
 /**
  * Undo toast — panel-and-table-patterns.md §6's "optimistic + undo" pattern for a single
- * skill toggle. R1u-b is read-only (no `skillOverrides` writes — that is W2), so nothing here
- * ever actually fires from a real toggle yet; this component exists so the write-path unit
- * has a tested, accessible shell to call into rather than inventing one under a deadline.
+ * skill toggle. W2 (app/web/src/hooks/useSkillOverrideToggle.ts) is this shell's real caller:
+ * every skillOverrides write shows this toast with a working Undo that re-runs the inverse
+ * write through the same dry-run/apply path, never a cache-only revert.
  *
  * Accessibility requirements this pins down (both easy to get wrong, per the research):
  *   - `role="status"` (implicitly polite), NEVER `aria-live="assertive"` for a routine

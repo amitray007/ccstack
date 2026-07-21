@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSkills } from "../../hooks/useSkills";
 import { useSkillsKeyboard } from "../../hooks/useSkillsKeyboard";
+import { useSkillOverrideToggle } from "../../hooks/useSkillOverrideToggle";
 import { buildSkillSections } from "../../lib/skill-sections";
 import type { SkillSection } from "../../lib/skill-sections";
 import { SkillRow } from "./SkillRow";
@@ -26,15 +27,16 @@ export function SkillsScreen({
 }: {
   /** Lets App.tsx know whether to render the third grid column. */
   onSelectionChange: (hasSelection: boolean) => void;
-  /** Surfaces a toggle-blocked explanation via the undo-toast shell (still read-only — no
-   * write ever actually happens; this reuses the toast UI to show the W2 explanation inline
-   * rather than a modal, since a keyboard "space" press deserves a lightweight response). */
+  /** Undo toast for a real skillOverrides write (W2), or a plain explanation toast for the
+   * plugin-skill "not reachable by skillOverrides" case — same lightweight shell either way,
+   * since a keyboard "space" press deserves an immediate, low-ceremony response. */
   onToastRequest: (toast: UndoToastState | null) => void;
   /** ⌘\ toggles this in App.tsx (item 4) — collapsing hides the panel WITHOUT clearing the
    * selection, so re-expanding restores the same row's panel rather than losing context. */
   panelCollapsed?: boolean;
 }) {
   const { data: skills, isLoading, isError } = useSkills();
+  const { toggleOnOff, setState } = useSkillOverrideToggle(onToastRequest);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [collapsedKeys, setCollapsedKeys] = useState<Set<string> | null>(null);
@@ -148,10 +150,16 @@ export function SkillsScreen({
     onToggle: () => {
       const row = visibleRows.find((r) => r.surface.path === focusedPath);
       if (!row) return;
-      const reason = row.isPluginSkill
-        ? "skillOverrides does not reach plugin skills — disable via /plugin instead."
-        : "Toggling ships in a later unit (W2) — this screen is read-only.";
-      onToastRequest({ message: reason, onUndo: () => {} });
+      if (row.isPluginSkill) {
+        onToastRequest({
+          message: "skillOverrides does not reach plugin skills — disable via /plugin instead.",
+          onUndo: () => {},
+        });
+        return;
+      }
+      // space: the real write (W2). D1: binary on<->off; the two intermediate states
+      // (name-only/user-invocable-only) are reachable only from the row menu/panel, never here.
+      void toggleOnOff(row);
     },
     onFocusSearch: () => searchRef.current?.focus(),
     isSearchFocused: () => document.activeElement === searchRef.current,
@@ -214,7 +222,6 @@ export function SkillsScreen({
         <p className="mb-4 mt-0.5 text-xs text-text-faint">
           Changes <b className="font-medium text-text">apply live</b> — settings files are
           watched, no <span className="font-mono">/reload-plugins</span> needed
-          <span className="text-text-faint"> · toggling arrives in a later unit</span>
         </p>
 
         {isLoading ? (
@@ -267,6 +274,8 @@ export function SkillsScreen({
                           onRequestToggleExplanation={(reason) =>
                             onToastRequest({ message: reason, onUndo: () => {} })
                           }
+                          onToggleOnOff={() => void toggleOnOff(item)}
+                          onSetState={(state) => void setState(item, state)}
                           rowRef={(el) => {
                             if (el) rowRefs.current.set(item.surface.path, el);
                             else rowRefs.current.delete(item.surface.path);

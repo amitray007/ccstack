@@ -15,8 +15,9 @@ import { useEffect, useRef } from "react";
  *   Escape          — close the panel, return focus to the row (if the panel is open);
  *                      otherwise no-op here (search-input Escape is handled locally so this
  *                      hook never fights the input for the key)
- *   Space           — toggle the focused row (read-only build: shows the "ships in W2"
- *                      explanation rather than doing nothing silently)
+ *   Space           — toggle the focused row on<->off (W2: a real skillOverrides write, via
+ *                      SkillsScreen's onToggle handler; a plugin-skill row instead shows an
+ *                      explanation, since skillOverrides can't reach it)
  *   /               — focus the search input
  *
  * Does NOT trap keys inside the search input: every handler below bails out early when the

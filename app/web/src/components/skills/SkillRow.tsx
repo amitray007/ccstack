@@ -1,4 +1,4 @@
-import type { SkillListItem } from "../../lib/skills-api";
+import type { SkillListItem, SkillOverrideState } from "../../lib/skills-api";
 import { sourceLabel } from "../../lib/skills-api";
 import { SkillToggle } from "./SkillToggle";
 import { Chip } from "./Chip";
@@ -23,6 +23,8 @@ export function SkillRow({
   focused,
   onSelect,
   onRequestToggleExplanation,
+  onToggleOnOff,
+  onSetState,
   rowRef,
 }: {
   item: SkillListItem;
@@ -30,31 +32,35 @@ export function SkillRow({
   /** True when this is the roving-tabindex focus target. */
   focused: boolean;
   onSelect: () => void;
-  /** Space on a focused row: writes are W2, so this must show a clear reason, never no-op
-   * silently (unit brief, keyboard layer). */
+  /** Plugin-skill rows only: explains why the toggle is inert (skillOverrides can't reach
+   * them) — never a "ships later" placeholder anymore, W2 is live. */
   onRequestToggleExplanation: (reason: string) => void;
+  /** space / toggle click / row-menu Enable-Disable: binary on<->off (D1). */
+  onToggleOnOff: () => void;
+  /** Row-menu's explicit 4-state picker (D1: intermediates are menu/panel-only). */
+  onSetState: (state: SkillOverrideState) => void;
   rowRef?: (el: HTMLDivElement | null) => void;
 }) {
   const isOff = item.override?.state === "off";
   const dimmed = isOff && !item.isPluginSkill;
 
-  const toggleReason = item.isPluginSkill
-    ? "skillOverrides does not reach plugin skills — disable via /plugin instead."
-    : "Toggling ships in a later unit (W2) — this screen is read-only.";
+  const pluginReason = "skillOverrides does not reach plugin skills — disable via /plugin instead.";
 
-  const menuItems = [
-    {
-      key: "open",
-      label: "Open panel",
-      onSelect,
-    },
-    {
-      key: "toggle",
-      label: item.override?.state === "off" ? "Enable" : "Disable",
-      onSelect: () => onRequestToggleExplanation(toggleReason),
-      disabled: item.isPluginSkill,
-    },
-  ];
+  const menuItems = item.isPluginSkill
+    ? [
+        { key: "open", label: "Open panel", onSelect },
+        { key: "toggle", label: "Disable", onSelect: () => onRequestToggleExplanation(pluginReason), disabled: true },
+      ]
+    : [
+        { key: "open", label: "Open panel", onSelect },
+        {
+          key: "toggle",
+          label: item.override?.state === "off" ? "Enable" : "Disable",
+          onSelect: onToggleOnOff,
+        },
+        { key: "name-only", label: "Name only", onSelect: () => onSetState("name-only") },
+        { key: "user-invocable-only", label: "User-invocable only", onSelect: () => onSetState("user-invocable-only") },
+      ];
 
   return (
     <div
@@ -90,7 +96,11 @@ export function SkillRow({
         can NEVER work is the "hide" case, not the "disable" case (Smashing, "Hidden vs.
         Disabled in UX"). The row still says why, in visible text, via the source chip.
       */}
-      {item.isPluginSkill ? <span aria-hidden="true" /> : <SkillToggle state={item.override?.state} />}
+      {item.isPluginSkill ? (
+        <span aria-hidden="true" />
+      ) : (
+        <SkillToggle state={item.override?.state} onToggle={onToggleOnOff} />
+      )}
 
       <span className={`flex min-w-0 items-center gap-2 whitespace-nowrap text-ui font-medium ${dimmed ? "text-text-faint" : "text-text"}`}>
         <MiddleTruncate value={item.invocationName} max={38} />

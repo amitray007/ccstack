@@ -13,15 +13,16 @@
     "cli": "bun run cli/src/index.ts"
   },
   "dependencies": {
-    "hono": "^4.6.14",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
     "@tanstack/react-query": "^5.62.7",
     "@tanstack/react-router": "^1.92.7",
-    "yaml": "^2.6.1",
-    "zod": "^3.24.1",
     "chokidar": "^4.0.3",
-    "lucide-react": "^0.468.0"
+    "hono": "^4.6.14",
+    "jsonc-parser": "^3.3.1",
+    "lucide-react": "^0.468.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "yaml": "^2.6.1",
+    "zod": "^3.24.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
