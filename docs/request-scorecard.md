@@ -38,6 +38,22 @@ Where the evidence is strong (editor width, hover state) the right move is to sa
 Where it's a preference (tables vs sections, one-line vs two-line, how many icons) the right move
 is to **build it and let the owner look at it**, not to pre-empt it with a citation.
 
+## Update — 2026-07-21, later
+
+**Toggles now write.** W1 (dry-run/apply engine) + W2 (the real `skillOverrides` write) landed.
+Verified end-to-end against a fixture: dry-run produces a diff without touching disk, apply
+writes atomically, and the user's real config stayed byte-identical throughout.
+
+**One defect found and fixed in review.** W1 reformatted keys it never touched — a hand-written
+`"permissions": { "allow": ["x"] }` came back expanded across four lines. Bisected to a single
+line (passing `formattingOptions` to `jsonc-parser`'s `modify()` reformats the whole document
+rather than the spliced range). Fixed by splicing surgically and formatting only the inserted
+range. The regression tests were proven to work by reverting the fix: 3 fail without it, all 22
+pass with it — the proof the original tests lacked, because their fixtures were already in the
+expanded style the formatter emits, so a reformat was invisible.
+
+**In flight:** W4 — the in-sidebar editor (D10) and skill CRUD, the two largest remaining gaps.
+
 ## Remaining work, in the order I'd do it
 
 1. **Skill CRUD** (#6) — create / delete / edit personal skills. The largest genuine gap. Needs
