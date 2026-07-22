@@ -99,14 +99,10 @@ file) **or** `content` (inline markdown) — **not both** — plus `description`
 auto-loaded** — a directory-walk-only scanner both reports commands that never load and misses
 inline-`content` commands with no file on disk.
 
-## How ccstack handles it
+## How the data is structured and exposed
 
-- **Tier:** Editable config. In the type model (`app/server/src/core/surface.ts`) commands are the
-  `command` `SurfaceKind`, pinned `SURFACE_TIER.command = "EditableConfig"`.
-- **Effect timing:** **live** — the loader watches the command directories (confirmed by the watcher
-  log name); the effect-status chip reads "live".
-- **Toggle:** **`skillOverrides`** — the same 4-state skill key toggles a command, **[probed]**,
-  answering the format-doc's open question: **yes**. So commands need no special toggle path.
+Commands share the skills machinery end to end — the same scanner primitive, the same frontmatter
+parser, and (for toggling) the same `skillOverrides` writer.
 
 ### The scanner (TypeScript)
 
@@ -147,12 +143,14 @@ export function settingsPathForScope(t) {           // user -> settings.json; pr
   … }                                                //  local -> .claude/settings.local.json
 ```
 
-### The API surface
+### HTTP surface
 
 **None yet.** `app/server/src/index.ts` exposes only `/api/skills*` and `/api/plugins/:id/enablement*`
-routes — there is no `/api/commands` route. Because `skillOverrides` is name-keyed and the registry
-is shared, the intended exposure is to **list commands inline on the Skills screen** with the identical
-4-state control, not a separate Commands surface.
+routes — there is no `/api/commands` route, no command read model, and no command JSON record. Because
+`skillOverrides` is name-keyed and the registry is shared, the intended exposure is to **list commands
+inline on the Skills screen** with the identical 4-state control, not a separate Commands surface — so
+a built command list item would reuse the `SkillListItem` shape with `source.kind` widened to mark it
+`legacy commands`.
 
 ### Other levers (for the effective-config view)
 
@@ -162,6 +160,20 @@ is shared, the intended exposure is to **list commands inline on the Skills scre
 | `disableSkillShellExecution` | neuters `` !`cmd` `` in commands too |
 | `--disable-slash-commands` | disables all, session-scoped; also stops the watcher |
 | `disableBundledSkills` | **no effect** — the binary states `.claude/commands/` is unaffected |
+
+## How ccstack handles it
+
+- **Tier:** Editable config. In the type model (`surface.ts`) commands are the `command`
+  `SurfaceKind`, pinned `SURFACE_TIER.command = "EditableConfig"`.
+- **Effect timing:** **live** — the loader watches the command directories (confirmed by the watcher
+  log name); the effect-status chip reads "live".
+- **Toggle:** **`skillOverrides`** — the same 4-state skill key toggles a command, **[probed]**,
+  answering the format-doc's open question: **yes**. Commands need no special toggle path.
+- **Reads:** the scanner discovers `Surface<"command">` today; a full read model must add the
+  recursive colon-name walk and wire the shared frontmatter view.
+- **Writes:** the shared `skill-overrides.ts` writer already applies (name-keyed, dry-run → apply);
+  content edits would reuse the skills editor's byte-faithful path; plugin-cache commands are
+  read-only.
 
 ## Honest constraints
 
@@ -195,12 +207,14 @@ is shared, the intended exposure is to **list commands inline on the Skills scre
 
 ## Build status
 
-**Researched, not built.** Nav shows **Commands** as a row (3 legacy commands loaded in the current
-context); only Skills has a real screen. The scanner discovers commands as `Surface<"command">` today,
-but there is no command read model (no colon-name resolver, no frontmatter view wiring), no
-`/api/commands` route, and no UI. Because `skillOverrides` and the shared parser already cover both
+**Surface type model + scanner discovery only — no read model, no routes, no UI.** Nav shows
+**Commands** as a row (3 legacy commands loaded in the current context); only Skills has a real
+screen. What exists: the `command` `SurfaceKind` + tier in `surface.ts`, and `scanCommands()`
+producing `Surface<"command">` (one-level, `.md`-only). What is **absent**: any command read model
+(no colon-name resolver, no frontmatter-view wiring), any `/api/commands` route, the both-load
+anomaly detector, and any UI. Because `skillOverrides` and the shared parser already cover both
 surfaces, the built Skills machinery largely applies — the remaining work is the recursive naming
-resolver, the both-load anomaly detector, and listing commands inline.
+resolver, the anomaly detector, and listing commands inline on the Skills screen.
 
 ## Source
 

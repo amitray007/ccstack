@@ -121,17 +121,24 @@ TypeScript syntax is a parse error; `workflow result cannot be a function`. Limi
 agents (fewer on low-core machines), 1,000 total per run, 512 KiB script, nesting depth 1, "large
 workflow" advisory at >25 agents or >1.5 M projected tokens.
 
-## How ccstack handles it
+## How the data is structured and exposed
 
-- **Tier:** Editable config — but **JavaScript**. In the type model (`app/server/src/core/surface.ts`)
-  the config file is the `workflow` `SurfaceKind`, pinned `SURFACE_TIER.workflow = "EditableConfig"`
-  (its own comment: *"EditableConfig, but JavaScript + next-session effect timing (not live)"*); the
-  runtime per-run copy is a separate `session-workflow-script` kind, pinned **RuntimeClaudeWritten**.
-  Because `writeSurfaceFile<Tier extends WritableTier>` accepts only `EditableConfig`, a
-  `Surface<"session-workflow-script">` **cannot be passed to the writer — it is a compile error**,
-  which is how R2 (never write runtime state) is enforced.
-- **Effect timing:** **new session** — no watcher; getting this chip backwards would be a visible bug.
-- **Toggle:** **no per-workflow disable** (§below).
+Nothing is built here yet — but the type system already encodes the two-tier split (editable config
+file vs. runtime copy), which is the load-bearing structural decision.
+
+### The type model & the R2 write gate
+
+In `app/server/src/core/surface.ts` the config file is the `workflow` `SurfaceKind`, pinned
+`SURFACE_TIER.workflow = "EditableConfig"` (its own comment: *"EditableConfig, but JavaScript +
+next-session effect timing (not live)"*); the runtime per-run copy is a **separate**
+`session-workflow-script` kind, pinned **RuntimeClaudeWritten**:
+```ts
+export type WritableTier = Extract<SurfaceTier, "EditableConfig">;   // excludes RuntimeClaudeWritten
+export declare function writeSurfaceFile<Tier extends WritableTier>(surface: Surface<Tier>, contents: string): Promise<void>;
+```
+Because `writeSurfaceFile` accepts only `EditableConfig`, a `Surface<"session-workflow-script">`
+**cannot be passed to the writer — it is a compile error**, which is how R2 (never write runtime
+state) is enforced by the type system rather than a runtime check.
 
 ### The scanner and API surface — not built at all
 
@@ -171,6 +178,19 @@ Run-record keys worth reading for analytics (pre-aggregated — no transcript mi
 and `args` (**serialized as a JSON string or absent, never a parsed object** — `JSON.parse`
 defensively). **This tree is never written or deleted by ccstack** — `journal.jsonl` drives
 `resumeFromRunId`, ~17 live sessions may be appending, and cleanup belongs to `cleanupPeriodDays`.
+
+## How ccstack handles it
+
+- **Tier:** Editable config (the `.claude/workflows/*.js` file) — but **JavaScript**, so ccstack
+  treats it read-only by default (view / rename / enable-disable / delete). The runtime copy under
+  `~/.claude/projects/…` is a separate `RuntimeClaudeWritten` kind: **display only, never write**.
+- **Effect timing:** **new session** — no watcher; getting this chip backwards would be a visible bug.
+- **Toggle:** **no per-workflow disable** — `skillOverrides` is a separate registry; the only levers
+  are all-or-nothing (`disableWorkflows`, env, `/config`) or moving/deleting the file.
+- **Reads:** none built — the scanner does not yet discover workflows; a read model must flat-scan
+  `.js`, parse `meta` with a real JS parser (never `eval`), and key on `meta.name`.
+- **Writes:** strongly discouraged (executable code Claude authored); "promote a run to a saved
+  workflow" writes a *new* config file and leaves the runtime copy untouched.
 
 ## Honest constraints
 
@@ -214,13 +234,16 @@ defensively). **This tree is never written or deleted by ccstack** — `journal.
 
 ## Build status
 
-**Researched, not built — and empty on this machine.** Nav shows **Workflows** as a row with **0**
-local workflows (the only real corpus is Anthropic's `code-modernization` plugin, 6 scripts; the
-runtime tree has 962 run records but that is Claude-written, not config). Only Skills has a real
-screen. Uniquely among the four capabilities docs, the **scanner does not discover workflows at all**
-yet — the type system reserves the `workflow`/`session-workflow-script` kinds and pins their tiers,
-but there is no `scanWorkflows()`, no `meta` parser wiring, no route, and no UI. (workflows / lsp /
-monitors / channels are all empty here.)
+**Surface type model only — no scanner coverage, no routes, no UI; and empty on this machine.**
+Uniquely among the four capabilities docs, **`scanner.ts` does not discover workflows at all** —
+`scan()` has no `scanWorkflows()`. What exists is only the type reservation in `surface.ts`: the
+**config** kind `workflow` (`EditableConfig` — the editable `.claude/workflows/*.js` files) and the
+**runtime** kind `session-workflow-script` (`RuntimeClaudeWritten` — the per-run copies under
+`~/.claude/projects/<enc>/<uuid>/workflows/`, **33 dirs / 962 run records** here, display-only and
+never written per `transcripts.md`). No `meta` parser wiring, no route, no UI. Nav shows **Workflows**
+as a row with **0** local workflows (the only real config corpus is Anthropic's `code-modernization`
+plugin, 6 scripts); only Skills has a real screen. (workflows / lsp / monitors / channels are all
+empty here.)
 
 ## Source
 

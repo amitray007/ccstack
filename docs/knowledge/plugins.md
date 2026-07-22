@@ -197,16 +197,29 @@ anomalies concrete:
     "marketing-skills@marketingskills": true } }
 ```
 
-## How ccstack handles it
+## How the data is structured and exposed
 
-- **Tier:** Editable config. In the type model (`app/server/src/core/surface.ts`) enablement rides
-  on the `settings` `SurfaceKind` (`SURFACE_TIER.settings = "EditableConfig"`); the cache and
-  `installed_plugins.json` are read-only inputs, not writable surfaces.
-- **Effect timing:** **reload** — an `enabledPlugins` toggle needs `/reload-plugins` or a new
-  session, *not* live. A plugin's **monitors keep running until session end** and need a full
-  restart even after a reload; that is a distinct chip, not to be merged with "reload".
-- **Toggle:** `enabledPlugins`, **tri-state per scope** (`on`/`off`/`inherit`). "Inherit" means
-  **deleting the key**, never writing `false`.
+ccstack does **not** hand raw files to the client. It joins two independent stores (the install
+registry and merged settings), resolves the tri-state per plugin, and exposes it as JSON.
+
+### Server read model — `app/server/src/core/installed-plugins.ts`
+
+The registry is read with a **deliberately minimal** type — only `scope`/`installPath`/`version`;
+`gitCommitSha`/`lastUpdated`/`projectPath` are **ignored today**, so update-detection metadata is not
+yet modeled:
+```ts
+interface InstalledPluginsFile {
+  version: number;                                                          // file-format version (2)
+  plugins: Record<string, Array<{ scope: string; installPath: string; version: string }>>;
+}
+// join key returned to callers (defined in skills.ts):
+interface InstalledPluginEntry { pluginId: string; /* "<plugin>@<marketplace>" */ installPath: string; }
+
+export function isInstalledPlugin(userDir, pluginId): boolean            // registry check regardless of enablement (for undo)
+export function listEffectivelyEnabledPlugins(userDir, settingsSources): InstalledPluginEntry[]  // registry × tri-state === "enabled"
+```
+The file comment records *why* it reads the registry rather than walking cache folders: the version
+segment can be the literal `"unknown"`, so a path-guessing scanner would silently miss real plugins.
 
 ### On-disk → effective value (the merge)
 
@@ -217,7 +230,7 @@ const OPEN_MAP_DEEP_MERGE_KEYS = new Set([
   "enabledPlugins", "extraKnownMarketplaces", "pluginConfigs", "skillOverrides", "modelOverrides",
 ]);
 export const SETTINGS_PRECEDENCE: ProvenanceSource[] = [
-  "policySettings", "flagSettings", "localSettings", "projectSettings", "userSettings",
+  "policySettings", "flagSettings", "localSettings", "projectSettings", "userSettings",  // highest → lowest
 ];
 ```
 The open-map branch spreads tiers **lowest-precedence-first** so higher tiers overwrite per key,
@@ -226,50 +239,54 @@ then the tri-state read classifies the merged entry:
 export type PluginEnablementState = "enabled" | "disabled" | "no-opinion";
 export function computePluginEnablementState(sources, pluginId) {
   const merged = computeEffectiveKey(sources, "enabledPlugins").value;
-  if (!merged || !(pluginId in merged)) return "no-opinion";
+  if (!merged || !(pluginId in merged)) return "no-opinion";   // ABSENT — defer down the chain
   const val = merged[pluginId];
   if (val === true) return "enabled";
-  if (val === false) return "disabled";
-  return Array.isArray(val) ? "enabled" : "no-opinion"; // array form = per-tool subset
+  if (val === false) return "disabled";                        // FALSE ≠ absent (active override)
+  return Array.isArray(val) ? "enabled" : "no-opinion";        // array form = per-tool subset
 }
 ```
 
-### The read model (TypeScript)
+### HTTP surface — `app/server/src/index.ts`
 
-`app/server/src/core/installed-plugins.ts` reads the registry with a **deliberately minimal** type —
-it takes only `scope`/`installPath`/`version` and **ignores `gitCommitSha`/`lastUpdated`/`projectPath`**
-today, so update-detection metadata is not yet modeled:
-```ts
-interface InstalledPluginsFile {
-  version: number;
-  plugins: Record<string, Array<{ scope: string; installPath: string; version: string }>>;
-}
-export function isInstalledPlugin(userDir, pluginId): boolean { … }          // checks the registry regardless of enablement (for undo)
-export function listEffectivelyEnabledPlugins(userDir, settingsSources): InstalledPluginEntry[] { … }  // joins registry × computePluginEnablementState === "enabled"
+Two real routes exist, both following the dry-run → apply contract (`/diff` computes a `Diff`
+without touching disk; `/apply` takes that same `Diff` back):
+
+| Route | Body | Returns |
+|---|---|---|
+| `POST /api/plugins/:id/enablement/diff` | `{ enabled: boolean }` | `{ diff }` — a proposed single-file `settings.json` change |
+| `POST /api/plugins/:id/enablement/apply` | `{ diff }` | `{ result }` — applied atomically |
+
+Real request/response (user scope, disable):
+```jsonc
+// POST /api/plugins/impeccable@impeccable/enablement/diff   { "enabled": false }
+{ "diff": { "summary": "Disable 'impeccable@impeccable' at Global scope",
+    "files": [ { "path": "/Users/maverick/.claude/settings.json",
+                 "before": "…\"impeccable@impeccable\": true…", "after": "…removed…" } ] } }
 ```
-`InstalledPluginEntry` (from `skills.ts`) is just `{ pluginId: "<plugin>@<marketplace>"; installPath: string }`
-— the join key. The comment on the file records *why* it reads the registry rather than walking
-cache folders: the version segment can be the literal `"unknown"`, so a path-guessing scanner would
-silently miss real plugins.
+Guards: `isInstalledPlugin` 404s an unknown id; the applied diff must be a **single file** targeting
+exactly the scope's expected `settings.json` path, or it is rejected. The diff route also computes
+**shadowed plugin-skill names** so disabling a source can restore native skill behavior. Note the
+write is a **user-scope boolean enable/disable** — the *read* model is tri-state, but the
+per-scope/tri-state write UI is not built. These routes back the Skills screen's plugin-source
+controls; there is **no dedicated Plugins screen**.
 
-### The API surface
+## How ccstack handles it
 
-Two real routes exist (`app/server/src/index.ts`), both following the dry-run → apply contract (POST
-`/diff` computes a `Diff` without touching disk; POST `/apply` takes that same `Diff` back):
-```
-POST /api/plugins/:id/enablement/diff    { enabled: boolean }  -> { diff }
-POST /api/plugins/:id/enablement/apply   { diff }              -> { result }
-```
-Both guard: `isInstalledPlugin` 404s an unknown id; the applied diff must target exactly the
-scope's expected `settings.json` path and be a single file, or it is rejected. The diff route also
-computes the **shadowed plugin-skill names** so disabling a plugin source can restore native skill
-behavior. These routes exist to back the Skills screen's plugin-source controls; there is **no
-dedicated Plugins screen yet** (see Build status).
-
-**Writing safely** (`../formats/plugins.md` §7.6): write only the one key into the one scope file,
-never rewrite the whole `enabledPlugins` object; preserve key order and formatting (hand-edited,
-git-tracked files); "inherit" deletes the key; managed settings are locked; and **compute the
-dependency closure before any enable/disable** rather than discovering it from a failed CLI command.
+- **Tier:** Editable config. In the type model (`surface.ts`) enablement rides on the `settings`
+  `SurfaceKind` (`SURFACE_TIER.settings = "EditableConfig"`); the cache and `installed_plugins.json`
+  are read-only inputs, not writable surfaces.
+- **Effect timing:** **reload** — an `enabledPlugins` toggle needs `/reload-plugins` or a new
+  session, *not* live. A plugin's **monitors keep running until session end** and need a full
+  restart even after a reload; that is a distinct chip, not to be merged with "reload".
+- **Toggle:** `enabledPlugins`, **tri-state per scope** (`on`/`off`/`inherit`). "Inherit" means
+  **deleting the key**, never writing `false`.
+- **Reads:** join the install registry with the merged `enabledPlugins` per selected cwd/scope,
+  tag the winning scope for provenance.
+- **Writes** (`../formats/plugins.md` §7.6): write only the one key into the one scope file, never
+  rewrite the whole object; preserve key order and formatting; "inherit" deletes the key; managed is
+  locked; **compute the dependency closure before any enable/disable** rather than discovering it
+  from a failed CLI command.
 
 ## Honest constraints
 
@@ -315,12 +332,15 @@ dependency closure before any enable/disable** rather than discovering it from a
 
 ## Build status
 
-**Researched, not built (as a screen).** Nav shows **Plugins** as a row (11 install records on this
-machine); only Skills has a real screen. The data layer is partially built: `installed-plugins.ts`,
-`computePluginEnablementState`, and the `/api/plugins/:id/enablement/diff|apply` routes exist and are
-wired — but as plumbing for the Skills screen's plugin-source disable/shadow logic, not a plugin
-manager. The dependency guard, the join/anomaly detectors, update-detection metadata (`gitCommitSha`),
-and the tri-state per-scope UI are specified in the format docs and not yet implemented.
+**Read model + enablement toggle built; the disable-cascade dependency guard is specified but NOT
+built.** Nav shows **Plugins** as a row (11 install records on this machine); only Skills has a real
+screen. What exists and is wired: the registry read model (`installed-plugins.ts`), the tri-state
+resolver (`computePluginEnablementState`), and the `/api/plugins/:id/enablement/diff|apply` routes
+(a user-scope boolean enable/disable, backing the Skills screen's plugin-source controls — not a
+plugin manager). What is **specified but unbuilt**: the reverse-dependency / disable-cascade guard
+(the central `plugin-dependencies.md` §4 finding), the join/anomaly detectors (orphan keys,
+enabled-not-installed), update-detection metadata (`gitCommitSha` is read from disk but dropped by
+the read model), the full tri-state per-scope write UI, and any dedicated Plugins screen.
 
 ## Source
 

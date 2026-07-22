@@ -117,16 +117,11 @@ directory is keyed on the agent **`name`**, so the §Honest-constraints name col
 creating these paths. In the scanner these surface as the `agent-memory` `SurfaceKind`, tier
 **RuntimeClaudeWritten** — display only, never authored by ccstack.
 
-## How ccstack handles it
+## How the data is structured and exposed
 
-- **Tier:** Editable config. In the type model (`app/server/src/core/surface.ts`) agents are the
-  `agent` `SurfaceKind`, pinned `SURFACE_TIER.agent = "EditableConfig"`. (Their *memory* is a separate
-  `agent-memory` kind, `RuntimeClaudeWritten`.)
-- **Effect timing:** **live** — agents live-reload; the next delegation uses the new definition.
-- **Toggle:** **there is no `agentOverrides`** (confirmed: no such key in the 2.1.215 binary). Disable
-  via **`permissions.deny: ["Agent(<name>)"]`** — clean, reversible, per-scope, 2-state (works for
-  built-ins too: `Agent(Explore)`). A user can also **override** a plugin agent by defining a
-  same-named one at project/personal scope (project > personal > plugin).
+The scanner discovers agents today; the read model, the deny-based toggle, and the API route are all
+still unbuilt — so the structure below is "what exists on the read path plus the shapes the write
+path will reuse."
 
 ### The scanner (TypeScript)
 
@@ -170,6 +165,21 @@ Disable-lever inventory (`../formats/agents.md` §8, best first): `permissions.d
 delegation) · `CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS=1` (built-in Explore/Plan) ·
 `CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS=1` (all built-ins; SDK) · disable the owning plugin (only
 lever for plugin agents, all-or-nothing) · move the file (destructive fallback).
+
+## How ccstack handles it
+
+- **Tier:** Editable config. In the type model (`surface.ts`) agents are the `agent` `SurfaceKind`,
+  pinned `SURFACE_TIER.agent = "EditableConfig"`. (Their *memory* is a separate `agent-memory` kind,
+  `RuntimeClaudeWritten` — display only.)
+- **Effect timing:** **live** — agents live-reload; the next delegation uses the new definition.
+- **Toggle:** **there is no `agentOverrides`** (confirmed: no such key in the 2.1.215 binary). Disable
+  via **`permissions.deny: ["Agent(<name>)"]`** — clean, reversible, per-scope, 2-state (works for
+  built-ins too: `Agent(Explore)`). A user can also **override** a plugin agent by defining a
+  same-named one at project/personal scope (project > personal > plugin).
+- **Reads:** recursive `**/*.md` scan today keyed on file basename; a real read model must re-key on
+  the frontmatter `name`, compute the memory-widened effective tool list, and detect duplicate names.
+- **Writes:** none built. When built, `permissions.deny` writes go through the generic dry-run/apply
+  engine, and a rename must grep for the old `name` across all scopes first.
 
 ## Honest constraints
 
@@ -217,11 +227,13 @@ lever for plugin agents, all-or-nothing) · move the file (destructive fallback)
 
 ## Build status
 
-**Researched, not built.** Nav shows **Agents** as a row (1 personal agent on this machine; 76 files
-across all scopes); only Skills has a real screen. The scanner discovers agents recursively as
-`Surface<"agent">` today, but there is no agent read model (no `name`-keyed index, no
-effective-tools/memory-widening computation, no collision detector), no `permissions.deny` write
-module, and no `/api/agents` route or UI.
+**Surface type model + scanner discovery only — no read model, no routes, no UI.** Nav shows
+**Agents** as a row (1 personal agent on this machine; 76 files across all scopes); only Skills has a
+real screen. What exists: the `agent` `SurfaceKind` + tier in `surface.ts`, and `scanAgents()`
+producing `Surface<"agent">` (recursive, keyed on file basename). What is **absent**: any agent read
+model (no `name`-keyed index, no effective-tools/memory-widening computation, no duplicate-name
+detector), any `permissions.deny` write module, and any `/api/agents` route or UI. The `/agents`
+wizard's removal in 2.1.198 means this editor fills a real gap.
 
 ## Source
 
