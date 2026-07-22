@@ -13,12 +13,23 @@ import type { InstalledPluginEntry } from "./skills";
  * bookkeeping, not something ccstack writes — read-only, matching every other surface here.
  */
 
-interface InstalledPluginsFile {
-  version: number;
-  plugins: Record<string, Array<{ scope: string; installPath: string; version: string }>>;
+export interface InstalledPluginRecord {
+  scope: "user" | "project" | "local" | "managed" | string;
+  installPath: string;
+  version: string;
+  installedAt?: string;
+  lastUpdated?: string;
+  gitCommitSha?: string;
+  projectPath?: string;
+  [key: string]: unknown;
 }
 
-function readInstalledPluginsFile(userDir: string): InstalledPluginsFile | undefined {
+export interface InstalledPluginsFile {
+  version: number;
+  plugins: Record<string, InstalledPluginRecord[]>;
+}
+
+export function readInstalledPluginsFile(userDir: string): InstalledPluginsFile | undefined {
   const path = join(userDir, "plugins", "installed_plugins.json");
   if (!existsSync(path)) return undefined;
   try {

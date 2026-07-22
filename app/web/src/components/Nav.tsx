@@ -27,10 +27,12 @@ import { ScopeSelector } from "./ScopeSelector";
 export function Nav({
   activeLabel = "Skills",
   counts = {},
+  onSelect,
 }: {
   activeLabel?: string;
   /** Live counts by nav label. A surface with no entry shows no count rather than a stale one. */
   counts?: Record<string, number>;
+  onSelect?: (label: string) => void;
 }) {
   return (
     <nav
@@ -47,7 +49,7 @@ export function Nav({
 
       <ScopeSelector />
 
-      <NavGroups activeLabel={activeLabel} counts={counts} />
+      <NavGroups activeLabel={activeLabel} counts={counts} onSelect={onSelect} />
     </nav>
   );
 }
@@ -61,9 +63,11 @@ export function Nav({
 export function CompactNav({
   activeLabel = "Skills",
   counts = {},
+  onSelect,
 }: {
   activeLabel?: string;
   counts?: Record<string, number>;
+  onSelect?: (label: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [restoreFocusOnClose, setRestoreFocusOnClose] = useState(true);
@@ -137,7 +141,14 @@ export function CompactNav({
                   </button>
                 </div>
                 <nav aria-label="Application" className="min-h-0 flex-1 overflow-y-auto p-3">
-                  <NavGroups activeLabel={activeLabel} counts={counts} />
+                  <NavGroups
+                    activeLabel={activeLabel}
+                    counts={counts}
+                    onSelect={(label) => {
+                      setOpen(false);
+                      onSelect?.(label);
+                    }}
+                  />
                 </nav>
               </div>
             </div>,
@@ -151,9 +162,11 @@ export function CompactNav({
 function NavGroups({
   activeLabel,
   counts,
+  onSelect,
 }: {
   activeLabel: string;
   counts: Record<string, number>;
+  onSelect?: (label: string) => void;
 }) {
   return (
     <>
@@ -171,12 +184,9 @@ function NavGroups({
             {group.heading}
           </div>
           <div className="flex flex-col gap-px">
-            {group.items.map((item) => (
-              <div
-                key={item.label}
-                aria-current={item.label === activeLabel ? "page" : undefined}
-                aria-disabled={item.label === activeLabel ? undefined : true}
-                className={[
+            {group.items.map((item) => {
+              const implemented = item.label === "Skills" || item.label === "Plugins";
+              const className = [
                   "relative flex h-[30px] items-center gap-2 rounded-control px-2.5 text-ui",
                   // Active: bg-active + a 2px left bar, per `.navlist a.active` in the
                   // reference render. The bar is what makes the current section findable
@@ -186,25 +196,36 @@ function NavGroups({
                     : "text-text-muted",
                   item.locked ? "text-text-faint" : "",
                   item.empty && item.label !== activeLabel ? "text-text-faint" : "",
+                  implemented && item.label !== activeLabel ? "hover:bg-bg-hover hover:text-text" : "",
                 ]
                   .filter(Boolean)
-                  .join(" ")}
-              >
-                {item.label}
-                {item.locked ? (
-                  <span className="ml-auto rounded border border-border px-1.5 text-xs text-text-faint">
-                    locked
-                  </span>
-                ) : counts[item.label] !== undefined || item.count !== undefined || item.empty ? (
-                  // Sans + tabular-nums, matching `.navlist .n` in the reference. Mono is
-                  // reserved for machine text (paths, keys, keybinds) — a count is not that.
-                  // A live count (from a landed read unit) wins over the static config.
-                  <span className="ml-auto text-xs tabular-nums text-text-faint">
-                    {counts[item.label] ?? (item.empty ? 0 : item.count)}
-                  </span>
-                ) : null}
-              </div>
-            ))}
+                  .join(" ");
+              const content = (
+                <>
+                  {item.label}
+                  {item.locked ? (
+                    <span className="ml-auto rounded border border-border px-1.5 text-xs text-text-faint">locked</span>
+                  ) : counts[item.label] !== undefined || item.count !== undefined || item.empty ? (
+                    <span className="ml-auto text-xs tabular-nums text-text-faint">
+                      {counts[item.label] ?? (item.empty ? 0 : item.count)}
+                    </span>
+                  ) : null}
+                </>
+              );
+              return implemented ? (
+                <button
+                  key={item.label}
+                  type="button"
+                  aria-current={item.label === activeLabel ? "page" : undefined}
+                  onClick={() => onSelect?.(item.label)}
+                  className={`${className} w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus`}
+                >
+                  {content}
+                </button>
+              ) : (
+                <div key={item.label} aria-disabled="true" className={className}>{content}</div>
+              );
+            })}
           </div>
         </div>
       ))}

@@ -54,15 +54,25 @@ export function computeSkillSourceDisableDiff(
 export function computePluginEnablementDiff(input: {
   target: SkillOverrideTarget;
   pluginId: string;
-  enabled: boolean;
+  enabled?: boolean;
+  state?: "enabled" | "disabled" | "inherit";
+  /** Dependency-aware routes may change an ordered closure in the same reviewed diff. */
+  pluginIds?: string[];
   /** Qualified plugin skills currently backed by user shadows. A disabled plugin must also
    * turn these off because Claude loads user skills independently of enabledPlugins. */
   shadowedSkillNames?: string[];
 }): Diff {
   const path = settingsPathForScope(input.target);
   const before = readCurrentOrEmpty(path);
-  let after = setJSONPath(before, ["enabledPlugins", input.pluginId], input.enabled);
-  if (!input.enabled) {
+  const state = input.state ?? (input.enabled === false ? "disabled" : "enabled");
+  const pluginIds = [...new Set(input.pluginIds ?? [input.pluginId])];
+  let after = before;
+  for (const pluginId of pluginIds) {
+    after = state === "inherit"
+      ? deleteJSONPath(after, ["enabledPlugins", pluginId])
+      : setJSONPath(after, ["enabledPlugins", pluginId], state === "enabled");
+  }
+  if (state === "disabled") {
     for (const name of new Set(input.shadowedSkillNames ?? [])) {
       after = setJSONPath(after, ["skillOverrides", name], "off");
     }
@@ -71,7 +81,9 @@ export function computePluginEnablementDiff(input: {
   return computeFileDiff({
     path,
     after,
-    summary: `${input.enabled ? "Enable" : "Disable"} plugin '${input.pluginId}'`,
+    summary: state === "inherit"
+      ? `Use inherited state for plugin '${input.pluginId}'`
+      : `${state === "enabled" ? "Enable" : "Disable"} ${pluginIds.length === 1 ? "plugin" : `${pluginIds.length} plugins`} '${input.pluginId}'`,
   });
 }
 

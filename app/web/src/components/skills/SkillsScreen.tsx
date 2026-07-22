@@ -29,6 +29,7 @@ export function SkillsScreen({
   onSelectionChange,
   onToastRequest,
   panelCollapsed = false,
+  onNavigate,
 }: {
   /** Lets App.tsx know whether to render the third grid column. */
   onSelectionChange: (hasSelection: boolean) => void;
@@ -39,6 +40,7 @@ export function SkillsScreen({
   /** ⌘\ toggles this in App.tsx (item 4) — collapsing hides the panel WITHOUT clearing the
    * selection, so re-expanding restores the same row's panel rather than losing context. */
   panelCollapsed?: boolean;
+  onNavigate: (label: string) => void;
 }) {
   const { data: skills, isLoading, isError } = useSkills();
   const { toggleOnOff, setState } = useSkillOverrideToggle(onToastRequest);
@@ -202,7 +204,7 @@ export function SkillsScreen({
       <main className="skills-main col-start-2 row-start-1 min-w-0 overflow-y-auto px-8 pb-6 pt-5 max-[1100px]:col-start-1 max-[700px]:px-4">
         <div className="skills-page-header mb-1 flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
-            <CompactNav activeLabel="Skills" counts={{ Skills: all.length }} />
+            <CompactNav activeLabel="Skills" counts={{ Skills: all.length }} onSelect={onNavigate} />
             <h1 className="shrink-0 text-page font-semibold tracking-tight text-text">Skills</h1>
             {skills ? (
               <span className="mt-0.5 min-w-0 whitespace-nowrap text-ui tabular-nums text-text-faint">

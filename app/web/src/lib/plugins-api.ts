@@ -1,0 +1,159 @@
+import type { ProvenanceSource, Diff, ApplyResult, SkillOverrideScope } from "./skills-api";
+
+export interface PluginInstallRecord {
+  scope: string;
+  installPath: string;
+  version: string;
+  installedAt?: string;
+  lastUpdated?: string;
+  gitCommitSha?: string;
+  projectPath?: string;
+}
+
+export interface PluginComponentSummary {
+  skills: number;
+  commands: number;
+  agents: number;
+  hooks: number;
+  mcpServers: number;
+  lspServers: number;
+  monitors: number;
+  channels: number;
+  themes: number;
+  outputStyles: number;
+}
+
+export interface PluginEnablementTier {
+  source: ProvenanceSource;
+  state: "enabled" | "disabled";
+  isWinner: boolean;
+}
+
+export interface PluginListItem {
+  id: string;
+  name: string;
+  marketplace: string;
+  displayName: string;
+  description?: string;
+  version: string;
+  versionKind: "pinned" | "unversioned" | "not-installed";
+  shortCommit?: string;
+  installs: PluginInstallRecord[];
+  installed: boolean;
+  availableInProject: boolean;
+  marketplaceKnown: boolean;
+  orphanReason?: "not-installed" | "unknown-marketplace";
+  configuredState: "enabled" | "disabled" | "no-opinion";
+  effectiveEnabled: boolean;
+  defaultEnabled: boolean;
+  winningSource?: ProvenanceSource;
+  perTier: PluginEnablementTier[];
+  components: PluginComponentSummary;
+  dependencies: string[];
+  reverseDependents: string[];
+  manifestPath?: string;
+  installPath?: string;
+  risks: Array<"hooks" | "mcp" | "monitors" | "channels">;
+}
+
+export type PluginWriteState = "enabled" | "disabled" | "inherit";
+
+export interface PluginChangePreview {
+  diff: Diff;
+  affectedPluginIds: string[];
+  warnings: string[];
+}
+
+export class PluginChangeBlockedError extends Error {
+  constructor(
+    message: string,
+    readonly code: string,
+    readonly details: { dependents?: string[]; closure?: string[]; missing?: string[] },
+  ) {
+    super(message);
+    this.name = "PluginChangeBlockedError";
+  }
+}
+
+function withQuery(path: string, params: Record<string, string | undefined>): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) if (value) query.set(key, value);
+  const suffix = query.toString();
+  return suffix ? `${path}?${suffix}` : path;
+}
+
+export async function fetchPlugins(opts: { projectDir?: string } = {}): Promise<PluginListItem[]> {
+  const res = await fetch(withQuery("/api/plugins", { projectDir: opts.projectDir }));
+  if (!res.ok) throw new Error(`GET /api/plugins failed: ${res.status}`);
+  const body = (await res.json()) as { plugins: PluginListItem[] };
+  return body.plugins;
+}
+
+export async function dryRunPluginState(
+  pluginId: string,
+  state: PluginWriteState,
+  opts: { scope: SkillOverrideScope; projectDir?: string; cascade?: boolean },
+): Promise<PluginChangePreview> {
+  const res = await fetch(
+    withQuery(`/api/plugins/${encodeURIComponent(pluginId)}/enablement/diff`, {
+      projectDir: opts.projectDir,
+    }),
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ state, scope: opts.scope, cascade: opts.cascade }),
+    },
+  );
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({})) as {
+      error?: string;
+      code?: string;
+      dependents?: string[];
+      closure?: string[];
+      missing?: string[];
+    };
+    if (body.code) {
+      throw new PluginChangeBlockedError(
+        body.error ?? `Plugin change blocked: ${res.status}`,
+        body.code,
+        { dependents: body.dependents, closure: body.closure, missing: body.missing },
+      );
+    }
+    throw new Error(body.error ?? `Plugin dry-run failed: ${res.status}`);
+  }
+  return (await res.json()) as PluginChangePreview;
+}
+
+export async function applyPluginState(
+  pluginId: string,
+  diff: Diff,
+  opts: { scope: SkillOverrideScope; projectDir?: string },
+): Promise<ApplyResult> {
+  const res = await fetch(
+    withQuery(`/api/plugins/${encodeURIComponent(pluginId)}/enablement/apply`, {
+      scope: opts.scope,
+      projectDir: opts.projectDir,
+    }),
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ diff }),
+    },
+  );
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({})) as { error?: string };
+    throw new Error(body.error ?? `Plugin apply failed: ${res.status}`);
+  }
+  return ((await res.json()) as { result: ApplyResult }).result;
+}
+
+export function provenanceLabel(source: ProvenanceSource | undefined): string {
+  switch (source) {
+    case "policySettings": return "Managed policy";
+    case "flagSettings": return "Session flag";
+    case "localSettings": return "Local project";
+    case "projectSettings": return "Project";
+    case "userSettings": return "Global";
+    default: return "Default";
+  }
+}

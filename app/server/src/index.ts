@@ -4,7 +4,8 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { resolveConfigRoot } from "./core/config-root";
 import { buildSettingsSources } from "./core/settings-sources";
-import { isInstalledPlugin, listEffectivelyEnabledPlugins } from "./core/installed-plugins";
+import { listEffectivelyEnabledPlugins } from "./core/installed-plugins";
+import { listPlugins, pluginDisableClosure, pluginEnableClosure } from "./core/plugins";
 import { listSkills } from "./core/skills";
 import type { SkillListItem, SkillOverrideState } from "./core/skills";
 import {
@@ -77,6 +78,14 @@ export function createApp(opts: ServerOptions) {
       if (error instanceof ProjectContextError) return c.json({ error: error.message }, 400);
       throw error;
     }
+  });
+
+  app.get("/api/plugins", (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    return c.json({
+      plugins: listPlugins({ userDir: configRoot.path, projectDir, settingsSources }),
+    });
   });
 
   app.post("/api/project-context/pick", async (c) => {
@@ -488,46 +497,152 @@ export function createApp(opts: ServerOptions) {
 
   app.post("/api/plugins/:id/enablement/diff", async (c) => {
     const pluginId = c.req.param("id");
-    if (!isInstalledPlugin(configRoot.path, pluginId)) {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const body = (await c.req.json().catch(() => ({}))) as {
+      enabled?: unknown;
+      state?: unknown;
+      scope?: string;
+      cascade?: unknown;
+    };
+    const state = body.state === "enabled" || body.state === "disabled" || body.state === "inherit"
+      ? body.state
+      : typeof body.enabled === "boolean"
+        ? body.enabled ? "enabled" : "disabled"
+        : undefined;
+    if (!state) return c.json({ error: "state must be enabled, disabled, or inherit" }, 400);
+    const scope = parseScope(body.scope) ?? "user";
+    if ((scope === "project" || scope === "local") && !projectDir) {
+      return c.json({ error: `${scope} scope requires ?projectDir=` }, 400);
+    }
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const plugins = listPlugins({ userDir: configRoot.path, projectDir, settingsSources });
+    const plugin = plugins.find((item) => item.id === pluginId);
+    if (!plugin || (state !== "inherit" && (!plugin.installed || !plugin.availableInProject))) {
       return c.json({ error: "plugin not found" }, 404);
     }
-    const body = (await c.req.json().catch(() => ({}))) as { enabled?: unknown };
-    if (typeof body.enabled !== "boolean") {
-      return c.json({ error: "enabled must be a boolean" }, 400);
+
+    let affectedPluginIds = [pluginId];
+    const warnings: string[] = [];
+    if (state === "disabled") {
+      const closure = pluginDisableClosure(plugins, pluginId);
+      const dependents = closure.filter((id) => id !== pluginId);
+      if (dependents.length > 0 && body.cascade !== true) {
+        return c.json({
+          error: `${pluginId} is still required by ${dependents.join(", ")}`,
+          code: "reverse-dependency",
+          dependents,
+          closure,
+        }, 409);
+      }
+      affectedPluginIds = body.cascade === true ? closure : [pluginId];
+      if (dependents.length > 0) warnings.push(`Also disables ${dependents.join(", ")}.`);
+    } else if (state === "enabled") {
+      const closure = pluginEnableClosure(plugins, pluginId);
+      if (closure.missing.length > 0) {
+        return c.json({
+          error: `${pluginId} needs plugins that are not installed: ${closure.missing.join(", ")}`,
+          code: "dependency-missing",
+          missing: closure.missing,
+        }, 409);
+      }
+      affectedPluginIds = closure.ordered;
+      const dependencies = affectedPluginIds.filter((id) => id !== pluginId);
+      if (dependencies.length > 0) {
+        warnings.push(`Also writes an explicit enabled state for ${dependencies.join(", ")}.`);
+      }
     }
-    const settingsSources = buildSettingsSources({ userDir: configRoot.path });
+
     const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
     const pluginSkills = listSkills({
       userDir: configRoot.path,
+      projectDir,
       installedPlugins,
       settingsSources,
     }).filter(
       (item) =>
         item.source.kind === "plugin" &&
-        item.source.pluginId === pluginId &&
+        affectedPluginIds.includes(item.source.pluginId) &&
         item.pluginControl?.kind !== "native",
     );
     const diff = computePluginEnablementDiff({
-      target: { scope: "user", scopeDir: configRoot.path },
+      target: {
+        scope,
+        scopeDir: scope === "user" ? configRoot.path : projectDir!,
+      },
       pluginId,
-      enabled: body.enabled,
+      state,
+      pluginIds: affectedPluginIds,
       shadowedSkillNames: pluginSkills.map((item) => item.invocationName),
     });
-    return c.json({ diff });
+    return c.json({ diff, affectedPluginIds, warnings });
   });
 
   app.post("/api/plugins/:id/enablement/apply", async (c) => {
     const pluginId = c.req.param("id");
-    if (!isInstalledPlugin(configRoot.path, pluginId)) {
-      return c.json({ error: "plugin not found" }, 404);
+    const projectDir = c.req.query("projectDir") || undefined;
+    const scope = parseScope(c.req.query("scope")) ?? "user";
+    if ((scope === "project" || scope === "local") && !projectDir) {
+      return c.json({ error: `${scope} scope requires ?projectDir=` }, 400);
     }
     const body = (await c.req.json().catch(() => ({}))) as { diff?: Diff };
     if (!body.diff || !Array.isArray(body.diff.files)) {
       return c.json({ error: "missing diff in request body" }, 400);
     }
-    const expectedPath = settingsPathForScope({ scope: "user", scopeDir: configRoot.path });
+    const expectedPath = settingsPathForScope({
+      scope,
+      scopeDir: scope === "user" ? configRoot.path : projectDir!,
+    });
     if (body.diff.files.length !== 1 || body.diff.files.some((file) => file.path !== expectedPath)) {
       return c.json({ error: "diff targets an unexpected path for this plugin" }, 400);
+    }
+
+    // Applying a hand-crafted settings diff must not bypass the dependency guard that protects
+    // the dry-run route. Recompute effective state with the proposed file and reject any state
+    // where an enabled plugin would be left depending on a disabled one.
+    const currentSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const beforePlugins = listPlugins({
+      userDir: configRoot.path,
+      projectDir,
+      settingsSources: currentSources,
+    });
+    const proposedText = body.diff.files[0]?.after;
+    const parseResult = proposedText === undefined ? { value: {}, errors: [] } : tolerantParseJSON(proposedText);
+    if (parseResult.errors.length > 0) {
+      return c.json({ error: "plugin diff does not contain valid JSON settings" }, 400);
+    }
+    const parsed = parseResult.value;
+    if (parsed !== undefined && (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))) {
+      return c.json({ error: "plugin diff does not contain a settings object" }, 400);
+    }
+    const sourceName = scope === "user" ? "userSettings" : scope === "project" ? "projectSettings" : "localSettings";
+    const proposedSources = currentSources.filter((entry) => entry.source !== sourceName);
+    proposedSources.push({ source: sourceName, value: (parsed ?? {}) as Record<string, unknown> });
+    const afterPlugins = listPlugins({
+      userDir: configRoot.path,
+      projectDir,
+      settingsSources: proposedSources,
+    });
+    const beforeById = new Map(beforePlugins.map((item) => [item.id, item]));
+    const afterById = new Map(afterPlugins.map((item) => [item.id, item]));
+    for (const dependent of afterPlugins.filter((item) => item.effectiveEnabled)) {
+      const broken = dependent.dependencies.filter((dependency) => !afterById.get(dependency)?.effectiveEnabled);
+      const existingBroken = new Set(
+        beforeById.get(dependent.id)?.effectiveEnabled
+          ? dependent.dependencies.filter((dependency) => !beforeById.get(dependency)?.effectiveEnabled)
+          : [],
+      );
+      const introduced = broken.filter((dependency) => !existingBroken.has(dependency));
+      if (introduced.length > 0) {
+        return c.json({
+          error: `${dependent.id} would be left enabled with disabled dependencies: ${introduced.join(", ")}`,
+          code: "reverse-dependency",
+          dependents: [dependent.id],
+        }, 409);
+      }
+    }
+
+    if (!beforePlugins.some((item) => item.id === pluginId) && !afterPlugins.some((item) => item.id === pluginId)) {
+      return c.json({ error: "plugin not found" }, 404);
     }
 
     return c.json({ result: applySkillSourceControlDiff(body.diff) });

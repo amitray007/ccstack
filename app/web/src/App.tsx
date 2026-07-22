@@ -4,6 +4,10 @@ import { SkillsScreen } from "./components/skills/SkillsScreen";
 import { UndoToast, type UndoToastState } from "./components/skills/UndoToast";
 import { useSkills } from "./hooks/useSkills";
 import { useAppScope } from "./contexts/ScopeContext";
+import { PluginsScreen } from "./components/plugins/PluginsScreen";
+import { usePlugins } from "./hooks/usePlugins";
+
+type ImplementedSurface = "Skills" | "Plugins";
 
 /**
  * App frame — a full-viewport grid, matching docs/render-skills.html on wide screens:
@@ -28,13 +32,26 @@ export function App() {
   const [hasSelection, setHasSelection] = useState(false);
   const [toast, setToast] = useState<UndoToastState | null>(null);
   const [panelCollapsed, setPanelCollapsed] = useState(false);
+  const [activeSurface, setActiveSurface] = useState<ImplementedSurface>("Skills");
 
   // Live nav counts. Only surfaces with a real read model contribute one; the rest stay
   // countless rather than showing a hardcoded number the app cannot stand behind. Each
   // read-path unit wires its own count as it lands. TanStack Query dedupes this with
   // SkillsScreen's identical query, so it costs no extra request.
   const { data: skills } = useSkills();
-  const navCounts: Record<string, number> = skills ? { Skills: skills.length } : {};
+  const { data: plugins } = usePlugins();
+  const navCounts: Record<string, number> = {
+    ...(skills ? { Skills: skills.length } : {}),
+    ...(plugins ? { Plugins: plugins.filter((item) => item.installed).length } : {}),
+  };
+
+  function navigate(label: string) {
+    if (label !== "Skills" && label !== "Plugins") return;
+    setHasSelection(false);
+    setPanelCollapsed(false);
+    setToast(null);
+    setActiveSurface(label);
+  }
 
   // ⌘\ (or Ctrl+\) collapses/expands the panel — item 4 of the unit brief. Collapsing does
   // not clear the selection (so re-expanding restores the same panel); it just hides column 3.
@@ -59,14 +76,24 @@ export function App() {
           : "grid-cols-[240px_minmax(0,1fr)] max-[1100px]:grid-cols-[minmax(0,1fr)]"
       }`}
     >
-      <Nav activeLabel="Skills" counts={navCounts} />
+      <Nav activeLabel={activeSurface} counts={navCounts} onSelect={navigate} />
 
-      <SkillsScreen
-        key={scopeKey}
-        onSelectionChange={setHasSelection}
-        onToastRequest={setToast}
-        panelCollapsed={panelCollapsed}
-      />
+      {activeSurface === "Skills" ? (
+        <SkillsScreen
+          key={`skills:${scopeKey}`}
+          onSelectionChange={setHasSelection}
+          onToastRequest={setToast}
+          panelCollapsed={panelCollapsed}
+          onNavigate={navigate}
+        />
+      ) : (
+        <PluginsScreen
+          key={`plugins:${scopeKey}`}
+          onSelectionChange={setHasSelection}
+          onToastRequest={setToast}
+          onNavigate={navigate}
+        />
+      )}
 
       <div
         data-hairline-top
@@ -76,9 +103,11 @@ export function App() {
           {scope.kind === "user" ? "Global scope" : `${scope.label} · Project scope`}
         </span>
         <div className="ml-auto flex gap-3.5">
-          <span className="max-[700px]:hidden">
-            <b className="font-mono text-[11px] font-normal text-text-muted">j/k</b> navigate
-          </span>
+          {activeSurface === "Skills" ? (
+            <span className="max-[700px]:hidden">
+              <b className="font-mono text-[11px] font-normal text-text-muted">j/k</b> navigate
+            </span>
+          ) : null}
           <span className="max-[820px]:hidden">
             <b className="font-mono text-[11px] font-normal text-text-muted">space</b> toggle
           </span>

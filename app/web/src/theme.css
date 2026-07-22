@@ -146,6 +146,10 @@ body {
   container-type: inline-size;
 }
 
+.plugins-main {
+  container-type: inline-size;
+}
+
 /* The full rail's primary context control should not collapse to its 20px line box. */
 .scope-trigger {
   height: 36px;
@@ -155,38 +159,74 @@ body {
   grid-template-columns: 44px minmax(0, 1fr) 44px 32px;
 }
 
+.plugin-grid {
+  grid-template-columns: 44px minmax(220px, 1fr) 90px 100px 110px 20px;
+}
+
 @container (max-width: 900px) {
-  .skills-page-header {
+  .skills-page-header,
+  .plugins-page-header {
     align-items: stretch;
     flex-wrap: wrap;
   }
 
-  .skills-header-actions {
+  .skills-header-actions,
+  .plugins-header-actions {
     width: 100%;
   }
 
-  .skills-search {
+  .skills-search,
+  .plugins-search {
     flex: 1 1 auto;
     width: auto;
+  }
+
+  .plugin-grid {
+    grid-template-columns: 44px minmax(180px, 1fr) 90px 110px 20px;
+  }
+
+  .plugin-install-column {
+    display: none;
   }
 }
 
 @container (max-width: 560px) {
-  .skills-header-actions {
+  .skills-header-actions,
+  .plugins-header-actions {
     flex-wrap: wrap;
   }
 
-  .skills-search {
+  .skills-search,
+  .plugins-search {
     order: 3;
     flex-basis: 100%;
   }
 
-  .skills-summary-detail {
+  .skills-summary-detail,
+  .plugins-summary-detail {
     display: none;
   }
 
   .skill-grid {
     grid-template-columns: 44px minmax(0, 1fr) 40px 32px;
+  }
+
+  .plugin-grid {
+    grid-template-columns: 44px minmax(0, 1fr) 92px 20px;
+  }
+
+  .plugin-version-column {
+    display: none;
+  }
+}
+
+@container (max-width: 420px) {
+  .plugin-grid {
+    grid-template-columns: 44px minmax(0, 1fr) 20px;
+  }
+
+  .plugin-state-column {
+    display: none;
   }
 }
 
