@@ -4,6 +4,7 @@ import type {
   EffectiveSkillOverride,
   SkillFrontmatterView,
   SkillOverrideState,
+  SkillOverrideScope,
   SkillSource,
 } from "./skills-api";
 
@@ -74,6 +75,82 @@ export async function applyCommandContent(path: string, diff: Diff, projectDir?:
     body: JSON.stringify({ diff }),
   });
   if (!response.ok) throw new Error(await errorMessage(response, `Could not save command (${response.status}).`));
+  return ((await response.json()) as { result: ApplyResult }).result;
+}
+
+export async function toggleCommandOverride(
+  path: string,
+  opts: { state?: SkillOverrideState; remove?: boolean; scope?: SkillOverrideScope; projectDir?: string },
+): Promise<ApplyResult> {
+  const dryRun = await fetch(withQuery(`/api/commands/${encodeURIComponent(path)}/skill-override/diff`, {
+    projectDir: opts.projectDir,
+  }), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(opts),
+  });
+  if (!dryRun.ok) throw new Error(await errorMessage(dryRun, `Could not check command state (${dryRun.status}).`));
+  const { diff } = (await dryRun.json()) as { diff: Diff };
+  const applied = await fetch(withQuery(`/api/commands/${encodeURIComponent(path)}/skill-override/apply`, {
+    scope: opts.scope,
+    projectDir: opts.projectDir,
+  }), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ diff }),
+  });
+  if (!applied.ok) throw new Error(await errorMessage(applied, `Could not update command state (${applied.status}).`));
+  return ((await applied.json()) as { result: ApplyResult }).result;
+}
+
+export async function dryRunCommandSourceState(
+  sourceKey: string,
+  enabled: boolean,
+  opts: { scope?: SkillOverrideScope; projectDir?: string },
+): Promise<{ diff: Diff; affectedCount: number }> {
+  const response = await fetch(withQuery(`/api/command-sources/${encodeURIComponent(sourceKey)}/state/diff`, {
+    projectDir: opts.projectDir,
+  }), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ enabled, scope: opts.scope }),
+  });
+  if (!response.ok) throw new Error(await errorMessage(response, `Could not check command group state (${response.status}).`));
+  return (await response.json()) as { diff: Diff; affectedCount: number };
+}
+
+export async function applyCommandSourceState(
+  sourceKey: string,
+  diff: Diff,
+  opts: { scope?: SkillOverrideScope; projectDir?: string },
+): Promise<ApplyResult> {
+  const response = await fetch(withQuery(`/api/command-sources/${encodeURIComponent(sourceKey)}/state/apply`, {
+    scope: opts.scope,
+    projectDir: opts.projectDir,
+  }), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ diff }),
+  });
+  if (!response.ok) throw new Error(await errorMessage(response, `Could not update command group (${response.status}).`));
+  return ((await response.json()) as { result: ApplyResult }).result;
+}
+
+export async function dryRunDeleteCommand(path: string, projectDir?: string): Promise<Diff> {
+  const response = await fetch(withQuery(`/api/commands/${encodeURIComponent(path)}/delete/diff`, { projectDir }), {
+    method: "POST",
+  });
+  if (!response.ok) throw new Error(await errorMessage(response, `Could not check command deletion (${response.status}).`));
+  return ((await response.json()) as { diff: Diff }).diff;
+}
+
+export async function applyDeleteCommand(path: string, diff: Diff, projectDir?: string): Promise<ApplyResult> {
+  const response = await fetch(withQuery(`/api/commands/${encodeURIComponent(path)}/delete/apply`, { projectDir }), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ diff }),
+  });
+  if (!response.ok) throw new Error(await errorMessage(response, `Could not delete command (${response.status}).`));
   return ((await response.json()) as { result: ApplyResult }).result;
 }
 

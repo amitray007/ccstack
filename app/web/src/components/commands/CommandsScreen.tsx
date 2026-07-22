@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronDown } from "lucide-react";
 import { useCommands } from "../../hooks/useCommands";
+import { useCommandControls } from "../../hooks/useCommandControls";
 import { useSkillsKeyboard } from "../../hooks/useSkillsKeyboard";
 import type { CommandListItem } from "../../lib/commands-api";
 import { sourceGroupKey, sourceLabel } from "../../lib/skills-api";
 import { rovingSkillPath } from "../../lib/skill-row-focus";
+import { isSkillOverrideEnabled } from "../../lib/skill-state";
 import { CompactNav } from "../Nav";
 import { ScopeSelector } from "../ScopeSelector";
+import type { UndoToastState } from "../skills/UndoToast";
 import { CommandDetailPanel } from "./CommandDetailPanel";
 import { CommandRow } from "./CommandRow";
+import { CommandSectionHeader } from "./CommandSectionHeader";
 
-interface CommandSection { key: string; heading: string; items: CommandListItem[] }
+interface CommandSection { key: string; heading: string; items: CommandListItem[]; pluginOwned: boolean }
 
 function buildSections(commands: CommandListItem[]): CommandSection[] {
   const sections = new Map<string, CommandSection>();
@@ -18,17 +21,19 @@ function buildSections(commands: CommandListItem[]): CommandSection[] {
     const key = sourceGroupKey(command.source);
     const existing = sections.get(key);
     if (existing) existing.items.push(command);
-    else sections.set(key, { key, heading: sourceLabel(command.source), items: [command] });
+    else sections.set(key, { key, heading: sourceLabel(command.source), items: [command], pluginOwned: command.isPluginCommand });
   }
   return [...sections.values()];
 }
 
-export function CommandsScreen({ onSelectionChange, panelCollapsed = false, onNavigate }: {
+export function CommandsScreen({ onSelectionChange, onToastRequest, panelCollapsed = false, onNavigate }: {
   onSelectionChange: (hasSelection: boolean) => void;
+  onToastRequest: (toast: UndoToastState | null) => void;
   panelCollapsed?: boolean;
   onNavigate: (label: string) => void;
 }) {
   const { data: commands, isLoading, isError } = useCommands();
+  const { toggleOnOff, setSourceEnabled } = useCommandControls(onToastRequest);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [focusedPath, setFocusedPath] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -44,6 +49,7 @@ export function CommandsScreen({ onSelectionChange, panelCollapsed = false, onNa
       || command.surface.path.toLowerCase().includes(needle));
   }, [all, query]);
   const sections = useMemo(() => buildSections(filtered), [filtered]);
+  const allSections = useMemo(() => buildSections(all), [all]);
   const rovingPath = rovingSkillPath(focusedPath, filtered.map((command) => command.surface.path));
   const selected = filtered.find((command) => command.surface.path === selectedPath) ?? null;
 
@@ -74,8 +80,10 @@ export function CommandsScreen({ onSelectionChange, panelCollapsed = false, onNa
       select(null);
       requestAnimationFrame(() => rowRefs.current.get(path)?.focus());
     },
-    // Namespaced skillOverrides behavior still needs direct Claude Code verification.
-    onToggle: () => {},
+    onToggle: (path) => {
+      const command = filtered.find((item) => item.surface.path === path);
+      if (command && !command.isPluginCommand) void toggleOnOff(command);
+    },
     onFocusSearch: () => searchRef.current?.focus(),
     isSearchFocused: () => document.activeElement === searchRef.current,
   });
@@ -101,32 +109,33 @@ export function CommandsScreen({ onSelectionChange, panelCollapsed = false, onNa
           </div>
         </div>
         <p className="mb-4 mt-0.5 text-xs text-text-faint">
-          Legacy <span className="font-mono">.claude/commands</span> files remain supported. Content edits apply live.
+          Command state and content changes apply live. Plugin commands follow whole-plugin enablement.
         </p>
 
         {isLoading ? <Message>Loading commands…</Message>
           : isError ? <Message danger>Could not load commands.</Message>
           : filtered.length === 0 ? <Message>{query.trim() ? "No commands match your search." : "No command files exist in this scope yet."}</Message>
           : <div className="space-y-4" aria-label="Command sources">
-              {sections.map((section) => (
-                <section key={section.key} aria-label={`${section.heading} commands`} className="overflow-clip rounded-panel border border-border-subtle bg-bg-raised">
-                  <div className="flex min-h-11 items-center gap-3 border-b border-border-subtle px-3">
-                    <ChevronDown size={14} className="text-text-faint" aria-hidden="true" />
-                    <span className="text-ui font-medium text-text">{section.heading}</span>
-                    <span className="text-xs tabular-nums text-text-faint">{section.items.length}</span>
-                  </div>
+              {sections.map((section) => {
+                const completeSection = allSections.find((candidate) => candidate.key === section.key) ?? section;
+                const allDisabled = completeSection.items.every((item) => !isSkillOverrideEnabled(item.override?.state));
+                return <section key={section.key} aria-label={`${section.heading} commands`} className="overflow-clip rounded-panel border border-border-subtle bg-bg-raised">
+                  <CommandSectionHeader heading={section.heading} count={section.items.length}
+                    pluginOwned={section.pluginOwned} allDisabled={allDisabled}
+                    onSetEnabled={(enabled) => setSourceEnabled(completeSection, enabled)} />
                   <div aria-hidden="true" className="command-grid grid min-h-[30px] items-center border-b border-border-subtle bg-bg-app/30 py-1 pl-3 pr-2 text-xs text-text-faint">
-                    <span>Command</span><span className="text-center">State</span><span />
+                    <span /><span>Command</span><span className="text-center">State</span><span />
                   </div>
                   <div role="list" aria-label={`${section.heading} commands`}>
                     {section.items.map((item) => <CommandRow key={item.surface.path} item={item}
                       selected={selectedPath === item.surface.path} focused={rovingPath === item.surface.path}
                       onSelect={() => { setFocusedPath(item.surface.path); select(item.surface.path); }}
                       onFocus={() => setFocusedPath(item.surface.path)}
+                      onToggleOnOff={() => void toggleOnOff(item)}
                       rowRef={(element) => element ? rowRefs.current.set(item.surface.path, element) : rowRefs.current.delete(item.surface.path)} />)}
                   </div>
-                </section>
-              ))}
+                </section>;
+              })}
             </div>}
       </main>
       {selected && !panelCollapsed ? <CommandDetailPanel item={selected}

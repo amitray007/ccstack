@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { createApp } from "./index";
@@ -57,5 +57,60 @@ describe("Commands HTTP surface", () => {
     const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
     const response = await app.request(`/api/commands/${encodeURIComponent("/etc/passwd")}/content`);
     expect(response.status).toBe(404);
+  });
+
+  test("toggles a namespaced project command through skillOverrides", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const listRes = await app.request(`/api/commands?view=project&projectDir=${encodeURIComponent(projectDir)}`);
+    const { commands } = await listRes.json() as { commands: Array<{ surface: { path: string }; invocationName: string }> };
+    const command = commands.find((item) => item.invocationName === "dev:pr-sweep")!;
+
+    const diffRes = await app.request(
+      `/api/commands/${encodeURIComponent(command.surface.path)}/skill-override/diff?projectDir=${encodeURIComponent(projectDir)}`,
+      { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "project", state: "off" }) },
+    );
+    expect(diffRes.status).toBe(200);
+    const { diff } = await diffRes.json() as { diff: unknown };
+    const applyRes = await app.request(
+      `/api/commands/${encodeURIComponent(command.surface.path)}/skill-override/apply?projectDir=${encodeURIComponent(projectDir)}&scope=project`,
+      { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ diff }) },
+    );
+    expect(applyRes.status).toBe(200);
+    const settings = JSON.parse(readFileSync(join(projectDir, ".claude", "settings.json"), "utf8"));
+    expect(settings.skillOverrides["dev:pr-sweep"]).toBe("off");
+  });
+
+  test("disables every command in a source with one reversible diff", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const diffRes = await app.request("/api/command-sources/personal/state/diff", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: false, scope: "user" }),
+    });
+    expect(diffRes.status).toBe(200);
+    const { diff, affectedCount } = await diffRes.json() as { diff: unknown; affectedCount: number };
+    expect(affectedCount).toBe(1);
+    const applyRes = await app.request("/api/command-sources/personal/state/apply?scope=user", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ diff }),
+    });
+    expect(applyRes.status).toBe(200);
+    const settings = JSON.parse(readFileSync(join(userDir, "settings.json"), "utf8"));
+    expect(settings.skillOverrides.legacy).toBe("off");
+  });
+
+  test("deletes a user command only after the returned diff is applied", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const listRes = await app.request("/api/commands");
+    const { commands } = await listRes.json() as { commands: Array<{ surface: { path: string }; invocationName: string }> };
+    const command = commands.find((item) => item.invocationName === "legacy")!;
+    const diffRes = await app.request(`/api/commands/${encodeURIComponent(command.surface.path)}/delete/diff`, { method: "POST" });
+    expect(diffRes.status).toBe(200);
+    expect(existsSync(command.surface.path)).toBe(true);
+    const { diff } = await diffRes.json() as { diff: unknown };
+    const applyRes = await app.request(`/api/commands/${encodeURIComponent(command.surface.path)}/delete/apply`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ diff }),
+    });
+    expect(applyRes.status).toBe(200);
+    expect(existsSync(command.surface.path)).toBe(false);
+    const after = await (await app.request("/api/commands")).json() as { commands: unknown[] };
+    expect(after.commands).toHaveLength(0);
   });
 });

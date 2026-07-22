@@ -58,7 +58,7 @@ export function SkillDetailPanel({
       const diff = await deleteSkill.dryRun(item.surface.path);
       setDeleteConfirm({
         kind: "skill-delete",
-        skillName: item.invocationName,
+        itemName: item.invocationName,
         filePaths: diff.files.map((f) => f.path),
         onConfirm: async () => {
           await deleteSkill.apply(item.surface.path, diff);

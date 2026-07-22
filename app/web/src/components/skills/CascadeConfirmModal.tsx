@@ -4,8 +4,8 @@ import { useModalFocus } from "../../hooks/useModalFocus";
 /** Confirmation is reserved for permanent file deletion. Reversible source and skill state
  * changes apply immediately and expose Undo instead of adding a confirmation step. */
 export interface CascadeConfirmData {
-  kind: "skill-delete";
-  skillName: string;
+  kind: "skill-delete" | "command-delete";
+  itemName: string;
   filePaths: string[];
   onConfirm: () => Promise<void>;
 }
@@ -53,7 +53,7 @@ export function CascadeConfirmModal({
         className="max-h-[calc(100vh-32px)] w-[min(440px,calc(100vw-32px))] overflow-y-auto rounded-modal border border-border bg-bg-raised p-5 shadow-[var(--shadow-high)]"
       >
         <h2 id="cascade-confirm-title" className="text-title font-semibold text-text">
-          Delete '{data.skillName}'?
+          Delete '{data.itemName}'?
         </h2>
 
         <p id="cascade-confirm-desc" className="mt-2 text-ui text-text-muted">

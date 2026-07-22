@@ -42,6 +42,7 @@ import {
 } from "./core/skill-crud";
 import type { Diff } from "./core/diff";
 import { tolerantParseJSON } from "./core/jsonc-edit";
+import { computeFileDiff } from "./core/dry-run";
 import {
   applyPluginSkillShadowPlan,
   computePluginSkillShadowPlan,
@@ -285,6 +286,75 @@ export function createApp(opts: ServerOptions) {
     if (raw === "on" || raw === "name-only" || raw === "user-invocable-only" || raw === "off") return raw;
     return undefined;
   }
+
+  function resolveCommandForState(
+    id: string,
+    projectDir: string | undefined,
+  ): { error: { message: string; status: 404 | 400 } } | { item: CommandListItem } {
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
+    const commands = listCommands({ userDir: configRoot.path, projectDir, installedPlugins, settingsSources });
+    const match = commands.find((command) => command.surface.path === id);
+    if (!match) return { error: { message: "not found", status: 404 } };
+    if (match.isPluginCommand) {
+      return {
+        error: {
+          message: "ccstack cannot safely override a plugin-owned command independently. Disable the plugin to remove all of its components.",
+          status: 400,
+        },
+      };
+    }
+    return { item: match };
+  }
+
+  app.post("/api/commands/:id/skill-override/diff", async (c) => {
+    const id = c.req.param("id");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const resolved = resolveCommandForState(id, projectDir);
+    if ("error" in resolved) return c.json({ error: resolved.error.message }, resolved.error.status);
+
+    const body = (await c.req.json().catch(() => ({}))) as SkillOverrideRequestBody;
+    const scope = parseScope(body.scope) ?? "user";
+    const remove = body.remove === true;
+    const state = parseState(body.state);
+    if (!remove && !state) {
+      return c.json({ error: "state must be one of on|name-only|user-invocable-only|off, or remove:true" }, 400);
+    }
+    const scopeDir = scope === "user" ? configRoot.path : projectDir;
+    if (scope !== "user" && !scopeDir) {
+      return c.json({ error: `scope "${scope}" requires ?projectDir=` }, 400);
+    }
+    return c.json({
+      diff: computeSkillOverrideDiff({
+        target: { scope, scopeDir: scopeDir! },
+        skillName: resolved.item.invocationName,
+        state: state ?? "on",
+        remove,
+      }),
+    });
+  });
+
+  app.post("/api/commands/:id/skill-override/apply", async (c) => {
+    const id = c.req.param("id");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const resolved = resolveCommandForState(id, projectDir);
+    if ("error" in resolved) return c.json({ error: resolved.error.message }, resolved.error.status);
+
+    const body = (await c.req.json().catch(() => ({}))) as { diff?: Diff };
+    if (!body.diff || !Array.isArray(body.diff.files)) {
+      return c.json({ error: "missing diff in request body" }, 400);
+    }
+    const scope = parseScope(c.req.query("scope") || undefined) ?? "user";
+    const scopeDir = scope === "user" ? configRoot.path : projectDir;
+    if (scope !== "user" && !scopeDir) {
+      return c.json({ error: `scope "${scope}" requires ?projectDir=` }, 400);
+    }
+    const expectedPath = settingsPathForScope({ scope, scopeDir: scopeDir! });
+    if (body.diff.files.length !== 1 || body.diff.files.some((file) => file.path !== expectedPath)) {
+      return c.json({ error: "diff targets an unexpected path for this scope" }, 400);
+    }
+    return c.json({ result: applySkillOverrideDiff(body.diff) });
+  });
 
   app.post("/api/skills/:id/skill-override/diff", async (c) => {
     const id = c.req.param("id");
@@ -553,6 +623,81 @@ export function createApp(opts: ServerOptions) {
       return c.json({ error: "diff targets an unexpected path for this source" }, 400);
     }
 
+    return c.json({ result: applySkillSourceControlDiff(body.diff) });
+  });
+
+  function sourceKeyForCommand(item: CommandListItem): string {
+    switch (item.source.kind) {
+      case "personal":
+        return "personal";
+      case "project":
+        return `project:${item.source.label}`;
+      case "plugin":
+        return `plugin:${item.source.pluginId}`;
+    }
+  }
+
+  function resolveCommandSource(key: string, projectDir: string | undefined) {
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
+    const commands = listCommands({ userDir: configRoot.path, projectDir, installedPlugins, settingsSources });
+    const items = commands.filter((item) => sourceKeyForCommand(item) === key);
+    if (items.length === 0) return undefined;
+    if (items.some((item) => item.isPluginCommand)) return { items, unsupported: true as const };
+    return {
+      items,
+      unsupported: false as const,
+      sourceName: key === "personal" ? "Personal commands" : `${key.replace(/^[^:]+:/, "")} commands`,
+    };
+  }
+
+  app.post("/api/command-sources/:key/state/diff", async (c) => {
+    const key = c.req.param("key");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const source = resolveCommandSource(key, projectDir);
+    if (!source) return c.json({ error: "source not found" }, 404);
+    if (source.unsupported) {
+      return c.json({ error: "Plugin commands cannot be disabled independently from their plugin." }, 400);
+    }
+    const body = (await c.req.json().catch(() => ({}))) as { enabled?: unknown; scope?: string };
+    if (typeof body.enabled !== "boolean") return c.json({ error: "enabled must be a boolean" }, 400);
+    const scope = parseScope(body.scope) ?? "user";
+    const scopeDir = scope === "user" ? configRoot.path : projectDir;
+    if (scope !== "user" && !scopeDir) {
+      return c.json({ error: `scope "${scope}" requires ?projectDir=` }, 400);
+    }
+    const names = [...new Set(source.items.map((item) => item.invocationName))];
+    const diff = computeSkillSourceStateDiff({
+      target: { scope, scopeDir: scopeDir! },
+      sourceName: source.sourceName,
+      skillNames: names,
+      enabled: body.enabled,
+      enableMode: scope === "user" ? "inherit" : "explicit-on",
+    });
+    return c.json({ diff, affectedCount: names.length });
+  });
+
+  app.post("/api/command-sources/:key/state/apply", async (c) => {
+    const key = c.req.param("key");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const source = resolveCommandSource(key, projectDir);
+    if (!source) return c.json({ error: "source not found" }, 404);
+    if (source.unsupported) {
+      return c.json({ error: "Plugin commands cannot be disabled independently from their plugin." }, 400);
+    }
+    const body = (await c.req.json().catch(() => ({}))) as { diff?: Diff };
+    if (!body.diff || !Array.isArray(body.diff.files)) {
+      return c.json({ error: "missing diff in request body" }, 400);
+    }
+    const scope = parseScope(c.req.query("scope") || undefined) ?? "user";
+    const scopeDir = scope === "user" ? configRoot.path : projectDir;
+    if (scope !== "user" && !scopeDir) {
+      return c.json({ error: `scope "${scope}" requires ?projectDir=` }, 400);
+    }
+    const expectedPath = settingsPathForScope({ scope, scopeDir: scopeDir! });
+    if (body.diff.files.length !== 1 || body.diff.files.some((file) => file.path !== expectedPath)) {
+      return c.json({ error: "diff targets an unexpected path for this source" }, 400);
+    }
     return c.json({ result: applySkillSourceControlDiff(body.diff) });
   });
 
@@ -1234,6 +1379,42 @@ export function createApp(opts: ServerOptions) {
     }
     const expectedPath = resolved.item.surface.realPath;
     if (!body.diff.files.every((file) => file.path === expectedPath)) {
+      return c.json({ error: "diff targets an unexpected path" }, 400);
+    }
+    if (!isPathInsideSkillsDir(expectedPath, resolved.commandsDir)) {
+      return c.json({ error: "target path is outside the allowed commands directory" }, 400);
+    }
+    return c.json({ result: applyContentEditDiff(body.diff) });
+  });
+
+  app.post("/api/commands/:id/delete/diff", (c) => {
+    const id = c.req.param("id");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const resolved = findCommandOrError(id, projectDir);
+    if ("error" in resolved) return c.json({ error: resolved.error.message }, resolved.error.status);
+    if (!isPathInsideSkillsDir(resolved.item.surface.realPath, resolved.commandsDir)) {
+      return c.json({ error: "target path is outside the allowed commands directory" }, 400);
+    }
+    return c.json({
+      diff: computeFileDiff({
+        path: resolved.item.surface.realPath,
+        after: undefined,
+        summary: `Delete '/${resolved.item.invocationName}'`,
+      }),
+    });
+  });
+
+  app.post("/api/commands/:id/delete/apply", async (c) => {
+    const id = c.req.param("id");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const resolved = findCommandOrError(id, projectDir);
+    if ("error" in resolved) return c.json({ error: resolved.error.message }, resolved.error.status);
+    const body = (await c.req.json().catch(() => ({}))) as { diff?: Diff };
+    if (!body.diff || !Array.isArray(body.diff.files)) {
+      return c.json({ error: "missing diff in request body" }, 400);
+    }
+    const expectedPath = resolved.item.surface.realPath;
+    if (body.diff.files.length !== 1 || body.diff.files.some((file) => file.path !== expectedPath)) {
       return c.json({ error: "diff targets an unexpected path" }, 400);
     }
     if (!isPathInsideSkillsDir(expectedPath, resolved.commandsDir)) {

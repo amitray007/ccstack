@@ -1,8 +1,11 @@
+import { useState } from "react";
 import type { CommandListItem } from "../../lib/commands-api";
 import { useCommandContent } from "../../hooks/useCommandContent";
+import { useDeleteCommand } from "../../hooks/useCommandCrud";
 import { usePanelWidth, shouldFullscreenPanel, shouldOverlayPanel } from "../../hooks/usePanelWidth";
 import { PanelSash } from "../skills/PanelSash";
 import { SkillEditorPanel } from "../skills/SkillEditorPanel";
+import { CascadeConfirmModal, type CascadeConfirmData } from "../skills/CascadeConfirmModal";
 
 export function CommandDetailPanel({
   item,
@@ -14,6 +17,8 @@ export function CommandDetailPanel({
   onDirtyChange: (dirty: boolean) => void;
 }) {
   const panel = usePanelWidth();
+  const deleteCommand = useDeleteCommand();
+  const [deleteConfirm, setDeleteConfirm] = useState<CascadeConfirmData | null>(null);
   const { data: content, isLoading, isError } = useCommandContent(item.surface.path);
   const overlay = shouldOverlayPanel(panel.viewportWidth, panel.width);
   const fullscreen = shouldFullscreenPanel(panel.viewportWidth);
@@ -46,7 +51,21 @@ export function CommandDetailPanel({
         contentError={isError}
         onClose={onClose}
         onDirtyChange={onDirtyChange}
+        onDelete={item.isPluginCommand ? undefined : () => {
+          void deleteCommand.dryRun(item.surface.path).then((diff) => {
+            setDeleteConfirm({
+              kind: "command-delete",
+              itemName: `/${item.invocationName}`,
+              filePaths: diff.files.map((file) => file.path),
+              onConfirm: async () => {
+                await deleteCommand.apply(item.surface.path, diff);
+                onClose();
+              },
+            });
+          });
+        }}
       />
+      <CascadeConfirmModal data={deleteConfirm} onClose={() => setDeleteConfirm(null)} />
     </div>
   );
 }
