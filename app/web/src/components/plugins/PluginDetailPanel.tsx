@@ -1,9 +1,15 @@
-import { AlertTriangle, Box, Braces, Cable, FileCode2, Package, ShieldAlert, X } from "lucide-react";
+import { AlertTriangle, Box, Braces, Cable, FileCode2, LoaderCircle, Package, RefreshCw, ShieldAlert, Trash2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useAppScope } from "../../contexts/ScopeContext";
 import { shouldFullscreenPanel, shouldOverlayPanel, usePanelWidth } from "../../hooks/usePanelWidth";
-import type { PluginListItem, PluginWriteState } from "../../lib/plugins-api";
-import { provenanceLabel } from "../../lib/plugins-api";
+import {
+  pluginOperationKey,
+  provenanceLabel,
+  type PluginInstallRecord,
+  type PluginListItem,
+  type PluginOperationAction,
+  type PluginWriteState,
+} from "../../lib/plugins-api";
 import { Chip } from "../skills/Chip";
 import { PanelSash } from "../skills/PanelSash";
 import { PluginToggle } from "./PluginToggle";
@@ -11,12 +17,16 @@ import { PluginToggle } from "./PluginToggle";
 export function PluginDetailPanel({
   item,
   pending,
+  operationPendingKey,
   onSetState,
+  onOperation,
   onClose,
 }: {
   item: PluginListItem;
   pending: boolean;
+  operationPendingKey: string | null;
   onSetState: (state: PluginWriteState) => void;
+  onOperation: (install: PluginInstallRecord, action: PluginOperationAction) => void;
   onClose: () => void;
 }) {
   const { scope } = useAppScope();
@@ -167,17 +177,51 @@ export function PluginDetailPanel({
           <PanelSection title="Installation">
             {item.installs.length === 0 ? (
               <p className="text-xs text-text-faint">No install record.</p>
-            ) : item.installs.map((install, index) => (
-              <div key={`${install.installPath}-${index}`} className="mb-3 last:mb-0">
-                <div className="mb-1.5 flex items-center gap-2">
-                  <Chip>{install.scope}</Chip>
-                  <span className="text-xs text-text-muted">{versionLabel(item)}</span>
-                  {item.shortCommit ? <span className="font-mono text-[11px] text-text-faint">{item.shortCommit}</span> : null}
+            ) : item.installs.map((install, index) => {
+              const updateKey = pluginOperationKey(item.id, install, "update");
+              const uninstallKey = pluginOperationKey(item.id, install, "uninstall");
+              const operationPending = operationPendingKey === updateKey || operationPendingKey === uninstallKey;
+              return (
+                <div key={`${install.installPath}-${index}`} className="mb-2 rounded-control border border-border-subtle bg-bg-raised p-3 last:mb-0">
+                  <div className="flex items-start gap-2 max-[430px]:flex-col">
+                    <div className="min-w-0 flex-1">
+                      <div className="mb-1.5 flex items-center gap-2">
+                        <Chip>{install.scope}</Chip>
+                        <span className="text-xs text-text-muted">{install.version === "unknown" ? "Version unknown" : install.version}</span>
+                        {install.gitCommitSha ? <span className="font-mono text-[11px] text-text-faint">{install.gitCommitSha.slice(0, 8)}</span> : null}
+                      </div>
+                      <p className="break-all font-mono text-[11px] leading-4 text-text-faint">{install.installPath}</p>
+                      {install.projectPath ? <p className="mt-1 break-all font-mono text-[11px] leading-4 text-text-faint">Project: {install.projectPath}</p> : null}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1 max-[430px]:self-end">
+                      <button
+                        type="button"
+                        disabled={operationPending}
+                        onClick={() => onOperation(install, "update")}
+                        className="touch-control flex h-7 items-center gap-1.5 rounded-control border border-border px-2 text-xs text-text-muted hover:border-border-strong hover:text-text disabled:opacity-50"
+                      >
+                        {operationPendingKey === updateKey
+                          ? <LoaderCircle aria-hidden="true" className="h-3 w-3 animate-spin" />
+                          : <RefreshCw aria-hidden="true" className="h-3 w-3" />}
+                        Update
+                      </button>
+                      <button
+                        type="button"
+                        disabled={operationPending || install.scope === "managed"}
+                        title={install.scope === "managed" ? "Managed plugins cannot be uninstalled here." : "Uninstall this plugin from this scope"}
+                        onClick={() => onOperation(install, "uninstall")}
+                        className="touch-icon-target flex h-7 w-7 items-center justify-center rounded-control text-text-faint hover:bg-danger/10 hover:text-danger disabled:cursor-not-allowed disabled:opacity-35"
+                        aria-label={`Uninstall ${item.displayName} from ${install.scope} scope`}
+                      >
+                        {operationPendingKey === uninstallKey
+                          ? <LoaderCircle aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+                          : <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />}
+                      </button>
+                    </div>
+                  </div>
                 </div>
-                <p className="break-all font-mono text-[11px] leading-4 text-text-faint">{install.installPath}</p>
-                {install.projectPath ? <p className="mt-1 break-all font-mono text-[11px] leading-4 text-text-faint">Project: {install.projectPath}</p> : null}
-              </div>
-            ))}
+              );
+            })}
           </PanelSection>
         </div>
       </aside>
@@ -220,10 +264,4 @@ function componentLabels(item: PluginListItem) {
     { label: "Output styles", count: item.components.outputStyles, icon: FileCode2 },
   ];
   return rows.filter((row) => row.count > 0);
-}
-
-function versionLabel(item: PluginListItem): string {
-  if (item.versionKind === "unversioned") return "Unversioned";
-  if (item.versionKind === "not-installed") return "Not installed";
-  return `Pinned to ${item.version}`;
 }

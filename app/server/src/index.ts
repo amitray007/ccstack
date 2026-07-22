@@ -4,8 +4,17 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { resolveConfigRoot } from "./core/config-root";
 import { buildSettingsSources } from "./core/settings-sources";
-import { listEffectivelyEnabledPlugins } from "./core/installed-plugins";
-import { listPlugins, pluginDisableClosure, pluginEnableClosure } from "./core/plugins";
+import {
+  listEffectivelyEnabledPlugins,
+  readInstalledPluginsFile,
+  type InstalledPluginRecord,
+} from "./core/installed-plugins";
+import {
+  listPlugins,
+  pluginDisableClosure,
+  pluginEnableClosure,
+  type PluginComponentSummary,
+} from "./core/plugins";
 import { listSkills } from "./core/skills";
 import type { SkillListItem, SkillOverrideState } from "./core/skills";
 import {
@@ -47,6 +56,12 @@ import {
   NativeFolderPickerUnavailableError,
   pickProjectFolderMacOS,
 } from "./core/project-folder-picker";
+import {
+  runClaudePluginOperation,
+  type PluginOperationAction,
+  type PluginOperationRunner,
+  type PluginOperationScope,
+} from "./core/plugin-operations";
 
 export interface ServerOptions {
   port: number;
@@ -55,6 +70,8 @@ export interface ServerOptions {
   serveWebAssets?: boolean;
   /** Test seam for the native folder chooser. Production uses the macOS picker. */
   pickProjectFolder?: () => Promise<string | undefined>;
+  /** Test seam for the Claude CLI. Production invokes it without a shell. */
+  runPluginOperation?: PluginOperationRunner;
 }
 
 /**
@@ -64,6 +81,8 @@ export interface ServerOptions {
 export function createApp(opts: ServerOptions) {
   const configRoot = resolveConfigRoot({ cliFlag: opts.claudeDirOverride });
   const pickProjectFolder = opts.pickProjectFolder ?? pickProjectFolderMacOS;
+  const runPluginOperation = opts.runPluginOperation ?? runClaudePluginOperation;
+  let pluginOperationInProgress = false;
 
   const app = new Hono();
 
@@ -493,6 +512,239 @@ export function createApp(opts: ServerOptions) {
     }
 
     return c.json({ result: applySkillSourceControlDiff(body.diff) });
+  });
+
+  interface PluginOperationBody {
+    action?: unknown;
+    installScope?: unknown;
+    installPath?: unknown;
+    keepData?: unknown;
+    fingerprint?: unknown;
+  }
+
+  interface PluginOperationPreview {
+    action: PluginOperationAction;
+    pluginId: string;
+    displayName: string;
+    installScope: PluginOperationScope;
+    installPath: string;
+    projectPath?: string;
+    version: string;
+    shortCommit?: string;
+    keepData: boolean;
+    fingerprint: string;
+    components: PluginComponentSummary;
+    risks: string[];
+    blockingDependents: string[];
+    otherInstallCount: number;
+    warnings: string[];
+  }
+
+  type PluginOperationResolution =
+    | { preview: PluginOperationPreview }
+    | { error: string; status: 400 | 404 | 409; code?: string; dependents?: string[] };
+
+  function parsePluginOperationAction(value: unknown): PluginOperationAction | undefined {
+    return value === "update" || value === "uninstall" ? value : undefined;
+  }
+
+  function parsePluginOperationScope(value: unknown): PluginOperationScope | undefined {
+    return value === "user" || value === "project" || value === "local" || value === "managed"
+      ? value
+      : undefined;
+  }
+
+  function installFingerprint(
+    pluginId: string,
+    install: InstalledPluginRecord,
+    action: PluginOperationAction,
+  ): string {
+    return JSON.stringify([
+      pluginId,
+      action,
+      install.scope,
+      install.installPath,
+      install.version,
+      install.lastUpdated ?? null,
+      install.gitCommitSha ?? null,
+      install.projectPath ?? null,
+    ]);
+  }
+
+  function resolvePluginOperation(
+    pluginId: string,
+    projectDir: string | undefined,
+    body: PluginOperationBody,
+  ): PluginOperationResolution {
+    const action = parsePluginOperationAction(body.action);
+    const installScope = parsePluginOperationScope(body.installScope);
+    const installPath = typeof body.installPath === "string" ? body.installPath : undefined;
+    if (!action || !installScope || !installPath) {
+      return { error: "action, installScope, and installPath are required", status: 400 };
+    }
+    if (action === "uninstall" && installScope === "managed") {
+      return { error: "Managed plugins cannot be uninstalled from ccstack.", status: 400 };
+    }
+    if (projectDir) {
+      if (installScope !== "project" && installScope !== "local") {
+        return { error: "The selected project can only manage its project or local installs.", status: 400 };
+      }
+    } else if (installScope !== "user" && installScope !== "managed") {
+      return { error: "Project and local plugin operations require a selected project.", status: 400 };
+    }
+
+    const installs = readInstalledPluginsFile(configRoot.path)?.plugins[pluginId] ?? [];
+    const install = installs.find((record) =>
+      record.scope === installScope &&
+      record.installPath === installPath &&
+      (installScope === "project" || installScope === "local"
+        ? record.projectPath === projectDir
+        : true),
+    );
+    if (!install) return { error: "That plugin installation no longer exists in this scope.", status: 404 };
+
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const visible = listPlugins({ userDir: configRoot.path, projectDir, settingsSources });
+    const item = visible.find((candidate) => candidate.id === pluginId);
+    if (!item || !item.installs.some((record) => record.installPath === install.installPath)) {
+      return { error: "Plugin installation is outside the selected scope.", status: 404 };
+    }
+
+    const fullGraph = listPlugins({
+      userDir: configRoot.path,
+      projectDir,
+      settingsSources,
+      includeOtherScopes: !projectDir,
+    });
+    const graphItem = fullGraph.find((candidate) => candidate.id === pluginId);
+    const graphById = new Map(fullGraph.map((candidate) => [candidate.id, candidate]));
+    const blockingDependents = (graphItem?.reverseDependents ?? [])
+      .filter((id) => graphById.get(id)?.installed)
+      .sort();
+    if (action === "uninstall" && blockingDependents.length > 0) {
+      return {
+        error: `${pluginId} is still required by installed plugins: ${blockingDependents.join(", ")}. Uninstall them first.`,
+        status: 409,
+        code: "reverse-dependency",
+        dependents: blockingDependents,
+      };
+    }
+
+    const keepData = body.keepData !== false;
+    const warnings = action === "update"
+      ? ["Claude Code does not offer an update preview; it may report that this version is already current."]
+      : [
+        "This removes every component provided by this installation from the selected scope.",
+        keepData
+          ? "Persistent plugin data will be kept."
+          : "Persistent plugin data may be deleted if this is the final installation.",
+      ];
+    return {
+      preview: {
+        action,
+        pluginId,
+        displayName: item.displayName,
+        installScope,
+        installPath: install.installPath,
+        projectPath: install.projectPath,
+        version: install.version,
+        shortCommit: install.gitCommitSha?.slice(0, 8),
+        keepData,
+        fingerprint: installFingerprint(pluginId, install, action),
+        components: item.components,
+        risks: item.risks,
+        blockingDependents,
+        otherInstallCount: installs.filter((record) => record.installPath !== install.installPath).length,
+        warnings,
+      },
+    };
+  }
+
+  app.post("/api/plugins/:id/operations/preview", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as PluginOperationBody;
+    const resolution = resolvePluginOperation(
+      c.req.param("id"),
+      c.req.query("projectDir") || undefined,
+      body,
+    );
+    if ("error" in resolution) {
+      if (resolution.status === 404) return c.json(resolution, 404);
+      if (resolution.status === 409) return c.json(resolution, 409);
+      return c.json(resolution, 400);
+    }
+    return c.json(resolution.preview);
+  });
+
+  app.post("/api/plugins/:id/operations/apply", async (c) => {
+    if (pluginOperationInProgress) {
+      return c.json({ error: "Another plugin operation is still running. Try again when it finishes." }, 409);
+    }
+    const pluginId = c.req.param("id");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const body = (await c.req.json().catch(() => ({}))) as PluginOperationBody;
+    const resolution = resolvePluginOperation(pluginId, projectDir, body);
+    if ("error" in resolution) {
+      if (resolution.status === 404) return c.json(resolution, 404);
+      if (resolution.status === 409) return c.json(resolution, 409);
+      return c.json(resolution, 400);
+    }
+    if (body.fingerprint !== resolution.preview.fingerprint) {
+      return c.json({ error: "This installation changed after the confirmation opened. Review it again." }, 409);
+    }
+
+    pluginOperationInProgress = true;
+    try {
+      const result = await runPluginOperation({
+        action: resolution.preview.action,
+        pluginId,
+        scope: resolution.preview.installScope,
+        userDir: configRoot.path,
+        projectDir,
+        keepData: resolution.preview.keepData,
+      });
+      if (result.exitCode !== 0) {
+        return c.json({
+          error: result.stderr || result.stdout || `Claude exited with status ${result.exitCode}.`,
+          output: result.stdout,
+        }, 502);
+      }
+
+      const currentInstalls = readInstalledPluginsFile(configRoot.path)?.plugins[pluginId] ?? [];
+      const exactRecordRemains = currentInstalls.some(
+        (record) => record.installPath === resolution.preview.installPath,
+      );
+      const scopedRecordRemains = currentInstalls.some((record) =>
+        record.scope === resolution.preview.installScope &&
+        (resolution.preview.installScope === "project" || resolution.preview.installScope === "local"
+          ? record.projectPath === projectDir
+          : true),
+      );
+      const confirmed = resolution.preview.action === "uninstall"
+        ? !exactRecordRemains
+        : scopedRecordRemains;
+      if (!confirmed) {
+        return c.json({
+          error: `Claude completed the ${resolution.preview.action}, but its install registry did not confirm the change.`,
+          output: result.stdout,
+        }, 502);
+      }
+      return c.json({
+        action: resolution.preview.action,
+        pluginId,
+        output: result.stdout,
+        changed: resolution.preview.action === "uninstall" ||
+          currentInstalls.some((record) =>
+            record.scope === resolution.preview.installScope &&
+            record.version !== resolution.preview.version,
+          ),
+      });
+    } catch (error) {
+      return c.json({
+        error: error instanceof Error ? error.message : "Could not run the Claude plugin command.",
+      }, 502);
+    } finally {
+      pluginOperationInProgress = false;
+    }
   });
 
   app.post("/api/plugins/:id/enablement/diff", async (c) => {

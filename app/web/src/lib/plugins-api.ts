@@ -57,6 +57,41 @@ export interface PluginListItem {
 }
 
 export type PluginWriteState = "enabled" | "disabled" | "inherit";
+export type PluginOperationAction = "update" | "uninstall";
+export type PluginOperationScope = "user" | "project" | "local" | "managed";
+
+export interface PluginOperationPreview {
+  action: PluginOperationAction;
+  pluginId: string;
+  displayName: string;
+  installScope: PluginOperationScope;
+  installPath: string;
+  projectPath?: string;
+  version: string;
+  shortCommit?: string;
+  keepData: boolean;
+  fingerprint: string;
+  components: PluginComponentSummary;
+  risks: string[];
+  blockingDependents: string[];
+  otherInstallCount: number;
+  warnings: string[];
+}
+
+export interface PluginOperationResult {
+  action: PluginOperationAction;
+  pluginId: string;
+  output: string;
+  changed: boolean;
+}
+
+export function pluginOperationKey(
+  pluginId: string,
+  install: PluginInstallRecord,
+  action: PluginOperationAction,
+): string {
+  return `${pluginId}:${install.scope}:${install.installPath}:${action}`;
+}
 
 export interface PluginChangePreview {
   diff: Diff;
@@ -145,6 +180,60 @@ export async function applyPluginState(
     throw new Error(body.error ?? `Plugin apply failed: ${res.status}`);
   }
   return ((await res.json()) as { result: ApplyResult }).result;
+}
+
+export async function previewPluginOperation(
+  pluginId: string,
+  action: PluginOperationAction,
+  install: PluginInstallRecord,
+  opts: { projectDir?: string; keepData?: boolean },
+): Promise<PluginOperationPreview> {
+  const res = await fetch(
+    withQuery(`/api/plugins/${encodeURIComponent(pluginId)}/operations/preview`, {
+      projectDir: opts.projectDir,
+    }),
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        action,
+        installScope: install.scope,
+        installPath: install.installPath,
+        keepData: opts.keepData,
+      }),
+    },
+  );
+  if (!res.ok) throw await pluginOperationError(res, "Could not prepare this plugin operation.");
+  return (await res.json()) as PluginOperationPreview;
+}
+
+export async function applyPluginOperation(
+  preview: PluginOperationPreview,
+  opts: { projectDir?: string; keepData?: boolean },
+): Promise<PluginOperationResult> {
+  const res = await fetch(
+    withQuery(`/api/plugins/${encodeURIComponent(preview.pluginId)}/operations/apply`, {
+      projectDir: opts.projectDir,
+    }),
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        action: preview.action,
+        installScope: preview.installScope,
+        installPath: preview.installPath,
+        keepData: opts.keepData,
+        fingerprint: preview.fingerprint,
+      }),
+    },
+  );
+  if (!res.ok) throw await pluginOperationError(res, "Could not complete this plugin operation.");
+  return (await res.json()) as PluginOperationResult;
+}
+
+async function pluginOperationError(response: Response, fallback: string): Promise<Error> {
+  const body = await response.json().catch(() => ({})) as { error?: string };
+  return new Error(body.error ?? fallback);
 }
 
 export function provenanceLabel(source: ProvenanceSource | undefined): string {

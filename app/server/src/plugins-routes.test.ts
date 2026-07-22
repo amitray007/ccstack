@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "./index";
+import type { PluginOperationRequest } from "./core/plugin-operations";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -170,4 +171,280 @@ describe("Plugins HTTP surface", () => {
     expect(response.status).toBe(409);
     expect(readFileSync(path, "utf8")).toBe(before);
   });
+
+  test("previews an exact install record without invoking Claude", async () => {
+    const { userDir } = fixture();
+    let calls = 0;
+    const app = createApp({
+      port: 0,
+      claudeDirOverride: userDir,
+      runPluginOperation: async () => {
+        calls += 1;
+        return { exitCode: 0, stdout: "unused", stderr: "" };
+      },
+    });
+    const install = installedRecord(userDir, "app@fixture", "user");
+    const response = await operationRequest(app, "app@fixture", "preview", {
+      action: "update",
+      installScope: "user",
+      installPath: install.installPath,
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      action: "update",
+      pluginId: "app@fixture",
+      installScope: "user",
+      version: "1.0.0",
+      installPath: install.installPath,
+    });
+    expect(calls).toBe(0);
+  });
+
+  test("updates a project install from that project's cwd", async () => {
+    const { userDir, projectDir } = fixture();
+    let received: PluginOperationRequest | undefined;
+    const app = createApp({
+      port: 0,
+      claudeDirOverride: userDir,
+      runPluginOperation: async (request) => {
+        received = request;
+        mutateInstalledRecord(userDir, request.pluginId, request.scope, (record) => ({
+          ...record,
+          installPath: String(record.installPath).replace("1.0.0", "2.0.0"),
+          version: "2.0.0",
+        }));
+        return { exitCode: 0, stdout: "Updated 1.0.0 to 2.0.0", stderr: "" };
+      },
+    });
+    const install = installedRecord(userDir, "project-tool@fixture", "project");
+    const previewResponse = await operationRequest(app, "project-tool@fixture", "preview", {
+      action: "update",
+      installScope: "project",
+      installPath: install.installPath,
+    }, projectDir);
+    const preview = await previewResponse.json() as { fingerprint: string };
+    const applyResponse = await operationRequest(app, "project-tool@fixture", "apply", {
+      action: "update",
+      installScope: "project",
+      installPath: install.installPath,
+      fingerprint: preview.fingerprint,
+    }, projectDir);
+    expect(applyResponse.status).toBe(200);
+    expect(received).toMatchObject({
+      action: "update",
+      pluginId: "project-tool@fixture",
+      scope: "project",
+      projectDir,
+      userDir,
+    });
+    expect(await applyResponse.json()).toMatchObject({ changed: true });
+  });
+
+  test("uninstalls without pruning and keeps data unless explicitly cleared", async () => {
+    const { userDir } = fixture();
+    let received: PluginOperationRequest | undefined;
+    const app = createApp({
+      port: 0,
+      claudeDirOverride: userDir,
+      runPluginOperation: async (request) => {
+        received = request;
+        removeInstalledRecord(userDir, request.pluginId, request.scope);
+        return { exitCode: 0, stdout: "Uninstalled", stderr: "" };
+      },
+    });
+    const install = installedRecord(userDir, "app@fixture", "user");
+    const previewResponse = await operationRequest(app, "app@fixture", "preview", {
+      action: "uninstall",
+      installScope: "user",
+      installPath: install.installPath,
+    });
+    const preview = await previewResponse.json() as { fingerprint: string };
+    const applyResponse = await operationRequest(app, "app@fixture", "apply", {
+      action: "uninstall",
+      installScope: "user",
+      installPath: install.installPath,
+      fingerprint: preview.fingerprint,
+    });
+    expect(applyResponse.status).toBe(200);
+    expect(received).toMatchObject({ action: "uninstall", keepData: true, scope: "user" });
+  });
+
+  test("blocks uninstalling a plugin that installed dependents still require", async () => {
+    const { userDir } = fixture();
+    const app = createApp({ port: 0, claudeDirOverride: userDir });
+    const install = installedRecord(userDir, "core@fixture", "user");
+    const response = await operationRequest(app, "core@fixture", "preview", {
+      action: "uninstall",
+      installScope: "user",
+      installPath: install.installPath,
+    });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      code: "reverse-dependency",
+      dependents: ["app@fixture"],
+    });
+  });
+
+  test("rejects stale confirmations and project scope mismatches", async () => {
+    const { userDir, projectDir } = fixture();
+    let calls = 0;
+    const app = createApp({
+      port: 0,
+      claudeDirOverride: userDir,
+      runPluginOperation: async () => {
+        calls += 1;
+        return { exitCode: 0, stdout: "unused", stderr: "" };
+      },
+    });
+    const userInstall = installedRecord(userDir, "app@fixture", "user");
+    const mismatch = await operationRequest(app, "app@fixture", "preview", {
+      action: "update",
+      installScope: "user",
+      installPath: userInstall.installPath,
+    }, projectDir);
+    expect(mismatch.status).toBe(400);
+
+    const stale = await operationRequest(app, "app@fixture", "apply", {
+      action: "update",
+      installScope: "user",
+      installPath: userInstall.installPath,
+      fingerprint: "stale",
+    });
+    expect(stale.status).toBe(409);
+    expect(calls).toBe(0);
+  });
+
+  test("binds a confirmation fingerprint to the reviewed action", async () => {
+    const { userDir } = fixture();
+    let calls = 0;
+    const app = createApp({
+      port: 0,
+      claudeDirOverride: userDir,
+      runPluginOperation: async () => {
+        calls += 1;
+        return { exitCode: 0, stdout: "unused", stderr: "" };
+      },
+    });
+    const install = installedRecord(userDir, "app@fixture", "user");
+    const previewResponse = await operationRequest(app, "app@fixture", "preview", {
+      action: "update",
+      installScope: "user",
+      installPath: install.installPath,
+    });
+    const preview = await previewResponse.json() as { fingerprint: string };
+    const response = await operationRequest(app, "app@fixture", "apply", {
+      action: "uninstall",
+      installScope: "user",
+      installPath: install.installPath,
+      fingerprint: preview.fingerprint,
+    });
+    expect(response.status).toBe(409);
+    expect(calls).toBe(0);
+  });
+
+  test("does not claim uninstall success when Claude leaves the registry unchanged", async () => {
+    const { userDir } = fixture();
+    const app = createApp({
+      port: 0,
+      claudeDirOverride: userDir,
+      runPluginOperation: async () => ({ exitCode: 0, stdout: "Uninstalled", stderr: "" }),
+    });
+    const install = installedRecord(userDir, "app@fixture", "user");
+    const previewResponse = await operationRequest(app, "app@fixture", "preview", {
+      action: "uninstall",
+      installScope: "user",
+      installPath: install.installPath,
+    });
+    const preview = await previewResponse.json() as { fingerprint: string };
+    const response = await operationRequest(app, "app@fixture", "apply", {
+      action: "uninstall",
+      installScope: "user",
+      installPath: install.installPath,
+      fingerprint: preview.fingerprint,
+    });
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({ error: expect.stringContaining("did not confirm") });
+  });
+
+  test("allows managed updates but rejects managed uninstall before invoking Claude", async () => {
+    const { userDir } = fixture();
+    mutateInstalledRecord(userDir, "app@fixture", "user", (record) => ({ ...record, scope: "managed" }));
+    let calls = 0;
+    const app = createApp({
+      port: 0,
+      claudeDirOverride: userDir,
+      runPluginOperation: async () => {
+        calls += 1;
+        return { exitCode: 0, stdout: "unused", stderr: "" };
+      },
+    });
+    const install = installedRecord(userDir, "app@fixture", "managed");
+    const update = await operationRequest(app, "app@fixture", "preview", {
+      action: "update",
+      installScope: "managed",
+      installPath: install.installPath,
+    });
+    expect(update.status).toBe(200);
+
+    const uninstall = await operationRequest(app, "app@fixture", "preview", {
+      action: "uninstall",
+      installScope: "managed",
+      installPath: install.installPath,
+    });
+    expect(uninstall.status).toBe(400);
+    expect(await uninstall.json()).toMatchObject({ error: expect.stringContaining("Managed") });
+    expect(calls).toBe(0);
+  });
 });
+
+function installedFilePath(userDir: string) {
+  return join(userDir, "plugins", "installed_plugins.json");
+}
+
+function installedRecord(userDir: string, pluginId: string, scope: string) {
+  const file = JSON.parse(readFileSync(installedFilePath(userDir), "utf8"));
+  return file.plugins[pluginId].find((record: { scope: string }) => record.scope === scope) as {
+    scope: string;
+    installPath: string;
+    version: string;
+    projectPath?: string;
+  };
+}
+
+function mutateInstalledRecord(
+  userDir: string,
+  pluginId: string,
+  scope: string,
+  mutate: (record: Record<string, unknown>) => Record<string, unknown>,
+) {
+  const path = installedFilePath(userDir);
+  const file = JSON.parse(readFileSync(path, "utf8"));
+  file.plugins[pluginId] = file.plugins[pluginId].map((record: Record<string, unknown>) =>
+    record.scope === scope ? mutate(record) : record,
+  );
+  writeFileSync(path, JSON.stringify(file));
+}
+
+function removeInstalledRecord(userDir: string, pluginId: string, scope: string) {
+  const path = installedFilePath(userDir);
+  const file = JSON.parse(readFileSync(path, "utf8"));
+  file.plugins[pluginId] = file.plugins[pluginId].filter(
+    (record: { scope: string }) => record.scope !== scope,
+  );
+  writeFileSync(path, JSON.stringify(file));
+}
+
+function operationRequest(
+  app: ReturnType<typeof createApp>,
+  pluginId: string,
+  endpoint: "preview" | "apply",
+  body: Record<string, unknown>,
+  projectDir?: string,
+) {
+  const query = projectDir ? `?projectDir=${encodeURIComponent(projectDir)}` : "";
+  return app.request(`/api/plugins/${encodeURIComponent(pluginId)}/operations/${endpoint}${query}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}

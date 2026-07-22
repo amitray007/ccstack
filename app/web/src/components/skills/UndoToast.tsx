@@ -16,7 +16,7 @@ import { useEffect, useRef } from "react";
  */
 export interface UndoToastState {
   message: string;
-  onUndo: () => void;
+  onUndo?: () => void;
 }
 
 const AUTO_DISMISS_MS = 4000; // Sonner's default, cited in the research.
@@ -71,16 +71,18 @@ export function UndoToast({
       {toast ? (
         <>
           <span className="min-w-0 break-words text-ui text-text">{toast.message}</span>
-          <button
-            type="button"
-            onClick={() => {
-              toast.onUndo();
-              onDismiss();
-            }}
-            className="text-ui font-medium text-text underline decoration-text-faint underline-offset-2 hover:decoration-text"
-          >
-            Undo
-          </button>
+          {toast.onUndo ? (
+            <button
+              type="button"
+              onClick={() => {
+                toast.onUndo?.();
+                onDismiss();
+              }}
+              className="text-ui font-medium text-text underline decoration-text-faint underline-offset-2 hover:decoration-text"
+            >
+              Undo
+            </button>
+          ) : null}
         </>
       ) : null}
     </div>

@@ -3,11 +3,15 @@ import type { ReactNode } from "react";
 import { AlertTriangle, ChevronRight, Search, ShieldAlert } from "lucide-react";
 import { useAppScope } from "../../contexts/ScopeContext";
 import { usePluginEnablement } from "../../hooks/usePluginEnablement";
+import { usePluginOperations } from "../../hooks/usePluginOperations";
 import { usePlugins } from "../../hooks/usePlugins";
 import {
   PluginChangeBlockedError,
+  pluginOperationKey,
   provenanceLabel,
+  type PluginInstallRecord,
   type PluginListItem,
+  type PluginOperationAction,
   type PluginWriteState,
 } from "../../lib/plugins-api";
 import type { UndoToastState } from "../skills/UndoToast";
@@ -16,6 +20,7 @@ import { CompactNav } from "../Nav";
 import { ScopeSelector } from "../ScopeSelector";
 import { PluginCascadeModal, type PluginCascadeData } from "./PluginCascadeModal";
 import { PluginDetailPanel } from "./PluginDetailPanel";
+import { PluginOperationModal, type PluginOperationModalData } from "./PluginOperationModal";
 import { PluginToggle } from "./PluginToggle";
 
 export function PluginsScreen({
@@ -30,10 +35,13 @@ export function PluginsScreen({
   const { scope } = useAppScope();
   const { data: plugins, isLoading, isError } = usePlugins();
   const { applyState } = usePluginEnablement(onToastRequest);
+  const { previewOperation, applyOperation } = usePluginOperations(onToastRequest);
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [cascade, setCascade] = useState<PluginCascadeData | null>(null);
+  const [operation, setOperation] = useState<PluginOperationModalData | null>(null);
+  const [operationPendingKey, setOperationPendingKey] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const all = useMemo(() => plugins ?? [], [plugins]);
@@ -83,6 +91,36 @@ export function PluginsScreen({
       if (cascadeChange) throw error;
     } finally {
       setPendingId(null);
+    }
+  }
+
+  async function openOperation(
+    item: PluginListItem,
+    install: PluginInstallRecord,
+    action: PluginOperationAction,
+  ) {
+    const key = pluginOperationKey(item.id, install, action);
+    setOperationPendingKey(key);
+    try {
+      const preview = await previewOperation(item, install, action);
+      setOperation({
+        preview,
+        onConfirm: async (keepData) => {
+          setOperationPendingKey(key);
+          try {
+            await applyOperation(preview, keepData);
+            if (action === "uninstall") setSelectedId(null);
+          } finally {
+            setOperationPendingKey(null);
+          }
+        },
+      });
+    } catch (error) {
+      onToastRequest({
+        message: error instanceof Error ? error.message : `Could not prepare '${item.displayName}'.`,
+      });
+    } finally {
+      setOperationPendingKey(null);
     }
   }
 
@@ -170,11 +208,14 @@ export function PluginsScreen({
         <PluginDetailPanel
           item={selected}
           pending={pendingId === selected.id}
+          operationPendingKey={operationPendingKey}
           onSetState={(state) => void setState(selected, state)}
+          onOperation={(install, action) => void openOperation(selected, install, action)}
           onClose={() => setSelectedId(null)}
         />
       ) : null}
       <PluginCascadeModal data={cascade} onClose={() => setCascade(null)} />
+      <PluginOperationModal data={operation} onClose={() => setOperation(null)} />
     </>
   );
 }
