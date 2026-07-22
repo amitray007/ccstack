@@ -1,5 +1,5 @@
-import { AlertTriangle, Box, Braces, Cable, FileCode2, LoaderCircle, Package, RefreshCw, ShieldAlert, Trash2, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { AlertTriangle, Box, Braces, Cable, Check, Copy, FileCode2, LoaderCircle, Package, RefreshCw, ShieldAlert, Trash2, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAppScope } from "../../contexts/ScopeContext";
 import { shouldFullscreenPanel, shouldOverlayPanel, usePanelWidth } from "../../hooks/usePanelWidth";
 import {
@@ -10,7 +10,7 @@ import {
   type PluginOperationAction,
   type PluginWriteState,
 } from "../../lib/plugins-api";
-import { MiddleTruncate } from "../MiddleTruncate";
+import { FluidMiddleTruncate } from "../MiddleTruncate";
 import { Chip } from "../skills/Chip";
 import { PanelSash } from "../skills/PanelSash";
 import { PluginToggle } from "./PluginToggle";
@@ -191,15 +191,9 @@ export function PluginDetailPanel({
                   </div>
 
                   <div className="mt-2 overflow-hidden rounded-control border border-border-subtle bg-bg-app">
-                    <div className="px-2.5 py-2">
-                      <p className="mb-0.5 text-[10px] font-medium uppercase tracking-[0.05em] text-text-faint">Installed at</p>
-                      <MiddleTruncate value={install.installPath} max={32} className="block font-mono text-[11px] leading-4 text-text-muted" />
-                    </div>
+                    <CopyablePath label="Installed at" value={install.installPath} />
                     {install.projectPath ? (
-                      <div className="border-t border-border-subtle px-2.5 py-2">
-                        <p className="mb-0.5 text-[10px] font-medium uppercase tracking-[0.05em] text-text-faint">Project</p>
-                        <MiddleTruncate value={install.projectPath} max={32} className="block font-mono text-[11px] leading-4 text-text-muted" />
-                      </div>
+                      <CopyablePath label="Project" value={install.projectPath} className="border-t border-border-subtle" />
                     ) : null}
                   </div>
 
@@ -244,6 +238,47 @@ function PanelSection({ title, children }: { title: string; children: ReactNode 
       <h3 className="mb-2 text-[11px] font-medium uppercase tracking-[0.06em] text-text-faint">{title}</h3>
       {children}
     </section>
+  );
+}
+
+function CopyablePath({ label, value, className }: { label: string; value: string; className?: string }) {
+  const [copied, setCopied] = useState(false);
+  const resetTimer = useRef<number | null>(null);
+  const copyLabel = label === "Installed at" ? "install path" : `${label.toLowerCase()} path`;
+
+  useEffect(() => () => {
+    if (resetTimer.current !== null) window.clearTimeout(resetTimer.current);
+  }, []);
+
+  async function copyPath() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      if (resetTimer.current !== null) window.clearTimeout(resetTimer.current);
+      resetTimer.current = window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  return (
+    <div className={`px-2.5 py-2 ${className ?? ""}`}>
+      <div className="mb-0.5 flex items-center justify-between gap-2">
+        <p className="text-[10px] font-medium uppercase tracking-[0.05em] text-text-faint">{label}</p>
+        <button
+          type="button"
+          onClick={() => void copyPath()}
+          aria-label={copied ? `${copyLabel} copied` : `Copy ${copyLabel}`}
+          title={copied ? "Copied" : `Copy ${copyLabel}`}
+          className="touch-icon-target -mr-1 -mt-1 flex h-6 w-6 items-center justify-center rounded-control text-text-faint hover:bg-bg-active hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        >
+          {copied
+            ? <Check aria-hidden="true" className="h-3.5 w-3.5" />
+            : <Copy aria-hidden="true" className="h-3.5 w-3.5" />}
+        </button>
+      </div>
+      <FluidMiddleTruncate value={value} tail={24} className="font-mono text-[11px] leading-4 text-text-muted" />
+    </div>
   );
 }
 

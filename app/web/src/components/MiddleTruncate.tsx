@@ -55,3 +55,29 @@ export function MiddleTruncate({
     </span>
   );
 }
+
+/**
+ * Width-aware middle truncation. The prefix is the only flexible segment, so the browser
+ * renders the complete value whenever it fits and collapses only the middle when it does not.
+ * This avoids a fixed character budget for resizable panels while preserving the meaningful
+ * path or identifier suffix at narrow widths.
+ */
+export function FluidMiddleTruncate({
+  value,
+  tail = DEFAULT_TAIL,
+  className,
+}: {
+  value: string;
+  tail?: number;
+  className?: string;
+}) {
+  const tailLength = Math.min(Math.max(1, tail), Math.max(1, value.length - 1));
+  const splitAt = Math.max(1, value.length - tailLength);
+
+  return (
+    <span className={`flex min-w-0 ${className ?? ""}`} title={value}>
+      <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{value.slice(0, splitAt)}</span>
+      <span className="shrink-0 whitespace-nowrap">{value.slice(splitAt)}</span>
+    </span>
+  );
+}
