@@ -26,7 +26,7 @@ export function AgentRow({ item, selected, focused, canToggle, inertReason, onSe
       {selected ? <span className="absolute bottom-1.5 left-0 top-1.5 w-0.5 rounded-sm bg-text" /> : null}
       <SkillToggle state={item.disabled ? "off" : "on"} onToggle={canToggle ? onToggle : undefined}
         inertReason={canToggle ? undefined : inertReason} tabIndex={focused ? 0 : -1} />
-      <span className={`flex min-w-0 flex-col overflow-hidden py-0.5 ${item.disabled ? "text-text-faint" : "text-text"}`}>
+      <span className={`agent-primary-column flex min-w-0 flex-col overflow-hidden py-0.5 ${item.disabled ? "text-text-faint" : "text-text"}`}>
         <span className="flex min-w-0 items-center gap-1.5 text-ui font-medium">
           <MiddleTruncate value={item.invocationName} max={52} className="min-w-0 overflow-hidden text-ellipsis" />
           {collision || invalid ? <AlertTriangle size={13} className="shrink-0 text-warn" aria-label={collision ? "Duplicate agent name" : "Invalid agent"} /> : null}

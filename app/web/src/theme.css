@@ -358,6 +358,15 @@ body {
   grid-template-columns: 44px minmax(0, 1fr) 90px 44px 32px;
 }
 
+/*
+ * Agent descriptions are intentionally dense, but their ellipsis should never read as part of
+ * the Model value. Reserve a full spacing step inside the primary cell rather than relying on
+ * whatever whitespace happens to remain at the grid boundary.
+ */
+.agent-primary-column {
+  padding-inline-end: 20px;
+}
+
 .plugin-grid {
   grid-template-columns: 44px minmax(220px, 1fr) 90px 100px 110px 20px;
 }
@@ -410,6 +419,17 @@ body {
     grid-template-columns: 44px minmax(0, 1fr) 40px 32px;
   }
 
+  .plugin-grid {
+    grid-template-columns: 44px minmax(0, 1fr) 92px 20px;
+  }
+
+  .plugin-version-column {
+    display: none;
+  }
+}
+
+/* Model is useful metadata, but description and state remain the stronger reading order. */
+@container (max-width: 640px) {
   .agent-grid {
     grid-template-columns: 44px minmax(0, 1fr) 40px 32px;
   }
@@ -418,12 +438,8 @@ body {
     display: none;
   }
 
-  .plugin-grid {
-    grid-template-columns: 44px minmax(0, 1fr) 92px 20px;
-  }
-
-  .plugin-version-column {
-    display: none;
+  .agent-primary-column {
+    padding-inline-end: 12px;
   }
 }
 

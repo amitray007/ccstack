@@ -109,7 +109,7 @@ export function AgentsScreen({ onSelectionChange, onToastRequest, panelCollapsed
             <AgentSectionHeader heading={section.heading} count={section.items.length} pluginOwned={section.pluginOwned}
               allDisabled={allDisabled} enableBlocked={enableBlocked}
               onSetEnabled={(enabled) => setSourceEnabled(complete.key, complete.heading, enabled)} />
-            <div aria-hidden="true" className="agent-grid grid min-h-[30px] items-center border-b border-border-subtle bg-bg-app/30 py-1 pl-3 pr-2 text-xs text-text-faint"><span /><span>Agent</span><span className="agent-model-column">Model</span><span className="text-center">State</span><span /></div>
+            <div aria-hidden="true" className="agent-grid grid min-h-[30px] items-center border-b border-border-subtle bg-bg-app/30 py-1 pl-3 pr-2 text-xs text-text-faint"><span /><span className="agent-primary-column">Agent</span><span className="agent-model-column">Model</span><span className="text-center">State</span><span /></div>
             <div role="list" aria-label={`${section.heading} agents`}>{section.items.map((item) => <AgentRow key={item.surface.path}
               item={item} selected={selectedPath === item.surface.path} focused={rovingPath === item.surface.path}
               canToggle={canToggle(item)} inertReason={inertReason(item)} onToggle={() => void toggle(item)}
