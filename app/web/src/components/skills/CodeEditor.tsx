@@ -195,8 +195,8 @@ export function CodeEditor({
     <div className="relative flex min-h-0 w-full font-mono text-[13px] leading-[20px]">
       <span id={instructionsId} className="sr-only">
         {readOnly
-          ? "Read-only skill content. Tab moves to the next control."
-          : "Skill content editor. Press Escape, then Tab to move focus out of the editor."}
+          ? "Read-only document content. Tab moves to the next control."
+          : "Document editor. Press Escape, then Tab to move focus out of the editor."}
       </span>
       {/* gutter — tabular-nums line numbers, real document numbers via firstLineNumber */}
       <div
@@ -264,7 +264,7 @@ export function CodeEditor({
           onKeyUp={reportCaretLine}
           onClick={reportCaretLine}
           onSelect={reportCaretLine}
-          aria-label={aria["aria-label"] ?? "Skill file content"}
+          aria-label={aria["aria-label"] ?? "Document content"}
           aria-describedby={instructionsId}
           className={[
             "relative h-full min-h-[inherit] w-full resize-none bg-transparent px-[1ch] text-transparent",

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { WrapText } from "lucide-react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { Eye, PencilLine, WrapText } from "lucide-react";
 import type { SkillListItem } from "../../lib/skills-api";
 import type { CommandListItem } from "../../lib/commands-api";
 import { sourceLabel, tierScopeLabel } from "../../lib/skills-api";
@@ -9,6 +9,13 @@ import { OverflowMenu, type OverflowMenuItem } from "./OverflowMenu";
 import { Popover } from "./Popover";
 import { useCapabilityEditor, type EditorStatus } from "../../hooks/useSkillEditor";
 import { analyzeFrontmatter, frontmatterLineCount } from "../../lib/skill-editor-doc";
+
+type DocumentMode = "preview" | "edit";
+
+const MarkdownPreview = lazy(async () => {
+  const module = await import("./MarkdownPreview");
+  return { default: module.MarkdownPreview };
+});
 
 /**
  * W5 — the sidebar editor. Matches docs/render-sidebar-v3.html's chrome exactly: header (file
@@ -48,6 +55,7 @@ export function SkillEditorPanel({
   const [frontmatterOpen, setFrontmatterOpen] = useState(false);
   const [caretLine, setCaretLine] = useState(1);
   const [wrapLines, setWrapLines] = useState(readWrapPreference);
+  const [mode, setMode] = useState<DocumentMode>(readModePreference);
 
   const extent = useMemo(() => analyzeFrontmatter(editor.content), [editor.content]);
 
@@ -64,6 +72,14 @@ export function SkillEditorPanel({
       // Wrapping still works for this session when storage is unavailable.
     }
   }, [wrapLines]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(MODE_STORAGE_KEY, mode);
+    } catch {
+      // The mode still works for this session when storage is unavailable.
+    }
+  }, [mode]);
 
   useEffect(() => {
     onDirtyChange(editor.isDirty);
@@ -91,7 +107,7 @@ export function SkillEditorPanel({
     function onKeyDown(e: KeyboardEvent) {
       const active = document.activeElement;
       const insideThisEditor =
-        active instanceof HTMLTextAreaElement && active.closest(`[data-capability-editor="${item.surface.path}"]`);
+        active instanceof Element && active.closest(`[data-capability-editor="${item.surface.path}"]`);
       if (!insideThisEditor) return;
 
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
@@ -130,7 +146,7 @@ export function SkillEditorPanel({
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-l border-border-subtle"
       data-hairline-left
       data-capability-editor={item.surface.path}
-      aria-label={`${item.invocationName} editor`}
+      aria-label={`${item.invocationName} document`}
     >
       {/* header — Pierre's [data-header]: mark, dimmed dir + filename, actions right */}
       <div className="flex min-h-11 flex-none items-center gap-2 border-b border-border-subtle py-0 pl-4 pr-3">
@@ -141,27 +157,33 @@ export function SkillEditorPanel({
           <span className="text-text-faint">{dirLabel ? `${dirLabel}/` : ""}</span>
           <span className="text-text">{fileName}</span>
         </span>
-        <span className="shrink-0">
+        <div className="flex h-7 flex-none items-center rounded-control border border-border bg-bg-raised p-0.5" role="group" aria-label="Document mode">
+          <ModeButton mode="preview" activeMode={mode} onSelect={setMode} />
+          <ModeButton mode="edit" activeMode={mode} onSelect={setMode} />
+        </div>
+        <span className="shrink-0 max-[480px]:hidden">
           <Chip title={sourceLabel(item.source)}>{sourceLabel(item.source)}</Chip>
         </span>
-        <button
-          type="button"
-          aria-pressed={wrapLines}
-          aria-label={wrapLines ? "Disable text wrapping" : "Wrap long lines"}
-          title={wrapLines ? "Disable text wrapping" : "Wrap long lines"}
-          onClick={() => setWrapLines((current) => !current)}
-          className="touch-icon-target group flex h-7 w-7 flex-none items-center justify-center active:scale-[0.97] focus-visible:outline-none"
-        >
-          <span
-            className={`flex h-7 w-7 items-center justify-center rounded-control group-focus-visible:ring-2 group-focus-visible:ring-focus ${
-              wrapLines
-                ? "bg-bg-active text-text"
-                : "text-text-faint group-hover:bg-bg-hover group-hover:text-text"
-            }`}
+        {mode === "edit" ? (
+          <button
+            type="button"
+            aria-pressed={wrapLines}
+            aria-label={wrapLines ? "Disable text wrapping" : "Wrap long lines"}
+            title={wrapLines ? "Disable text wrapping" : "Wrap long lines"}
+            onClick={() => setWrapLines((current) => !current)}
+            className="touch-icon-target group flex h-7 w-7 flex-none items-center justify-center active:scale-[0.97] focus-visible:outline-none"
           >
-            <WrapText aria-hidden="true" size={14} strokeWidth={1.8} />
-          </span>
-        </button>
+            <span
+              className={`flex h-7 w-7 items-center justify-center rounded-control group-focus-visible:ring-2 group-focus-visible:ring-focus ${
+                wrapLines
+                  ? "bg-bg-active text-text"
+                  : "text-text-faint group-hover:bg-bg-hover group-hover:text-text"
+              }`}
+            >
+              <WrapText aria-hidden="true" size={14} strokeWidth={1.8} />
+            </span>
+          </button>
+        ) : null}
         <OverflowMenu items={menuItems} ariaLabel="More actions" />
         <button
           type="button"
@@ -178,7 +200,7 @@ export function SkillEditorPanel({
       {/* frontmatter fold — collapsed by default; the frontmatter stays part of the document
           either way (see skill-editor-doc.ts), this only controls whether it's mounted for
           editing right now. */}
-      {extent.hasFrontmatter ? (
+      {mode === "edit" && extent.hasFrontmatter ? (
         <button
           type="button"
           onClick={() => setFrontmatterOpen((o) => !o)}
@@ -200,6 +222,10 @@ export function SkillEditorPanel({
           <div className="px-4 py-3 text-xs text-text-faint">Loading…</div>
         ) : contentError ? (
           <div className="px-4 py-3 text-xs text-danger">Could not load content.</div>
+        ) : mode === "preview" ? (
+          <Suspense fallback={<div className="px-4 py-3 text-xs text-text-faint">Rendering preview…</div>}>
+            <MarkdownPreview content={editor.content} documentName={item.invocationName} />
+          </Suspense>
         ) : (
           <>
             {extent.hasFrontmatter && frontmatterOpen ? (
@@ -279,6 +305,7 @@ function readOnlyReason(kind: "skill" | "command") {
 }
 
 const WRAP_STORAGE_KEY = "ccstack:skill-editor-wrap";
+const MODE_STORAGE_KEY = "ccstack:document-mode";
 
 function readWrapPreference(): boolean {
   if (typeof window === "undefined") return false;
@@ -287,6 +314,43 @@ function readWrapPreference(): boolean {
   } catch {
     return false;
   }
+}
+
+function readModePreference(): DocumentMode {
+  if (typeof window === "undefined") return "preview";
+  try {
+    return localStorage.getItem(MODE_STORAGE_KEY) === "edit" ? "edit" : "preview";
+  } catch {
+    return "preview";
+  }
+}
+
+function ModeButton({
+  mode,
+  activeMode,
+  onSelect,
+}: {
+  mode: DocumentMode;
+  activeMode: DocumentMode;
+  onSelect: (mode: DocumentMode) => void;
+}) {
+  const active = mode === activeMode;
+  const label = mode === "preview" ? "Preview Markdown" : "Edit source";
+  const Icon = mode === "preview" ? Eye : PencilLine;
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      aria-pressed={active}
+      onClick={() => onSelect(mode)}
+      className={`flex h-6 w-7 items-center justify-center rounded-[4px] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
+        active ? "bg-bg-active text-text" : "text-text-faint hover:bg-bg-hover hover:text-text-muted"
+      }`}
+    >
+      <Icon size={13} strokeWidth={1.8} aria-hidden="true" />
+    </button>
+  );
 }
 
 function statusLineText(status: EditorStatus, changedLineCount: number, errorMessage: string | null): string {
