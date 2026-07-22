@@ -10,6 +10,7 @@ import {
   type PluginOperationAction,
   type PluginWriteState,
 } from "../../lib/plugins-api";
+import { MiddleTruncate } from "../MiddleTruncate";
 import { Chip } from "../skills/Chip";
 import { PanelSash } from "../skills/PanelSash";
 import { PluginToggle } from "./PluginToggle";
@@ -183,41 +184,49 @@ export function PluginDetailPanel({
               const operationPending = operationPendingKey === updateKey || operationPendingKey === uninstallKey;
               return (
                 <div key={`${install.installPath}-${index}`} className="mb-2 rounded-control border border-border-subtle bg-bg-raised p-3 last:mb-0">
-                  <div className="flex items-start gap-2 max-[430px]:flex-col">
-                    <div className="min-w-0 flex-1">
-                      <div className="mb-1.5 flex items-center gap-2">
-                        <Chip>{install.scope}</Chip>
-                        <span className="text-xs text-text-muted">{install.version === "unknown" ? "Version unknown" : install.version}</span>
-                        {install.gitCommitSha ? <span className="font-mono text-[11px] text-text-faint">{install.gitCommitSha.slice(0, 8)}</span> : null}
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Chip>{install.scope}</Chip>
+                    <span className="text-xs text-text-muted">{install.version === "unknown" ? "Version unknown" : install.version}</span>
+                    {install.gitCommitSha ? <span className="truncate font-mono text-[11px] text-text-faint">{install.gitCommitSha.slice(0, 8)}</span> : null}
+                  </div>
+
+                  <div className="mt-2 overflow-hidden rounded-control border border-border-subtle bg-bg-app">
+                    <div className="px-2.5 py-2">
+                      <p className="mb-0.5 text-[10px] font-medium uppercase tracking-[0.05em] text-text-faint">Installed at</p>
+                      <MiddleTruncate value={install.installPath} max={32} className="block font-mono text-[11px] leading-4 text-text-muted" />
+                    </div>
+                    {install.projectPath ? (
+                      <div className="border-t border-border-subtle px-2.5 py-2">
+                        <p className="mb-0.5 text-[10px] font-medium uppercase tracking-[0.05em] text-text-faint">Project</p>
+                        <MiddleTruncate value={install.projectPath} max={32} className="block font-mono text-[11px] leading-4 text-text-muted" />
                       </div>
-                      <p className="break-all font-mono text-[11px] leading-4 text-text-faint">{install.installPath}</p>
-                      {install.projectPath ? <p className="mt-1 break-all font-mono text-[11px] leading-4 text-text-faint">Project: {install.projectPath}</p> : null}
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1 max-[430px]:self-end">
-                      <button
-                        type="button"
-                        disabled={operationPending}
-                        onClick={() => onOperation(install, "update")}
-                        className="touch-control flex h-7 items-center gap-1.5 rounded-control border border-border px-2 text-xs text-text-muted hover:border-border-strong hover:text-text disabled:opacity-50"
-                      >
-                        {operationPendingKey === updateKey
-                          ? <LoaderCircle aria-hidden="true" className="h-3 w-3 animate-spin" />
-                          : <RefreshCw aria-hidden="true" className="h-3 w-3" />}
-                        Update
-                      </button>
-                      <button
-                        type="button"
-                        disabled={operationPending || install.scope === "managed"}
-                        title={install.scope === "managed" ? "Managed plugins cannot be uninstalled here." : "Uninstall this plugin from this scope"}
-                        onClick={() => onOperation(install, "uninstall")}
-                        className="touch-icon-target flex h-7 w-7 items-center justify-center rounded-control text-text-faint hover:bg-danger/10 hover:text-danger disabled:cursor-not-allowed disabled:opacity-35"
-                        aria-label={`Uninstall ${item.displayName} from ${install.scope} scope`}
-                      >
-                        {operationPendingKey === uninstallKey
-                          ? <LoaderCircle aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
-                          : <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />}
-                      </button>
-                    </div>
+                    ) : null}
+                  </div>
+
+                  <div className="mt-2 flex items-center justify-end gap-1">
+                    <button
+                      type="button"
+                      disabled={operationPending}
+                      onClick={() => onOperation(install, "update")}
+                      className="touch-control flex h-7 items-center gap-1.5 rounded-control border border-border px-2 text-xs text-text-muted hover:border-border-strong hover:text-text disabled:opacity-50"
+                    >
+                      {operationPendingKey === updateKey
+                        ? <LoaderCircle aria-hidden="true" className="h-3 w-3 animate-spin" />
+                        : <RefreshCw aria-hidden="true" className="h-3 w-3" />}
+                      Update
+                    </button>
+                    <button
+                      type="button"
+                      disabled={operationPending || install.scope === "managed"}
+                      title={install.scope === "managed" ? "Managed plugins cannot be uninstalled here." : "Uninstall this plugin from this scope"}
+                      onClick={() => onOperation(install, "uninstall")}
+                      className="touch-icon-target flex h-7 w-7 items-center justify-center rounded-control text-text-faint hover:bg-danger/10 hover:text-danger disabled:cursor-not-allowed disabled:opacity-35"
+                      aria-label={`Uninstall ${item.displayName} from ${install.scope} scope`}
+                    >
+                      {operationPendingKey === uninstallKey
+                        ? <LoaderCircle aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+                        : <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />}
+                    </button>
                   </div>
                 </div>
               );
