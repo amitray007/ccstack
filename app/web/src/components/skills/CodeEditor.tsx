@@ -8,7 +8,7 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { tokenizeFrontmatterLine, tokenizeJavaScriptLine, tokenizeMarkdownLine, tokensToHtml } from "../../lib/highlight";
+import { tokenizeDocument, tokensToHtml, type HighlightMode } from "../../lib/highlight";
 
 /**
  * The transparent-textarea-over-highlighted-pre editor — W5's core technique, per the unit
@@ -51,7 +51,7 @@ export interface CodeEditorProps {
   onCaretLine?: (line: number) => void;
   /** Which per-block tokenizer to use — frontmatter lines get YAML-shaped highlighting, body
    * lines get markdown-shaped highlighting. */
-  mode: "frontmatter" | "body" | "javascript";
+  mode: HighlightMode;
   /** 1-based DOCUMENT line number to paint as the active row (render's `.ln.cur`) — undefined
    * or out-of-range for this block simply paints no active row here. */
   activeLine?: number;
@@ -63,11 +63,8 @@ export interface CodeEditorProps {
   "aria-label"?: string;
 }
 
-function computeHtml(value: string, mode: "frontmatter" | "body" | "javascript"): string[] {
-  const tokenize = mode === "frontmatter"
-    ? tokenizeFrontmatterLine
-    : mode === "javascript" ? tokenizeJavaScriptLine : tokenizeMarkdownLine;
-  return value.split("\n").map((line) => tokensToHtml(tokenize(line)) || "​");
+function computeHtml(value: string, mode: HighlightMode): string[] {
+  return tokenizeDocument(value, mode).map((tokens) => tokensToHtml(tokens) || "​");
 }
 
 export function CodeEditor({

@@ -137,6 +137,57 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Editor syntax hierarchy. These classes intentionally stay inside the product's neutral
+ * palette: meaning comes from contrast, weight, and decoration, while status hues remain
+ * reserved for status. None of these rules changes glyph size or spacing, which keeps the
+ * highlighted layer aligned with its transparent textarea. */
+.tok-h {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.tok-k,
+.tok-fn,
+.tok-lit {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.tok-s {
+  color: var(--text-muted);
+}
+
+.tok-cm {
+  color: var(--text-faint);
+  font-style: italic;
+}
+
+.tok-marker {
+  color: var(--text-faint);
+}
+
+.tok-code {
+  color: var(--text);
+}
+
+.tok-link {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 2px;
+}
+
+.tok-em {
+  color: var(--text);
+  font-style: italic;
+}
+
+.tok-fn {
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 2px;
+}
+
 /* Rendered Skills/Commands Markdown. This deliberately uses the same role tokens, type scale,
  * radii, and hairline vocabulary as the editor rather than importing a generic prose theme. */
 .markdown-preview {
