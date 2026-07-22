@@ -60,4 +60,19 @@ describe("Workflows HTTP surface", () => {
     expect(body.workflows.find((item) => item.fileName === "broken.js")?.status).toBe("invalid");
     expect(body.workflows.find((item) => item.fileName === "almost.ts")?.status).toBe("near-miss");
   });
+
+  test("shows nested JavaScript as a non-loadable diagnostic", async () => {
+    mkdirSync(join(projectDir, ".claude", "workflows", "dev"), { recursive: true });
+    writeFileSync(
+      join(projectDir, ".claude", "workflows", "dev", "xyz.js"),
+      workflow("nested-project", "Nested workflow."),
+    );
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const body = await (await app.request(
+      `/api/workflows?view=project&projectDir=${encodeURIComponent(projectDir)}`,
+    )).json() as { workflows: Array<{ fileName: string; status: string; diagnostic?: string }> };
+    const nested = body.workflows.find((item) => item.fileName === "xyz.js");
+    expect(nested?.status).toBe("nested");
+    expect(nested?.diagnostic).toContain("does not recurse");
+  });
 });

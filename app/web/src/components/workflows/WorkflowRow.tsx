@@ -6,6 +6,7 @@ import { Popover } from "../skills/Popover";
 
 function statusLabel(status: WorkflowListItem["status"]) {
   if (status === "loaded") return "Loaded";
+  if (status === "nested") return "Nested path";
   if (status === "near-miss") return "Not loaded";
   if (status === "oversize") return "Too large";
   return "Invalid";

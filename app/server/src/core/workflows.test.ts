@@ -31,17 +31,21 @@ describe("workflow read model", () => {
       .toThrow("template interpolation");
   });
 
-  test("uses meta.name as identity, detects collisions, and does not recurse", () => {
+  test("uses meta.name as identity, detects collisions, and marks nested files as not loaded", () => {
     const root = mkdtempSync(join(tmpdir(), "ccstack-workflows-")); roots.push(root);
     const dir = join(root, "workflows"); mkdirSync(join(dir, "nested"), { recursive: true });
     writeFileSync(join(dir, "one.js"), SCRIPT("shared"));
     writeFileSync(join(dir, "two.js"), SCRIPT("shared", "Second definition."));
     writeFileSync(join(dir, "nested", "ignored.js"), SCRIPT("ignored"));
     const items = listWorkflows({ userDir: root });
-    expect(items).toHaveLength(2);
-    expect(items.every((item) => item.invocationName === "shared")).toBe(true);
-    expect(items.every((item) => item.duplicatePaths.length === 1)).toBe(true);
-    expect(items.every((item) => item.nameDiffersFromFile)).toBe(true);
+    expect(items).toHaveLength(3);
+    const loaded = items.filter((item) => item.status === "loaded");
+    expect(loaded.every((item) => item.invocationName === "shared")).toBe(true);
+    expect(loaded.every((item) => item.duplicatePaths.length === 1)).toBe(true);
+    expect(loaded.every((item) => item.nameDiffersFromFile)).toBe(true);
+    const nested = items.find((item) => item.fileName === "ignored.js");
+    expect(nested?.status).toBe("nested");
+    expect(nested?.diagnostic).toContain("does not recurse");
   });
 
   test("surfaces near-miss extensions and invalid metadata instead of silently dropping them", () => {
@@ -54,7 +58,7 @@ describe("workflow read model", () => {
     expect(items.find((item) => item.fileName === "broken.js")?.diagnostic).toContain("meta.description");
   });
 
-  test("unions the default plugin directory with manifest workflow paths", () => {
+  test("uses current plugin workflow paths instead of the default directory", () => {
     const root = mkdtempSync(join(tmpdir(), "ccstack-plugin-workflows-")); roots.push(root);
     const plugin = join(root, "plugin");
     mkdirSync(join(plugin, "workflows"), { recursive: true });
@@ -62,12 +66,12 @@ describe("workflow read model", () => {
     mkdirSync(join(plugin, ".claude-plugin"), { recursive: true });
     writeFileSync(join(plugin, "workflows", "default.js"), SCRIPT("default"));
     writeFileSync(join(plugin, "extra", "extra.js"), SCRIPT("extra"));
-    writeFileSync(join(plugin, ".claude-plugin", "plugin.json"), JSON.stringify({ workflowsPaths: ["extra"] }));
+    writeFileSync(join(plugin, ".claude-plugin", "plugin.json"), JSON.stringify({ workflows: ["extra"] }));
     const items = listWorkflows({
       userDir: root,
       installedPlugins: [{ pluginId: "demo@official", installPath: plugin }],
     });
-    expect(items.map((item) => item.invocationName)).toEqual(["demo:default", "demo:extra"]);
+    expect(items.map((item) => item.invocationName)).toEqual(["demo:extra"]);
     expect(items.every((item) => item.isPluginWorkflow)).toBe(true);
   });
 });

@@ -32,7 +32,7 @@ export interface WorkflowListItem {
   invocationName: string;
   source: WorkflowSource;
   meta: WorkflowMetaView;
-  status: "loaded" | "invalid" | "oversize" | "near-miss";
+  status: "loaded" | "invalid" | "oversize" | "near-miss" | "nested";
   diagnostic?: string;
   sizeBytes: number;
   fileName: string;

@@ -1,5 +1,5 @@
 import { lstatSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
-import { basename, extname, join, resolve, sep } from "node:path";
+import { basename, extname, join, relative, resolve, sep } from "node:path";
 import { parse } from "acorn";
 import type { InstalledPluginEntry } from "./skills";
 import type { ScopeName, Surface } from "./surface";
@@ -32,7 +32,7 @@ export interface WorkflowMetaView {
   unknownKeys: string[];
 }
 
-export type WorkflowLoadStatus = "loaded" | "invalid" | "oversize" | "near-miss";
+export type WorkflowLoadStatus = "loaded" | "invalid" | "oversize" | "near-miss" | "nested";
 
 export interface WorkflowListItem {
   surface: Surface<"EditableConfig">;
@@ -273,25 +273,57 @@ function buildItem(path: string, scope: ScopeName, source: WorkflowSource): Work
 
 function discoverDirectory(dir: string, scope: ScopeName, source: WorkflowSource): WorkflowListItem[] {
   if (!stat(dir)?.isDirectory()) return [];
-  return entries(dir).flatMap((entry) => {
+  const direct = entries(dir).flatMap((entry) => {
     const item = buildItem(join(dir, entry.name), scope, source);
     return item ? [item] : [];
   });
+  return [...direct, ...discoverNestedDiagnostics(dir, scope, source)];
+}
+
+function discoverNestedDiagnostics(root: string, scope: ScopeName, source: WorkflowSource): WorkflowListItem[] {
+  const found: WorkflowListItem[] = [];
+  const visit = (dir: string) => {
+    for (const entry of entries(dir)) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        visit(path);
+        continue;
+      }
+      const item = buildItem(path, scope, source);
+      if (!item) continue;
+      const nestedPath = relative(root, path);
+      const secondary = item.status === "loaded" ? "" : ` It also has this issue: ${item.diagnostic}`;
+      found.push({
+        ...item,
+        status: "nested",
+        diagnostic: `Not loaded — Claude Code does not recurse into workflow folders. Move ${nestedPath} directly into the configured workflow directory.${secondary}`,
+      });
+    }
+  };
+  for (const entry of entries(root)) {
+    if (entry.isDirectory()) visit(join(root, entry.name));
+  }
+  return found;
 }
 
 function discoverPluginWorkflows(plugin: InstalledPluginEntry): WorkflowListItem[] {
   const [pluginName = plugin.pluginId, marketplace = ""] = plugin.pluginId.split("@");
   const source: WorkflowSource = { kind: "plugin", pluginId: plugin.pluginId, pluginName, marketplace };
-  const candidates = new Set<string>([join(plugin.installPath, "workflows")]);
+  const candidates = new Set<string>();
   const manifest = readJSON(join(plugin.installPath, ".claude-plugin", "plugin.json"));
-  const single = manifest?.workflowsPath;
-  if (typeof single === "string") {
-    const path = safePluginPath(plugin.installPath, single);
-    if (path) candidates.add(path);
-  }
-  const multiple = manifest?.workflowsPaths;
-  if (Array.isArray(multiple)) {
-    for (const value of multiple) {
+  const configured = manifest?.workflows;
+  if (typeof configured === "string" || Array.isArray(configured)) {
+    for (const value of typeof configured === "string" ? [configured] : configured) {
+      if (typeof value !== "string") continue;
+      const path = safePluginPath(plugin.installPath, value);
+      if (path) candidates.add(path);
+    }
+  } else {
+    candidates.add(join(plugin.installPath, "workflows"));
+    // Keep accepting the older internal-field spellings for installations created by earlier
+    // Claude Code builds. Current plugin manifests use `workflows` and suppress the default path.
+    const legacy = [manifest?.workflowsPath, ...(Array.isArray(manifest?.workflowsPaths) ? manifest.workflowsPaths : [])];
+    for (const value of legacy) {
       if (typeof value !== "string") continue;
       const path = safePluginPath(plugin.installPath, value);
       if (path) candidates.add(path);
