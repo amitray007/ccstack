@@ -38,6 +38,94 @@ progressive disclosure, so the `SKILL.md` stays small.
 keys exist and must be preserved on round-trip — e.g. `preamble-tier`, `version` (the owner's
 `autoplan` carries both).
 
+### Real on-disk example (`~/.claude/skills/autoplan/SKILL.md`, redacted to structure)
+
+```yaml
+---
+name: autoplan
+preamble-tier: 3          # undocumented — not in the schema, preserved verbatim
+version: 1.0.0            # undocumented
+description: |
+  Auto-review pipeline — reads the full CEO, design, eng, and DX review skills…
+---
+
+# Autoplan
+…markdown body…
+```
+
+## How the data is structured and exposed
+
+ccstack does **not** hand the raw file to the client. The scanner produces a typed read model,
+resolves the effective override through the merge engine, and exposes it as JSON.
+
+### Server read model — `app/server/src/core/skills.ts`
+
+```ts
+// The 4 states skillOverrides can hold (skills.md §9.1)
+type SkillOverrideState = "on" | "name-only" | "user-invocable-only" | "off";
+
+// One row per settings tier that participated, so the UI can show provenance —
+// not just the winner but every tier's own value.
+interface SkillOverrideTierEntry {
+  source: ProvenanceSource;              // userSettings | projectSettings | localSettings | …
+  value: SkillOverrideState | undefined; // what THIS tier defines for this skill (may be unset)
+  isWinner: boolean;                     // did this tier win the merge?
+}
+
+interface EffectiveSkillOverride {
+  state: SkillOverrideState;             // the resolved value
+  winningSource: ProvenanceSource | undefined;
+  contributingSources: ProvenanceSource[];
+  perTier: SkillOverrideTierEntry[];     // the full precedence chain, ordered high→low
+}
+
+// The list item the API returns, one per skill
+interface SkillListItem {
+  surface: Surface<"EditableConfig">;    // path, realPath, isSymlink, scope, tier, kind — from F3
+  invocationName: string;                // dir name, except a plugin-root SKILL.md where frontmatter name wins
+  source: SkillSource;                   // { kind: "personal" | "project" | "plugin", pluginName? }
+  frontmatter: SkillFrontmatterView;     // parsed fields + nameDivergesFromDirectory flag; unknown keys retained
+  override: EffectiveSkillOverride | undefined;  // undefined for plugin skills — they aren't reachable
+  isPluginSkill: boolean;
+  pluginControl?: PluginSkillControl;    // how a plugin skill is currently sourced
+}
+```
+
+### HTTP surface — `app/server/src/index.ts`
+
+| Route | Purpose |
+|---|---|
+| `GET /api/skills` | `{ skills: SkillListItem[] }` — the full list |
+| `GET /api/skills/:id/content` | raw `SKILL.md` text for the editor/peek (`:id` is the URL-encoded file path) |
+| `POST /api/skills/:id/content/diff` | dry-run: proposed text → a `Diff`, no disk write |
+| `POST /api/skills/:id/content/apply` | apply an approved `Diff` atomically |
+| `POST /api/skills/:id/skill-override/diff` · `/apply` | toggle a state through W1 |
+| `POST /api/skills` · `DELETE` · `/rename/diff` | create / delete / rename (personal+project only) |
+
+Real API record (personal skill, abbreviated):
+
+```json
+{
+  "surface": { "tier": "EditableConfig", "kind": "skill", "scope": "user",
+               "path": "/Users/maverick/.claude/skills/autoplan/SKILL.md", "isSymlink": false },
+  "invocationName": "autoplan",
+  "source": { "kind": "personal" },
+  "override": { "state": "on", "winningSource": null, "contributingSources": [],
+                "perTier": [ { "source": "userSettings", "isWinner": false } ] },
+  "isPluginSkill": false
+}
+```
+
+Plugin skills carry `override: null` and `isPluginSkill: true` — the encoding of "exists but not
+controllable here", which is why the row shows no toggle rather than a disabled one.
+
+### On-disk → effective resolution
+
+`skillOverrides` is an **open map**, so it deep-merges per key across scopes: the winning value for
+a given skill is whichever highest-precedence tier's own `skillOverrides` object defines that name
+— not simply the highest tier overall, since a higher tier may leave the name unset. `perTier`
+records the full walk so provenance is exact.
+
 ## How ccstack handles it
 
 - **Tier:** Editable config.
