@@ -1,5 +1,5 @@
 import { readFileSync, existsSync } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { computePluginEnablementState, type SourcedSettings } from "./effective-config";
 import type { InstalledPluginEntry } from "./skills";
 
@@ -29,6 +29,13 @@ export interface InstalledPluginsFile {
   plugins: Record<string, InstalledPluginRecord[]>;
 }
 
+export interface InstalledPluginProject {
+  dir: string;
+  label: string;
+  isGitRepository: boolean;
+  installCount: number;
+}
+
 export function readInstalledPluginsFile(userDir: string): InstalledPluginsFile | undefined {
   const path = join(userDir, "plugins", "installed_plugins.json");
   if (!existsSync(path)) return undefined;
@@ -36,6 +43,39 @@ export function readInstalledPluginsFile(userDir: string): InstalledPluginsFile 
     return JSON.parse(readFileSync(path, "utf8")) as InstalledPluginsFile;
   } catch {
     return undefined;
+  }
+}
+
+/** Exact project roots represented by project/local install records. These are intentionally not
+ * normalized to a surrounding Git root: Claude's registry may contain a nested projectPath, and
+ * collapsing it would make that installation impossible to select in ccstack. */
+export function listInstalledPluginProjects(userDir: string): InstalledPluginProject[] {
+  const file = readInstalledPluginsFile(userDir);
+  if (!file) return [];
+  const counts = new Map<string, number>();
+  for (const installs of Object.values(file.plugins)) {
+    for (const install of installs) {
+      if ((install.scope !== "project" && install.scope !== "local") || !install.projectPath) continue;
+      counts.set(install.projectPath, (counts.get(install.projectPath) ?? 0) + 1);
+    }
+  }
+  return [...counts.entries()]
+    .map(([dir, installCount]) => ({
+      dir,
+      label: basename(dir),
+      isGitRepository: isWithinGitRepository(dir),
+      installCount,
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label) || a.dir.localeCompare(b.dir));
+}
+
+function isWithinGitRepository(path: string): boolean {
+  let current = path;
+  while (true) {
+    if (existsSync(join(current, ".git"))) return true;
+    const parent = dirname(current);
+    if (parent === current) return false;
+    current = parent;
   }
 }
 

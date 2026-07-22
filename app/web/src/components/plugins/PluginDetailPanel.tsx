@@ -28,9 +28,7 @@ export function PluginDetailPanel({
   const componentRows = componentLabels(item);
   const cannotToggle = item.orphanReason
     ? "This is a stale setting, not an installed plugin."
-    : !item.availableInProject
-      ? "This plugin is not installed for the selected project."
-      : undefined;
+    : undefined;
 
   return (
     <div
@@ -77,15 +75,6 @@ export function PluginDetailPanel({
               <p>
                 This settings key points to {item.orphanReason === "unknown-marketplace" ? "an unknown marketplace" : "a plugin that is not installed"}.
                 It does not load anything. Use inherited state below to remove the stale key safely.
-              </p>
-            </div>
-          ) : null}
-          {!item.orphanReason && !item.availableInProject ? (
-            <div className="m-4 flex gap-2.5 rounded-panel border border-border-subtle bg-bg-raised p-3 text-xs leading-5 text-text-muted">
-              <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-text-faint" />
-              <p>
-                This plugin is installed for a different project and is not available in the selected project.
-                Its configured state is shown for provenance, but changing it here would not load the plugin.
               </p>
             </div>
           ) : null}

@@ -4,7 +4,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { resolveConfigRoot } from "./core/config-root";
 import { buildSettingsSources } from "./core/settings-sources";
-import { listEffectivelyEnabledPlugins } from "./core/installed-plugins";
+import { listEffectivelyEnabledPlugins, listInstalledPluginProjects } from "./core/installed-plugins";
 import { listPlugins, pluginDisableClosure, pluginEnableClosure } from "./core/plugins";
 import { listSkills } from "./core/skills";
 import type { SkillListItem, SkillOverrideState } from "./core/skills";
@@ -86,6 +86,10 @@ export function createApp(opts: ServerOptions) {
     return c.json({
       plugins: listPlugins({ userDir: configRoot.path, projectDir, settingsSources }),
     });
+  });
+
+  app.get("/api/plugin-projects", (c) => {
+    return c.json({ projects: listInstalledPluginProjects(configRoot.path) });
   });
 
   app.post("/api/project-context/pick", async (c) => {
@@ -515,8 +519,8 @@ export function createApp(opts: ServerOptions) {
       return c.json({ error: `${scope} scope requires ?projectDir=` }, 400);
     }
     const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
-    const plugins = listPlugins({ userDir: configRoot.path, projectDir, settingsSources });
-    const plugin = plugins.find((item) => item.id === pluginId);
+    const visiblePlugins = listPlugins({ userDir: configRoot.path, projectDir, settingsSources });
+    const plugin = visiblePlugins.find((item) => item.id === pluginId);
     if (!plugin || (state !== "inherit" && (!plugin.installed || !plugin.availableInProject))) {
       return c.json({ error: "plugin not found" }, 404);
     }
@@ -524,7 +528,13 @@ export function createApp(opts: ServerOptions) {
     let affectedPluginIds = [pluginId];
     const warnings: string[] = [];
     if (state === "disabled") {
-      const closure = pluginDisableClosure(plugins, pluginId);
+      const pluginGraph = listPlugins({
+        userDir: configRoot.path,
+        projectDir,
+        settingsSources,
+        includeOtherScopes: true,
+      });
+      const closure = pluginDisableClosure(pluginGraph, pluginId);
       const dependents = closure.filter((id) => id !== pluginId);
       if (dependents.length > 0 && body.cascade !== true) {
         return c.json({
@@ -537,7 +547,13 @@ export function createApp(opts: ServerOptions) {
       affectedPluginIds = body.cascade === true ? closure : [pluginId];
       if (dependents.length > 0) warnings.push(`Also disables ${dependents.join(", ")}.`);
     } else if (state === "enabled") {
-      const closure = pluginEnableClosure(plugins, pluginId);
+      const pluginGraph = listPlugins({
+        userDir: configRoot.path,
+        projectDir,
+        settingsSources,
+        includeOtherScopes: true,
+      });
+      const closure = pluginEnableClosure(pluginGraph, pluginId);
       if (closure.missing.length > 0) {
         return c.json({
           error: `${pluginId} needs plugins that are not installed: ${closure.missing.join(", ")}`,
@@ -604,6 +620,7 @@ export function createApp(opts: ServerOptions) {
       userDir: configRoot.path,
       projectDir,
       settingsSources: currentSources,
+      includeOtherScopes: true,
     });
     const proposedText = body.diff.files[0]?.after;
     const parseResult = proposedText === undefined ? { value: {}, errors: [] } : tolerantParseJSON(proposedText);
@@ -621,6 +638,7 @@ export function createApp(opts: ServerOptions) {
       userDir: configRoot.path,
       projectDir,
       settingsSources: proposedSources,
+      includeOtherScopes: true,
     });
     const beforeById = new Map(beforePlugins.map((item) => [item.id, item]));
     const afterById = new Map(afterPlugins.map((item) => [item.id, item]));
@@ -641,7 +659,9 @@ export function createApp(opts: ServerOptions) {
       }
     }
 
-    if (!beforePlugins.some((item) => item.id === pluginId) && !afterPlugins.some((item) => item.id === pluginId)) {
+    const visibleBefore = listPlugins({ userDir: configRoot.path, projectDir, settingsSources: currentSources });
+    const visibleAfter = listPlugins({ userDir: configRoot.path, projectDir, settingsSources: proposedSources });
+    if (!visibleBefore.some((item) => item.id === pluginId) && !visibleAfter.some((item) => item.id === pluginId)) {
       return c.json({ error: "plugin not found" }, 404);
     }
 

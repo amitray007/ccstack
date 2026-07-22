@@ -86,10 +86,8 @@ export function PluginsScreen({
     }
   }
 
-  const availableCount = all.filter((item) => item.installed && item.availableInProject).length;
-  const enabledCount = all.filter(
-    (item) => item.effectiveEnabled && item.installed && item.availableInProject,
-  ).length;
+  const installedCount = all.filter((item) => item.installed).length;
+  const enabledCount = all.filter((item) => item.effectiveEnabled && item.installed).length;
   const orphanCount = all.filter((item) => item.orphanReason).length;
 
   return (
@@ -101,11 +99,8 @@ export function PluginsScreen({
             <h1 className="shrink-0 text-page font-semibold tracking-tight text-text">Plugins</h1>
             {plugins ? (
               <span className="mt-0.5 min-w-0 whitespace-nowrap text-ui tabular-nums text-text-faint">
-                {all.filter((item) => item.installed).length} installed
+                {installedCount} {scope.kind === "user" ? "user" : "project"} plugin{installedCount === 1 ? "" : "s"}
                 <span className="plugins-summary-detail">
-                  {scope.kind === "project" && availableCount !== all.filter((item) => item.installed).length
-                    ? ` · ${availableCount} available here`
-                    : ""}
                   {` · ${enabledCount} enabled`}{orphanCount ? ` · ${orphanCount} stale` : ""}
                 </span>
               </span>
@@ -138,7 +133,13 @@ export function PluginsScreen({
         ) : isError ? (
           <SurfaceMessage danger>Could not load plugins.</SurfaceMessage>
         ) : filtered.length === 0 ? (
-          <SurfaceMessage>{query.trim() ? "No plugins match your search." : "Plugin management is supported, but no plugins are installed yet."}</SurfaceMessage>
+          <SurfaceMessage>
+            {query.trim()
+              ? "No plugins match your search."
+              : scope.kind === "user"
+                ? "No user-level plugins are installed."
+                : `No plugins are installed for ${scope.label}.`}
+          </SurfaceMessage>
         ) : (
           <section aria-label="Configured plugins" className="overflow-clip rounded-panel border border-border-subtle bg-bg-raised">
             <div aria-hidden="true" className="plugin-grid grid min-h-[30px] items-center border-b border-border-subtle bg-bg-app/30 px-3 py-1 text-xs text-text-faint">
@@ -156,7 +157,6 @@ export function PluginsScreen({
                   item={item}
                   selected={selectedId === item.id}
                   pending={pendingId === item.id}
-                  projectSelected={scope.kind === "project"}
                   onSelect={() => setSelectedId((current) => current === item.id ? null : item.id)}
                   onToggle={() => void setState(item, item.effectiveEnabled ? "disabled" : "enabled")}
                 />
@@ -183,22 +183,18 @@ function PluginRow({
   item,
   selected,
   pending,
-  projectSelected,
   onSelect,
   onToggle,
 }: {
   item: PluginListItem;
   selected: boolean;
   pending: boolean;
-  projectSelected: boolean;
   onSelect: () => void;
   onToggle: () => void;
 }) {
   const disabledReason = item.orphanReason
     ? "Stale settings reference; open details to remove it."
-    : projectSelected && !item.availableInProject
-      ? "Not installed for this project."
-      : undefined;
+    : undefined;
   const installScopes = [...new Set(item.installs.map((install) => install.scope))];
 
   return (
@@ -254,10 +250,10 @@ function PluginRow({
       </div>
       <div className="plugin-state-column min-w-0 pr-2">
         <span className="block truncate text-xs text-text-muted">
-          {projectSelected && !item.availableInProject ? "Not available" : item.effectiveEnabled ? "Enabled" : "Disabled"}
+          {item.effectiveEnabled ? "Enabled" : "Disabled"}
         </span>
         <span className="block truncate text-[10px] text-text-faint">
-          {projectSelected && !item.availableInProject ? "installed elsewhere" : provenanceLabel(item.winningSource)}
+          {provenanceLabel(item.winningSource)}
         </span>
       </div>
       <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 justify-self-end text-text-faint" />

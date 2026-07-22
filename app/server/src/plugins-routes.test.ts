@@ -23,14 +23,28 @@ function fixture() {
     writeFileSync(join(installPath, ".claude-plugin", "plugin.json"), JSON.stringify({ name, dependencies }));
     records[id] = [{ scope: "user", installPath, version: "1.0.0" }];
   }
+  const projectDir = join(root, "projects", "alpha");
+  mkdirSync(projectDir, { recursive: true });
+  const projectInstallPath = join(pluginRoot, "project-tool", "1.0.0");
+  mkdirSync(join(projectInstallPath, ".claude-plugin"), { recursive: true });
+  writeFileSync(
+    join(projectInstallPath, ".claude-plugin", "plugin.json"),
+    JSON.stringify({ name: "project-tool", description: "Alpha tools" }),
+  );
+  records["project-tool@fixture"] = [{
+    scope: "project",
+    projectPath: projectDir,
+    installPath: projectInstallPath,
+    version: "1.0.0",
+  }];
   mkdirSync(join(userDir, "plugins"), { recursive: true });
   writeFileSync(join(userDir, "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: records }));
   writeFileSync(join(userDir, "plugins", "known_marketplaces.json"), JSON.stringify({ fixture: {} }));
   writeFileSync(join(userDir, "settings.json"), JSON.stringify({
-    enabledPlugins: { "core@fixture": true, "app@fixture": true },
+    enabledPlugins: { "core@fixture": true, "app@fixture": true, "project-tool@fixture": true },
     unknownSibling: { keep: true },
   }, null, 2));
-  return { userDir };
+  return { userDir, projectDir };
 }
 
 describe("Plugins HTTP surface", () => {
@@ -43,6 +57,53 @@ describe("Plugins HTTP surface", () => {
     expect(body.plugins).toHaveLength(2);
     expect(body.plugins.find((item) => item.id === "app@fixture")?.dependencies).toEqual(["core@fixture"]);
     expect(body.plugins.find((item) => item.id === "core@fixture")?.reverseDependents).toEqual(["app@fixture"]);
+  });
+
+  test("lists each project separately and exposes only that project's installs", async () => {
+    const { userDir, projectDir } = fixture();
+    const app = createApp({ port: 0, claudeDirOverride: userDir });
+
+    const projectsResponse = await app.request("/api/plugin-projects");
+    expect(projectsResponse.status).toBe(200);
+    expect(await projectsResponse.json()).toMatchObject({
+      projects: [{ dir: projectDir, label: "alpha", installCount: 1 }],
+    });
+
+    const response = await app.request(`/api/plugins?projectDir=${encodeURIComponent(projectDir)}`);
+    expect(response.status).toBe(200);
+    const body = await response.json() as { plugins: Array<{ id: string; winningSource?: string }> };
+    expect(body.plugins).toEqual([
+      expect.objectContaining({ id: "project-tool@fixture", winningSource: "userSettings" }),
+    ]);
+  });
+
+  test("a project plugin can be disabled with a project-level override", async () => {
+    const { userDir, projectDir } = fixture();
+    const app = createApp({ port: 0, claudeDirOverride: userDir });
+    const id = encodeURIComponent("project-tool@fixture");
+    const projectQuery = `projectDir=${encodeURIComponent(projectDir)}`;
+
+    const previewResponse = await app.request(`/api/plugins/${id}/enablement/diff?${projectQuery}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ state: "disabled", scope: "project" }),
+    });
+    expect(previewResponse.status).toBe(200);
+    const preview = await previewResponse.json() as { diff: { files: Array<{ path: string; after: string }> } };
+    expect(preview.diff.files[0]?.path).toBe(join(projectDir, ".claude", "settings.json"));
+    expect(JSON.parse(preview.diff.files[0]!.after).enabledPlugins["project-tool@fixture"]).toBe(false);
+
+    const applyResponse = await app.request(
+      `/api/plugins/${id}/enablement/apply?scope=project&${projectQuery}`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ diff: preview.diff }),
+      },
+    );
+    expect(applyResponse.status).toBe(200);
+    expect(JSON.parse(readFileSync(join(projectDir, ".claude", "settings.json"), "utf8")))
+      .toMatchObject({ enabledPlugins: { "project-tool@fixture": false } });
   });
 
   test("blocks a depended-on plugin, then offers one complete cascade diff", async () => {

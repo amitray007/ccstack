@@ -2,10 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "re
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, FolderOpen, GitBranch, Globe2 } from "lucide-react";
 import { useAppScope } from "../contexts/ScopeContext";
+import { usePluginProjects } from "../hooks/usePluginProjects";
 import { pickProjectFolder, resolveProjectFolder, type ProjectContextResponse } from "../lib/skills-api";
 
 export function ScopeSelector({ compact = false }: { compact?: boolean }) {
   const { scope, recentProject, selectGlobal, selectProject } = useAppScope();
+  const { data: pluginProjects = [] } = usePluginProjects();
   const [open, setOpen] = useState(false);
   const [path, setPath] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -110,6 +112,7 @@ export function ScopeSelector({ compact = false }: { compact?: boolean }) {
   }
 
   const label = scope.kind === "user" ? "Global" : scope.label;
+  const registeredProjects = pluginProjects.filter((project) => project.dir !== recentProject?.projectDir);
 
   return (
     <>
@@ -140,7 +143,7 @@ export function ScopeSelector({ compact = false }: { compact?: boolean }) {
             <div
               ref={panelRef}
               role="dialog"
-              aria-label="Choose skill scope"
+              aria-label="Choose scope"
               style={{
                 left: position?.left ?? 0,
                 top: position?.top ?? 0,
@@ -160,7 +163,7 @@ export function ScopeSelector({ compact = false }: { compact?: boolean }) {
                 <Globe2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-text-muted" />
                 <span className="min-w-0 flex-1">
                   <span className="block text-ui font-medium text-text">Global</span>
-                  <span className="block text-xs leading-5 text-text-faint">Personal settings and skills across every project.</span>
+                  <span className="block text-xs leading-5 text-text-faint">User-level configuration shared across projects.</span>
                 </span>
                 {scope.kind === "user" ? <Check aria-hidden="true" className="mt-0.5 h-4 w-4 text-text" /> : null}
               </button>
@@ -188,6 +191,44 @@ export function ScopeSelector({ compact = false }: { compact?: boolean }) {
                     <Check aria-hidden="true" className="mt-0.5 h-4 w-4 text-text" />
                   ) : null}
                 </button>
+              ) : null}
+
+              {registeredProjects.length > 0 ? (
+                <div className="mt-1.5 border-t border-border-subtle pt-1.5">
+                  <p className="px-2.5 pb-1 pt-0.5 text-[11px] font-medium uppercase tracking-[0.12em] text-text-faint">
+                    Projects with plugins
+                  </p>
+                  {registeredProjects.map((project) => (
+                    <button
+                      key={project.dir}
+                      type="button"
+                      onClick={() => {
+                        selectProject({
+                          kind: "project",
+                          projectDir: project.dir,
+                          label: project.label,
+                          isGitRepository: project.isGitRepository,
+                        });
+                        setOpen(false);
+                      }}
+                      className="flex w-full items-start gap-2.5 rounded-control px-2.5 py-2 text-left hover:bg-bg-active active:scale-[0.99]"
+                    >
+                      <FolderOpen aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-text-muted" />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1.5 text-ui font-medium text-text">
+                          <span className="truncate">{project.label}</span>
+                          {project.isGitRepository ? (
+                            <GitBranch aria-label="Git repository" className="h-3 w-3 shrink-0 text-text-faint" />
+                          ) : null}
+                        </span>
+                        <span className="block truncate font-mono text-[11px] leading-5 text-text-faint">{project.dir}</span>
+                      </span>
+                      <span className="mt-0.5 shrink-0 text-xs tabular-nums text-text-faint">
+                        {project.installCount}
+                      </span>
+                    </button>
+                  ))}
+                </div>
               ) : null}
 
               <form onSubmit={submit} className="mt-1.5 border-t border-border-subtle px-2.5 pb-2 pt-2.5">

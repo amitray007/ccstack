@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { listInstalledPluginProjects } from "./installed-plugins";
 import { listPlugins, pluginDisableClosure, pluginEnableClosure } from "./plugins";
 import type { SourcedSettings } from "./effective-config";
 
@@ -17,12 +18,23 @@ function fixture() {
   const userDir = join(root, ".claude");
   const registry: Record<string, unknown[]> = {};
 
-  function plugin(name: string, manifest: Record<string, unknown>, version = "1.0.0") {
+  function plugin(
+    name: string,
+    manifest: Record<string, unknown>,
+    version = "1.0.0",
+    install: { scope?: "user" | "project" | "local"; projectPath?: string } = {},
+  ) {
     const id = `${name}@fixture`;
     const installPath = join(userDir, "plugins", "cache", "fixture", name, version);
     mkdirSync(join(installPath, ".claude-plugin"), { recursive: true });
     writeFileSync(join(installPath, ".claude-plugin", "plugin.json"), JSON.stringify({ name, ...manifest }));
-    registry[id] = [{ scope: "user", installPath, version, gitCommitSha: "1234567890abcdef" }];
+    registry[id] = [{
+      scope: install.scope ?? "user",
+      installPath,
+      version,
+      gitCommitSha: "1234567890abcdef",
+      ...(install.projectPath ? { projectPath: install.projectPath } : {}),
+    }];
     return { id, installPath };
   }
 
@@ -35,6 +47,14 @@ function fixture() {
   }));
   const app = plugin("app", { dependencies: ["core"], description: "App tools" });
   const bundle = plugin("bundle", { dependencies: ["app"], description: "Team bundle" }, "unknown");
+  const projectDir = join(root, "projects", "alpha");
+  mkdirSync(join(projectDir, ".git"), { recursive: true });
+  const projectTool = plugin(
+    "project-tool",
+    { description: "Alpha-only tools" },
+    "2.0.0",
+    { scope: "project", projectPath: projectDir },
+  );
 
   mkdirSync(join(userDir, "plugins"), { recursive: true });
   writeFileSync(join(userDir, "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: registry }));
@@ -47,11 +67,12 @@ function fixture() {
         [core.id]: true,
         [app.id]: true,
         [bundle.id]: true,
+        [projectTool.id]: true,
         "old-plugin@missing-marketplace": true,
       },
     },
   }];
-  return { userDir, sources, core, app, bundle };
+  return { userDir, sources, core, app, bundle, projectTool, projectDir };
 }
 
 describe("plugin read model", () => {
@@ -85,5 +106,29 @@ describe("plugin read model", () => {
       ordered: ["core@fixture", "app@fixture", "bundle@fixture"],
       missing: [],
     });
+  });
+
+  test("separates user installs from each exact project install", () => {
+    const { userDir, sources, projectDir, projectTool } = fixture();
+
+    const globalItems = listPlugins({ userDir, settingsSources: sources });
+    expect(globalItems.some((item) => item.id === projectTool.id)).toBe(false);
+
+    const projectItems = listPlugins({ userDir, projectDir, settingsSources: sources });
+    expect(projectItems.map((item) => item.id)).toEqual([projectTool.id]);
+    expect(projectItems[0]?.winningSource).toBe("userSettings");
+
+    const otherProject = listPlugins({
+      userDir,
+      projectDir: join(projectDir, "other"),
+      settingsSources: sources,
+    });
+    expect(otherProject).toEqual([]);
+    expect(listInstalledPluginProjects(userDir)).toEqual([{
+      dir: projectDir,
+      label: "alpha",
+      isGitRepository: true,
+      installCount: 1,
+    }]);
   });
 });

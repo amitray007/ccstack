@@ -10,6 +10,13 @@ export interface PluginInstallRecord {
   projectPath?: string;
 }
 
+export interface InstalledPluginProject {
+  dir: string;
+  label: string;
+  isGitRepository: boolean;
+  installCount: number;
+}
+
 export interface PluginComponentSummary {
   skills: number;
   commands: number;
@@ -87,6 +94,13 @@ export async function fetchPlugins(opts: { projectDir?: string } = {}): Promise<
   if (!res.ok) throw new Error(`GET /api/plugins failed: ${res.status}`);
   const body = (await res.json()) as { plugins: PluginListItem[] };
   return body.plugins;
+}
+
+export async function fetchPluginProjects(): Promise<InstalledPluginProject[]> {
+  const res = await fetch("/api/plugin-projects");
+  if (!res.ok) throw new Error(`GET /api/plugin-projects failed: ${res.status}`);
+  const body = (await res.json()) as { projects: InstalledPluginProject[] };
+  return body.projects;
 }
 
 export async function dryRunPluginState(

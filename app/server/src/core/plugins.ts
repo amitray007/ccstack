@@ -87,19 +87,32 @@ export function listPlugins(input: {
   userDir: string;
   settingsSources: SourcedSettings[];
   projectDir?: string;
+  /** Dependency validation needs the full graph even when the UI shows one install scope. */
+  includeOtherScopes?: boolean;
 }): PluginListItem[] {
   const installedFile = readInstalledPluginsFile(input.userDir);
   const installed = installedFile?.plugins ?? {};
-  const configuredIds = configuredPluginIds(input.settingsSources);
-  const ids = new Set([...Object.keys(installed), ...configuredIds]);
+  const scopedInstalls = new Map(
+    Object.entries(installed)
+      .map(([id, installs]) => [
+        id,
+        input.includeOtherScopes ? installs : installsForView(installs, input.projectDir),
+      ] as const)
+      .filter(([, installs]) => installs.length > 0),
+  );
+  const configuredIds = input.includeOtherScopes
+    ? configuredPluginIds(input.settingsSources)
+    : configuredPluginIdsForView(input.settingsSources, input.projectDir);
+  const orphanIds = configuredIds.filter((id) => input.includeOtherScopes || (installed[id]?.length ?? 0) === 0);
+  const ids = new Set([...scopedInstalls.keys(), ...orphanIds]);
   const knownMarketplaces = readKnownMarketplaceNames(input.userDir);
   const items: PluginListItem[] = [];
 
   for (const id of ids) {
     const { name, marketplace } = splitPluginId(id);
-    const installs = installed[id] ?? [];
+    const installs = scopedInstalls.get(id) ?? [];
     const contextInstall = chooseContextInstall(installs, input.projectDir);
-    const definition = readDefinition(input.userDir, name, marketplace, contextInstall ?? installs[0]);
+    const definition = readDefinition(input.userDir, name, marketplace, contextInstall);
     const manifest = definition.manifest;
     const marketplaceEntry = definition.marketplaceEntry;
     const configuredState = computePluginEnablementState(input.settingsSources, id);
@@ -185,7 +198,8 @@ export function pluginDisableClosure(items: PluginListItem[], targetId: string):
     visiting.add(id);
     const item = byId.get(id);
     for (const dependent of item?.reverseDependents ?? []) {
-      if (byId.get(dependent)?.effectiveEnabled) visit(dependent);
+      const dependentItem = byId.get(dependent);
+      if (dependentItem?.effectiveEnabled && dependentItem.availableInProject) visit(dependent);
     }
     visiting.delete(id);
     visited.add(id);
@@ -222,6 +236,20 @@ export function pluginEnableClosure(items: PluginListItem[], targetId: string): 
   return { ordered, missing: [...missing].sort() };
 }
 
+function configuredPluginIdsForView(sources: SourcedSettings[], projectDir?: string): string[] {
+  const ids = new Set<string>();
+  for (const source of sources) {
+    const belongsToView = projectDir
+      ? source.source === "projectSettings" || source.source === "localSettings"
+      : source.source === "userSettings" || source.source === "policySettings";
+    if (!belongsToView) continue;
+    const map = source.value.enabledPlugins;
+    if (!isRecord(map)) continue;
+    for (const id of Object.keys(map)) ids.add(id);
+  }
+  return [...ids];
+}
+
 function configuredPluginIds(sources: SourcedSettings[]): string[] {
   const ids = new Set<string>();
   for (const source of sources) {
@@ -230,6 +258,15 @@ function configuredPluginIds(sources: SourcedSettings[]): string[] {
     for (const id of Object.keys(map)) ids.add(id);
   }
   return [...ids];
+}
+
+function installsForView(
+  installs: InstalledPluginRecord[],
+  projectDir?: string,
+): InstalledPluginRecord[] {
+  return installs.filter((record) => projectDir
+    ? (record.scope === "project" || record.scope === "local") && record.projectPath === projectDir
+    : record.scope === "user" || record.scope === "managed");
 }
 
 function enablementTiers(sources: SourcedSettings[], pluginId: string): PluginEnablementTier[] {
