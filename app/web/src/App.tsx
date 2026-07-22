@@ -10,8 +10,10 @@ import { CommandsScreen } from "./components/commands/CommandsScreen";
 import { useCommands } from "./hooks/useCommands";
 import { AgentsScreen } from "./components/agents/AgentsScreen";
 import { useAgents } from "./hooks/useAgents";
+import { WorkflowsScreen } from "./components/workflows/WorkflowsScreen";
+import { useWorkflows } from "./hooks/useWorkflows";
 
-type ImplementedSurface = "Skills" | "Plugins" | "Commands" | "Agents";
+type ImplementedSurface = "Skills" | "Plugins" | "Commands" | "Agents" | "Workflows";
 
 /**
  * App frame — a full-viewport grid, matching docs/render-skills.html on wide screens:
@@ -46,15 +48,17 @@ export function App() {
   const { data: plugins } = usePlugins();
   const { data: commands } = useCommands();
   const { data: agents } = useAgents();
+  const { data: workflows } = useWorkflows();
   const navCounts: Record<string, number> = {
     ...(skills ? { Skills: skills.length } : {}),
     ...(plugins ? { Plugins: plugins.filter((item) => item.installed).length } : {}),
     ...(commands ? { Commands: commands.length } : {}),
     ...(agents ? { Agents: agents.length } : {}),
+    ...(workflows ? { Workflows: workflows.length } : {}),
   };
 
   function navigate(label: string) {
-    if (label !== "Skills" && label !== "Plugins" && label !== "Commands" && label !== "Agents") return;
+    if (label !== "Skills" && label !== "Plugins" && label !== "Commands" && label !== "Agents" && label !== "Workflows") return;
     setHasSelection(false);
     setPanelCollapsed(false);
     setToast(null);
@@ -104,9 +108,12 @@ export function App() {
       ) : activeSurface === "Commands" ? (
         <CommandsScreen key={`commands:${scopeKey}`} onSelectionChange={setHasSelection}
           onToastRequest={setToast} panelCollapsed={panelCollapsed} onNavigate={navigate} />
-      ) : (
+      ) : activeSurface === "Agents" ? (
         <AgentsScreen key={`agents:${scopeKey}`} onSelectionChange={setHasSelection}
           onToastRequest={setToast} panelCollapsed={panelCollapsed} onNavigate={navigate} />
+      ) : (
+        <WorkflowsScreen key={`workflows:${scopeKey}`} onSelectionChange={setHasSelection}
+          panelCollapsed={panelCollapsed} onNavigate={navigate} />
       )}
 
       <div
@@ -117,14 +124,14 @@ export function App() {
           {scope.kind === "user" ? "Global scope" : `${scope.label} · Project scope`}
         </span>
         <div className="ml-auto flex gap-3.5">
-          {activeSurface === "Skills" || activeSurface === "Commands" || activeSurface === "Agents" ? (
+          {activeSurface === "Skills" || activeSurface === "Commands" || activeSurface === "Agents" || activeSurface === "Workflows" ? (
             <span className="max-[700px]:hidden">
               <b className="font-mono text-[11px] font-normal text-text-muted">j/k</b> navigate
             </span>
           ) : null}
-          <span className="max-[820px]:hidden">
+          {activeSurface === "Workflows" ? null : <span className="max-[820px]:hidden">
             <b className="font-mono text-[11px] font-normal text-text-muted">space</b> toggle
-          </span>
+          </span>}
           <span className="max-[620px]:hidden">
             <b className="font-mono text-[11px] font-normal text-text-muted">⏎</b> open
           </span>

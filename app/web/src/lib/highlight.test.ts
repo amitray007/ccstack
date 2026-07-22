@@ -1,5 +1,5 @@
 import { describe, test, expect } from "bun:test";
-import { escapeHtml, tokenizeFrontmatterLine, tokenizeMarkdownLine, tokensToHtml } from "./highlight";
+import { escapeHtml, tokenizeFrontmatterLine, tokenizeJavaScriptLine, tokenizeMarkdownLine, tokensToHtml } from "./highlight";
 
 describe("escapeHtml", () => {
   test("escapes all five special characters", () => {
@@ -66,5 +66,22 @@ describe("tokenizeMarkdownLine", () => {
       const tokens = tokenizeMarkdownLine(line);
       expect(tokens.map((t) => t.text).join("")).toBe(line);
     }
+  });
+});
+
+describe("tokenizeJavaScriptLine", () => {
+  test("distinguishes workflow keywords, strings, and comments without changing bytes", () => {
+    const line = "export const result = await agent('review') // run one agent";
+    const tokens = tokenizeJavaScriptLine(line);
+    expect(tokens.filter((token) => token.cls === "k").map((token) => token.text)).toEqual(["export", "const", "await"]);
+    expect(tokens.find((token) => token.cls === "s")?.text).toBe("'review'");
+    expect(tokens.at(-1)).toEqual({ text: "// run one agent", cls: "cm" });
+    expect(tokens.map((token) => token.text).join("")).toBe(line);
+  });
+
+  test("always escapes workflow source before rendering", () => {
+    const html = tokensToHtml(tokenizeJavaScriptLine("const x = '<script>'"));
+    expect(html).not.toContain("<script>");
+    expect(html).toContain("&lt;script&gt;");
   });
 });

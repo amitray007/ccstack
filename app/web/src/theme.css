@@ -358,6 +358,14 @@ body {
   grid-template-columns: 44px minmax(0, 1fr) 90px 44px 32px;
 }
 
+.workflow-grid {
+  grid-template-columns: 36px minmax(0, 1fr) 72px 96px 32px;
+}
+
+.workflow-primary-column {
+  padding-inline-end: 20px;
+}
+
 /*
  * Agent descriptions are intentionally dense, but their ellipsis should never read as part of
  * the Model value. Reserve a full spacing step inside the primary cell rather than relying on
@@ -439,6 +447,18 @@ body {
   }
 
   .agent-primary-column {
+    padding-inline-end: 12px;
+  }
+
+  .workflow-grid {
+    grid-template-columns: 36px minmax(0, 1fr) 88px 32px;
+  }
+
+  .workflow-phases-column {
+    display: none;
+  }
+
+  .workflow-primary-column {
     padding-inline-end: 12px;
   }
 }

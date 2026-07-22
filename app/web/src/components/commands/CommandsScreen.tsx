@@ -12,6 +12,7 @@ import type { UndoToastState } from "../skills/UndoToast";
 import { CommandDetailPanel } from "./CommandDetailPanel";
 import { CommandRow } from "./CommandRow";
 import { CommandSectionHeader } from "./CommandSectionHeader";
+import { NewCommandModal } from "./NewCommandModal";
 
 interface CommandSection { key: string; heading: string; items: CommandListItem[]; pluginOwned: boolean }
 
@@ -37,6 +38,7 @@ export function CommandsScreen({ onSelectionChange, onToastRequest, panelCollaps
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [focusedPath, setFocusedPath] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [newCommandOpen, setNewCommandOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const editorDirtyRef = useRef(false);
@@ -106,6 +108,10 @@ export function CommandsScreen({ onSelectionChange, onToastRequest, panelCollaps
                 className="w-full bg-transparent text-ui text-text placeholder:text-text-faint focus:outline-none" />
               <kbd className="ml-auto rounded border border-border border-b-2 bg-bg-raised px-1.5 font-mono text-[11px] text-text-muted">/</kbd>
             </div>
+            <button type="button" onClick={() => setNewCommandOpen(true)}
+              className="touch-control flex h-8 shrink-0 items-center whitespace-nowrap rounded-control bg-primary px-3 text-ui font-medium text-primary-fg hover:opacity-90 active:scale-[0.97]">
+              New command
+            </button>
           </div>
         </div>
         <p className="mb-4 mt-0.5 text-xs text-text-faint">
@@ -114,7 +120,8 @@ export function CommandsScreen({ onSelectionChange, onToastRequest, panelCollaps
 
         {isLoading ? <Message>Loading commands…</Message>
           : isError ? <Message danger>Could not load commands.</Message>
-          : filtered.length === 0 ? <Message>{query.trim() ? "No commands match your search." : "No command files exist in this scope yet."}</Message>
+          : filtered.length === 0 ? query.trim() ? <Message>No commands match your search.</Message>
+            : <EmptyCommands onCreate={() => setNewCommandOpen(true)} />
           : <div className="space-y-4" aria-label="Command sources">
               {sections.map((section) => {
                 const completeSection = allSections.find((candidate) => candidate.key === section.key) ?? section;
@@ -141,10 +148,20 @@ export function CommandsScreen({ onSelectionChange, onToastRequest, panelCollaps
       {selected && !panelCollapsed ? <CommandDetailPanel item={selected}
         onDirtyChange={(dirty) => { editorDirtyRef.current = dirty; }}
         onClose={() => { const path = selected.surface.path; select(null); requestAnimationFrame(() => rowRefs.current.get(path)?.focus()); }} /> : null}
+      <NewCommandModal open={newCommandOpen} onClose={() => setNewCommandOpen(false)} />
     </>
   );
 }
 
 function Message({ children, danger = false }: { children: ReactNode; danger?: boolean }) {
   return <div className={`rounded-panel border border-border-subtle bg-bg-raised p-8 text-center ${danger ? "text-danger" : "text-text-faint"}`}>{children}</div>;
+}
+
+function EmptyCommands({ onCreate }: { onCreate: () => void }) {
+  return <div className="flex flex-col items-center gap-3 rounded-panel border border-border-subtle bg-bg-raised px-8 py-12 text-center">
+    <p className="text-body text-text-muted">Commands are supported — nothing here yet.</p>
+    <p className="max-w-[440px] text-xs text-text-faint">Create a single Markdown command file in the active scope. Namespaces map to nested folders automatically.</p>
+    <button type="button" onClick={onCreate}
+      className="touch-control mt-1 h-8 rounded-control bg-primary px-3 text-ui font-medium text-primary-fg hover:opacity-90 active:scale-[0.97]">New command</button>
+  </div>;
 }

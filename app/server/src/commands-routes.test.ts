@@ -113,4 +113,44 @@ describe("Commands HTTP surface", () => {
     const after = await (await app.request("/api/commands")).json() as { commands: unknown[] };
     expect(after.commands).toHaveLength(0);
   });
+
+  test("creates a namespaced project command at its path-derived location", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const response = await app.request(
+      `/api/commands?scope=project&projectDir=${encodeURIComponent(projectDir)}`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name: "ops:deploy",
+          description: "Deploy with project checks.",
+          argumentHint: "[environment]",
+        }),
+      },
+    );
+    expect(response.status).toBe(200);
+    expect(readFileSync(join(projectDir, ".claude", "commands", "ops", "deploy.md"), "utf8")).toContain(
+      "# /ops:deploy",
+    );
+    const list = await (await app.request(
+      `/api/commands?view=project&projectDir=${encodeURIComponent(projectDir)}`,
+    )).json() as { commands: Array<{ invocationName: string }> };
+    expect(list.commands.map((command) => command.invocationName)).toContain("ops:deploy");
+  });
+
+  test("rejects unsafe command names and exact collisions", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const unsafe = await app.request("/api/commands", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "../escape" }),
+    });
+    expect(unsafe.status).toBe(400);
+    const collision = await app.request("/api/commands", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "legacy" }),
+    });
+    expect(collision.status).toBe(409);
+  });
 });

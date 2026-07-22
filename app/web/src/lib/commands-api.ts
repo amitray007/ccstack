@@ -33,6 +33,14 @@ export interface CommandListItem {
   isPluginCommand: boolean;
 }
 
+export type CreateCommandScope = "user" | "project";
+
+export class CommandNameCollisionError extends Error {
+  constructor(public readonly name: string) {
+    super(`A command named '/${name}' already exists in this scope.`);
+  }
+}
+
 function withQuery(path: string, params: Record<string, string | undefined>): string {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) if (value) query.set(key, value);
@@ -50,6 +58,22 @@ export async function fetchCommands(opts: { projectDir?: string; view?: "project
   if (!response.ok) throw new Error(await errorMessage(response, `Could not load commands (${response.status}).`));
   const body = (await response.json()) as { commands: CommandListItem[] };
   return body.commands;
+}
+
+export async function createCommand(
+  input: { name: string; description: string; argumentHint: string },
+  opts: { scope?: CreateCommandScope; projectDir?: string } = {},
+): Promise<ApplyResult> {
+  const response = await fetch(withQuery("/api/commands", opts), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    if (response.status === 409) throw new CommandNameCollisionError(input.name);
+    throw new Error(await errorMessage(response, `Could not create command (${response.status}).`));
+  }
+  return ((await response.json()) as { result: ApplyResult }).result;
 }
 
 export async function fetchCommandContent(path: string, projectDir?: string): Promise<string> {

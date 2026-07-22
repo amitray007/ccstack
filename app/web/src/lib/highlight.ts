@@ -100,6 +100,27 @@ export function tokenizeMarkdownLine(line: string): Token[] {
   return [{ text: line, cls: "s" }];
 }
 
+const JAVASCRIPT_TOKEN_RE = /(\/\/.*$|\/\*.*?\*\/|`(?:\\.|[^`])*`|'(?:\\.|[^'])*'|"(?:\\.|[^"])*"|\b(?:export|const|let|var|return|await|async|function|if|else|for|of|in|try|catch|throw|new|typeof|undefined|true|false|null)\b)/g;
+
+/** Lightweight, inert JavaScript highlighting for workflow source. The parser lives server-side;
+ * this pass is presentation-only and always escapes tokens before rendering. */
+export function tokenizeJavaScriptLine(line: string): Token[] {
+  const tokens: Token[] = [];
+  let cursor = 0;
+  for (const match of line.matchAll(JAVASCRIPT_TOKEN_RE)) {
+    const index = match.index ?? 0;
+    if (index > cursor) tokens.push({ text: line.slice(cursor, index), cls: "plain" });
+    const text = match[0];
+    const cls: TokenClass = text.startsWith("//") || text.startsWith("/*")
+      ? "cm"
+      : text.startsWith("'") || text.startsWith('"') || text.startsWith("`") ? "s" : "k";
+    tokens.push({ text, cls });
+    cursor = index + text.length;
+  }
+  if (cursor < line.length) tokens.push({ text: line.slice(cursor), cls: "plain" });
+  return tokens.length > 0 ? tokens : [{ text: line, cls: "plain" }];
+}
+
 export function tokensToHtml(tokens: Token[]): string {
   return tokens
     .map((t) => {

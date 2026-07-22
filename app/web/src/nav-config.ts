@@ -27,7 +27,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: "Plugins" },
       { label: "Commands" },
       { label: "Agents" },
-      { label: "Workflows", empty: true },
+      { label: "Workflows" },
     ],
   },
   {

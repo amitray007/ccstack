@@ -19,7 +19,14 @@ import { listSkills } from "./core/skills";
 import type { SkillListItem, SkillOverrideState } from "./core/skills";
 import { listCommands } from "./core/commands";
 import type { CommandListItem } from "./core/commands";
+import {
+  applyCreateCommandDiff,
+  commandExists,
+  computeCreateCommandDiff,
+  validateCommandName,
+} from "./core/command-crud";
 import { listAgents, type AgentListItem } from "./core/agents";
+import { listWorkflows } from "./core/workflows";
 import { applyAgentStateDiff, computeAgentStateDiff } from "./core/agent-controls";
 import {
   computeSkillOverrideDiff,
@@ -195,6 +202,19 @@ export function createApp(opts: ServerOptions) {
     return c.json({ agents });
   });
 
+  app.get("/api/workflows", (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const view = c.req.query("view") || undefined;
+    if (view === "project" && !projectDir) return c.json({ error: 'view "project" requires ?projectDir=' }, 400);
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
+    const discovered = listWorkflows({ userDir: configRoot.path, projectDir, installedPlugins });
+    const workflows = view === "project"
+      ? discovered.filter((workflow) => workflow.source.kind === "project")
+      : discovered.filter((workflow) => workflow.source.kind !== "project");
+    return c.json({ workflows });
+  });
+
   // R1u-b — content peek only (design-guidelines.md's "Content peek" panel section, NOT the
   // full editor route — that stays W-series). `:id` is the skill's surface.path, matching how
   // the client already keys rows (see skills-api.ts) — there is no separate skill-id concept
@@ -246,6 +266,18 @@ export function createApp(opts: ServerOptions) {
     const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
     const agents = listAgents({ userDir: configRoot.path, projectDir, installedPlugins, settingsSources });
     const match = agents.find((agent) => agent.surface.path === id);
+    if (!match) return c.json({ error: "not found" }, 404);
+    try { return c.json({ content: readFileSync(match.surface.realPath, "utf8") }); }
+    catch { return c.json({ error: "could not read file" }, 500); }
+  });
+
+  app.get("/api/workflows/:id/content", (c) => {
+    const id = c.req.param("id");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
+    const workflows = listWorkflows({ userDir: configRoot.path, projectDir, installedPlugins });
+    const match = workflows.find((workflow) => workflow.surface.path === id);
     if (!match) return c.json({ error: "not found" }, 404);
     try { return c.json({ content: readFileSync(match.surface.realPath, "utf8") }); }
     catch { return c.json({ error: "could not read file" }, 500); }
@@ -1406,6 +1438,12 @@ export function createApp(opts: ServerOptions) {
     return realpathOrSelf(join(projectDir, ".claude", "skills"));
   }
 
+  function resolveCommandsDirForScope(scope: "user" | "project", projectDir: string | undefined): string | undefined {
+    if (scope === "user") return realpathOrSelf(join(configRoot.path, "commands"));
+    if (!projectDir) return undefined;
+    return realpathOrSelf(join(projectDir, ".claude", "commands"));
+  }
+
   function findSkillOrError(
     id: string,
     projectDir: string | undefined,
@@ -1504,6 +1542,34 @@ export function createApp(opts: ServerOptions) {
       if (error instanceof SkillScopeError) return c.json({ error: error.message }, 400);
       throw error;
     }
+  });
+
+  app.post("/api/commands", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const scope = c.req.query("scope") === "project" ? "project" : "user";
+    const commandsDir = resolveCommandsDirForScope(scope, projectDir);
+    if (!commandsDir) return c.json({ error: `scope "${scope}" requires ?projectDir=` }, 400);
+
+    const body = (await c.req.json().catch(() => ({}))) as {
+      name?: string;
+      description?: string;
+      argumentHint?: string;
+    };
+    const name = body.name ?? "";
+    const validation = validateCommandName(name);
+    if (!validation.ok) return c.json({ error: validation.reason }, 400);
+    if (commandExists(commandsDir, validation.segments)) {
+      return c.json({ error: `A command named '/${name}' already exists in this scope.` }, 409);
+    }
+
+    const diff = computeCreateCommandDiff({
+      commandsDir,
+      name,
+      segments: validation.segments,
+      description: body.description?.trim() ?? "",
+      argumentHint: body.argumentHint?.trim() ?? "",
+    });
+    return c.json({ diff, result: applyCreateCommandDiff(diff) });
   });
 
   app.post("/api/commands/:id/content/apply", async (c) => {
