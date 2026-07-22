@@ -19,6 +19,8 @@ import { listSkills } from "./core/skills";
 import type { SkillListItem, SkillOverrideState } from "./core/skills";
 import { listCommands } from "./core/commands";
 import type { CommandListItem } from "./core/commands";
+import { listAgents, type AgentListItem } from "./core/agents";
+import { applyAgentStateDiff, computeAgentStateDiff } from "./core/agent-controls";
 import {
   computeSkillOverrideDiff,
   applySkillOverrideDiff,
@@ -180,6 +182,19 @@ export function createApp(opts: ServerOptions) {
     return c.json({ commands });
   });
 
+  app.get("/api/agents", (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const view = c.req.query("view") || undefined;
+    if (view === "project" && !projectDir) return c.json({ error: 'view "project" requires ?projectDir=' }, 400);
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
+    const discovered = listAgents({ userDir: configRoot.path, projectDir, installedPlugins, settingsSources });
+    const agents = view === "project"
+      ? discovered.filter((agent) => agent.source.kind === "project")
+      : discovered.filter((agent) => agent.source.kind !== "project");
+    return c.json({ agents });
+  });
+
   // R1u-b — content peek only (design-guidelines.md's "Content peek" panel section, NOT the
   // full editor route — that stays W-series). `:id` is the skill's surface.path, matching how
   // the client already keys rows (see skills-api.ts) — there is no separate skill-id concept
@@ -222,6 +237,18 @@ export function createApp(opts: ServerOptions) {
     } catch {
       return c.json({ error: "could not read file" }, 500);
     }
+  });
+
+  app.get("/api/agents/:id/content", (c) => {
+    const id = c.req.param("id");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
+    const agents = listAgents({ userDir: configRoot.path, projectDir, installedPlugins, settingsSources });
+    const match = agents.find((agent) => agent.surface.path === id);
+    if (!match) return c.json({ error: "not found" }, 404);
+    try { return c.json({ content: readFileSync(match.surface.realPath, "utf8") }); }
+    catch { return c.json({ error: "could not read file" }, 500); }
   });
 
   // ---- W2: skillOverrides mutation, routed entirely through W1's dry-run/apply engine ----
@@ -699,6 +726,96 @@ export function createApp(opts: ServerOptions) {
       return c.json({ error: "diff targets an unexpected path for this source" }, 400);
     }
     return c.json({ result: applySkillSourceControlDiff(body.diff) });
+  });
+
+  function sourceKeyForAgent(item: AgentListItem): string {
+    if (item.source.kind === "personal") return "personal";
+    if (item.source.kind === "project") return `project:${item.source.label}`;
+    return `plugin:${item.source.pluginId}`;
+  }
+
+  function resolveAgentStateTarget(id: string, projectDir: string | undefined) {
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
+    const agents = listAgents({ userDir: configRoot.path, projectDir, installedPlugins, settingsSources });
+    const item = agents.find((agent) => agent.surface.path === id);
+    if (!item) return undefined;
+    return { item, settingsSources };
+  }
+
+  app.post("/api/agents/:id/state/diff", async (c) => {
+    const id = c.req.param("id");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const resolved = resolveAgentStateTarget(id, projectDir);
+    if (!resolved) return c.json({ error: "not found" }, 404);
+    if (resolved.item.isPluginAgent) return c.json({ error: "Plugin agents follow whole-plugin enablement." }, 400);
+    const body = (await c.req.json().catch(() => ({}))) as { enabled?: unknown; scope?: string };
+    if (typeof body.enabled !== "boolean") return c.json({ error: "enabled must be a boolean" }, 400);
+    const scope = parseScope(body.scope) ?? "user";
+    const scopeDir = scope === "user" ? configRoot.path : projectDir;
+    if (scope !== "user" && !scopeDir) return c.json({ error: `scope "${scope}" requires ?projectDir=` }, 400);
+    return c.json({ diff: computeAgentStateDiff({
+      target: { scope, scopeDir: scopeDir! },
+      agentNames: [resolved.item.invocationName],
+      enabled: body.enabled,
+      summary: `${body.enabled ? "Enable" : "Disable"} agent '${resolved.item.invocationName}'`,
+    }) });
+  });
+
+  app.post("/api/agents/:id/state/apply", async (c) => {
+    const id = c.req.param("id");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const resolved = resolveAgentStateTarget(id, projectDir);
+    if (!resolved) return c.json({ error: "not found" }, 404);
+    if (resolved.item.isPluginAgent) return c.json({ error: "Plugin agents follow whole-plugin enablement." }, 400);
+    const body = (await c.req.json().catch(() => ({}))) as { diff?: Diff };
+    if (!body.diff || !Array.isArray(body.diff.files)) return c.json({ error: "missing diff in request body" }, 400);
+    const scope = parseScope(c.req.query("scope") || undefined) ?? "user";
+    const scopeDir = scope === "user" ? configRoot.path : projectDir;
+    if (scope !== "user" && !scopeDir) return c.json({ error: `scope "${scope}" requires ?projectDir=` }, 400);
+    const expectedPath = settingsPathForScope({ scope, scopeDir: scopeDir! });
+    if (body.diff.files.length !== 1 || body.diff.files.some((file) => file.path !== expectedPath)) {
+      return c.json({ error: "diff targets an unexpected path for this scope" }, 400);
+    }
+    return c.json({ result: applyAgentStateDiff(body.diff) });
+  });
+
+  app.post("/api/agent-sources/:key/state/diff", async (c) => {
+    const key = c.req.param("key");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
+    const items = listAgents({ userDir: configRoot.path, projectDir, installedPlugins, settingsSources })
+      .filter((item) => sourceKeyForAgent(item) === key);
+    if (items.length === 0) return c.json({ error: "source not found" }, 404);
+    if (items.some((item) => item.isPluginAgent)) return c.json({ error: "Plugin agents follow whole-plugin enablement." }, 400);
+    const body = (await c.req.json().catch(() => ({}))) as { enabled?: unknown; scope?: string };
+    if (typeof body.enabled !== "boolean") return c.json({ error: "enabled must be a boolean" }, 400);
+    const scope = parseScope(body.scope) ?? "user";
+    const scopeDir = scope === "user" ? configRoot.path : projectDir;
+    if (scope !== "user" && !scopeDir) return c.json({ error: `scope "${scope}" requires ?projectDir=` }, 400);
+    const names = [...new Set(items.map((item) => item.invocationName))];
+    return c.json({
+      diff: computeAgentStateDiff({
+        target: { scope, scopeDir: scopeDir! }, agentNames: names, enabled: body.enabled,
+        summary: `${body.enabled ? "Enable" : "Disable"} ${names.length} agents`,
+      }),
+      affectedCount: names.length,
+    });
+  });
+
+  app.post("/api/agent-sources/:key/state/apply", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const body = (await c.req.json().catch(() => ({}))) as { diff?: Diff };
+    if (!body.diff || !Array.isArray(body.diff.files)) return c.json({ error: "missing diff in request body" }, 400);
+    const scope = parseScope(c.req.query("scope") || undefined) ?? "user";
+    const scopeDir = scope === "user" ? configRoot.path : projectDir;
+    if (scope !== "user" && !scopeDir) return c.json({ error: `scope "${scope}" requires ?projectDir=` }, 400);
+    const expectedPath = settingsPathForScope({ scope, scopeDir: scopeDir! });
+    if (body.diff.files.length !== 1 || body.diff.files.some((file) => file.path !== expectedPath)) {
+      return c.json({ error: "diff targets an unexpected path for this source" }, 400);
+    }
+    return c.json({ result: applyAgentStateDiff(body.diff) });
   });
 
   interface PluginOperationBody {
@@ -1346,6 +1463,27 @@ export function createApp(opts: ServerOptions) {
     return { item: match, commandsDir };
   }
 
+  function findAgentOrError(
+    id: string,
+    projectDir: string | undefined,
+  ): { error: { message: string; status: 404 | 400 } } | { item: AgentListItem; agentsDir: string } {
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
+    const agents = listAgents({ userDir: configRoot.path, projectDir, installedPlugins, settingsSources });
+    const match = agents.find((agent) => agent.surface.path === id);
+    if (!match) return { error: { message: "not found", status: 404 } };
+    if (match.isPluginAgent) {
+      return { error: { message: "Plugin agents live in the marketplace cache and are not editable in place.", status: 400 } };
+    }
+    const agentsDir = match.source.kind === "personal"
+      ? realpathOrSelf(join(configRoot.path, "agents"))
+      : match.source.kind === "project"
+        ? realpathOrSelf(join(projectDir ?? "", ".claude", "agents"))
+        : undefined;
+    if (!agentsDir) return { error: { message: "could not resolve scope for this agent", status: 400 } };
+    return { item: match, agentsDir };
+  }
+
   app.post("/api/commands/:id/content/diff", async (c) => {
     const id = c.req.param("id");
     const projectDir = c.req.query("projectDir") || undefined;
@@ -1419,6 +1557,43 @@ export function createApp(opts: ServerOptions) {
     }
     if (!isPathInsideSkillsDir(expectedPath, resolved.commandsDir)) {
       return c.json({ error: "target path is outside the allowed commands directory" }, 400);
+    }
+    return c.json({ result: applyContentEditDiff(body.diff) });
+  });
+
+  app.post("/api/agents/:id/content/diff", async (c) => {
+    const id = c.req.param("id");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const resolved = findAgentOrError(id, projectDir);
+    if ("error" in resolved) return c.json({ error: resolved.error.message }, resolved.error.status);
+    const body = (await c.req.json().catch(() => ({}))) as { content?: string };
+    if (typeof body.content !== "string") return c.json({ error: "content (string) is required" }, 400);
+    try {
+      return c.json({ diff: computeContentEditDiff({
+        skillsDir: resolved.agentsDir,
+        skillMdPath: resolved.item.surface.realPath,
+        after: body.content,
+        summary: `Edit agent '${resolved.item.invocationName}'`,
+      }) });
+    } catch (error) {
+      if (error instanceof SkillScopeError) return c.json({ error: error.message }, 400);
+      throw error;
+    }
+  });
+
+  app.post("/api/agents/:id/content/apply", async (c) => {
+    const id = c.req.param("id");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const resolved = findAgentOrError(id, projectDir);
+    if ("error" in resolved) return c.json({ error: resolved.error.message }, resolved.error.status);
+    const body = (await c.req.json().catch(() => ({}))) as { diff?: Diff };
+    if (!body.diff || !Array.isArray(body.diff.files)) return c.json({ error: "missing diff in request body" }, 400);
+    const expectedPath = resolved.item.surface.realPath;
+    if (body.diff.files.length !== 1 || body.diff.files.some((file) => file.path !== expectedPath)) {
+      return c.json({ error: "diff targets an unexpected path" }, 400);
+    }
+    if (!isPathInsideSkillsDir(expectedPath, resolved.agentsDir)) {
+      return c.json({ error: "target path is outside the allowed agents directory" }, 400);
     }
     return c.json({ result: applyContentEditDiff(body.diff) });
   });

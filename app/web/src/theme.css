@@ -354,6 +354,10 @@ body {
   grid-template-columns: 44px minmax(0, 1fr) 44px 32px;
 }
 
+.agent-grid {
+  grid-template-columns: 44px minmax(0, 1fr) 90px 44px 32px;
+}
+
 .plugin-grid {
   grid-template-columns: 44px minmax(220px, 1fr) 90px 100px 110px 20px;
 }
@@ -404,6 +408,14 @@ body {
 
   .skill-grid {
     grid-template-columns: 44px minmax(0, 1fr) 40px 32px;
+  }
+
+  .agent-grid {
+    grid-template-columns: 44px minmax(0, 1fr) 40px 32px;
+  }
+
+  .agent-model-column {
+    display: none;
   }
 
   .plugin-grid {
@@ -458,6 +470,10 @@ body {
   }
 
   .skill-grid {
+    grid-template-columns: 44px minmax(0, 1fr) 44px 44px;
+  }
+
+  .agent-grid {
     grid-template-columns: 44px minmax(0, 1fr) 44px 44px;
   }
 }

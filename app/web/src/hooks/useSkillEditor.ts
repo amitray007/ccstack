@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { dryRunSkillContent, applySkillContent, type Diff } from "../lib/skills-api";
 import { dryRunCommandContent, applyCommandContent } from "../lib/commands-api";
+import { dryRunAgentContent, applyAgentContent } from "../lib/agents-api";
 import { scopeProjectDir, useAppScope } from "../contexts/ScopeContext";
 
 /**
@@ -54,7 +55,7 @@ function countChangedLines(before: string | undefined, after: string | undefined
 }
 
 export function useCapabilityEditor(
-  kind: "skill" | "command",
+  kind: "skill" | "command" | "agent",
   surfacePath: string,
   diskContent: string | undefined,
 ): UseSkillEditorResult {
@@ -91,7 +92,9 @@ export function useCapabilityEditor(
       try {
         const diff = kind === "skill"
           ? await dryRunSkillContent(surfacePath, next, { projectDir })
-          : await dryRunCommandContent(surfacePath, next, projectDir);
+          : kind === "command"
+            ? await dryRunCommandContent(surfacePath, next, projectDir)
+            : await dryRunAgentContent(surfacePath, next, projectDir);
         if (generationRef.current !== generation) return; // superseded — drop this response
         const file = diff.files[0];
         const changed = file ? file.before !== file.after : false;
@@ -149,7 +152,9 @@ export function useCapabilityEditor(
     try {
       const result = kind === "skill"
         ? await applySkillContent(surfacePath, pendingDiff, { projectDir })
-        : await applyCommandContent(surfacePath, pendingDiff, projectDir);
+        : kind === "command"
+          ? await applyCommandContent(surfacePath, pendingDiff, projectDir)
+          : await applyAgentContent(surfacePath, pendingDiff, projectDir);
       if (result.status === "conflict") {
         setErrorMessage(
           "This file changed on disk since you started editing — reload before saving to avoid overwriting the other change.",

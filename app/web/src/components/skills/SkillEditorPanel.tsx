@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Eye, PencilLine, WrapText } from "lucide-react";
 import type { SkillListItem } from "../../lib/skills-api";
 import type { CommandListItem } from "../../lib/commands-api";
+import type { AgentListItem } from "../../lib/agents-api";
 import { sourceLabel, tierScopeLabel } from "../../lib/skills-api";
 import { CodeEditor } from "./CodeEditor";
 import { Chip } from "./Chip";
@@ -37,7 +38,7 @@ export function SkillEditorPanel({
   onRename,
   onDelete,
 }: {
-  item: SkillListItem | CommandListItem;
+  item: SkillListItem | CommandListItem | AgentListItem;
   content: string | undefined;
   contentLoading: boolean;
   contentError: boolean;
@@ -50,7 +51,11 @@ export function SkillEditorPanel({
   onDelete?: () => void;
 }) {
   const kind = item.surface.kind;
-  const pluginOwned = "isPluginSkill" in item ? item.isPluginSkill : item.isPluginCommand;
+  const pluginOwned = "isPluginSkill" in item
+    ? item.isPluginSkill
+    : "isPluginCommand" in item
+      ? item.isPluginCommand
+      : item.isPluginAgent;
   const editor = useCapabilityEditor(kind, item.surface.path, content);
   const [frontmatterOpen, setFrontmatterOpen] = useState(false);
   const [caretLine, setCaretLine] = useState(1);
@@ -130,7 +135,7 @@ export function SkillEditorPanel({
   }, [editor, item.surface.path]);
 
   const pathParts = item.surface.path.split("/");
-  const fileName = pathParts.at(-1) ?? (kind === "skill" ? "SKILL.md" : "command.md");
+  const fileName = pathParts.at(-1) ?? (kind === "skill" ? "SKILL.md" : `${kind}.md`);
   const dirLabel = pathParts.at(-2) ?? "";
 
   const menuItems: OverflowMenuItem[] = [
@@ -300,7 +305,7 @@ export function SkillEditorPanel({
   );
 }
 
-function readOnlyReason(kind: "skill" | "command") {
+function readOnlyReason(kind: "skill" | "command" | "agent") {
   return `Plugin ${kind}s live in the marketplace cache and are owned by the marketplace.`;
 }
 
@@ -467,7 +472,13 @@ function BodyBlock({
   );
 }
 
-function PerScopePopoverContent({ item }: { item: SkillListItem | CommandListItem }) {
+function PerScopePopoverContent({ item }: { item: SkillListItem | CommandListItem | AgentListItem }) {
+  if ("isPluginAgent" in item) {
+    if (item.isPluginAgent) return <div>Enabled via whole-plugin enablement.</div>;
+    return item.denySources.length > 0
+      ? <div>Delegation denied by {item.denySources.map(tierScopeLabel).join(", ")}.</div>
+      : <div>No Agent(name) deny rule resolves for this agent.</div>;
+  }
   const perTier = item.override?.perTier ?? [];
   const pluginOwned = "isPluginSkill" in item ? item.isPluginSkill : item.isPluginCommand;
   if (pluginOwned) {
@@ -491,7 +502,7 @@ function PerScopePopoverContent({ item }: { item: SkillListItem | CommandListIte
   );
 }
 
-function FileDetailsPopoverContent({ item }: { item: SkillListItem | CommandListItem }) {
+function FileDetailsPopoverContent({ item }: { item: SkillListItem | CommandListItem | AgentListItem }) {
   return (
     <div className="flex flex-col gap-1.5">
       <div className="break-all font-mono text-[11px] text-text">{item.surface.path}</div>

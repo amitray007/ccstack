@@ -1,0 +1,63 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { createApp } from "./index";
+
+describe("Agents HTTP surface", () => {
+  let workDir: string;
+  let userDir: string;
+  let projectDir: string;
+  beforeEach(() => {
+    workDir = mkdtempSync(join(tmpdir(), "ccstack-agents-http-"));
+    cpSync(resolve(import.meta.dirname, "../../../fixtures/golden-tree"), workDir, { recursive: true });
+    userDir = join(workDir, "user/.claude");
+    projectDir = join(workDir, "project");
+  });
+  afterEach(() => rmSync(workDir, { recursive: true, force: true }));
+
+  test("separates global definitions from the selected project's agents", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const global = await (await app.request("/api/agents")).json() as { agents: Array<{ invocationName: string }> };
+    const project = await (await app.request(`/api/agents?view=project&projectDir=${encodeURIComponent(projectDir)}`)).json() as { agents: Array<{ invocationName: string }> };
+    expect(global.agents.map((agent) => agent.invocationName)).toEqual(["deep-agent", "top-level-agent"]);
+    expect(project.agents.map((agent) => agent.invocationName)).toEqual(["proj-agent"]);
+  });
+
+  test("edits an agent document through dry-run then apply", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const { agents } = await (await app.request("/api/agents")).json() as { agents: Array<{ invocationName: string; surface: { path: string } }> };
+    const agent = agents.find((item) => item.invocationName === "top-level-agent")!;
+    const original = readFileSync(agent.surface.path, "utf8");
+    const next = original.replace("System prompt.", "Updated system prompt.");
+    const diffResponse = await app.request(`/api/agents/${encodeURIComponent(agent.surface.path)}/content/diff`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: next }),
+    });
+    expect(diffResponse.status).toBe(200);
+    const { diff } = await diffResponse.json() as { diff: unknown };
+    const applyResponse = await app.request(`/api/agents/${encodeURIComponent(agent.surface.path)}/content/apply`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ diff }),
+    });
+    expect(applyResponse.status).toBe(200);
+    expect(readFileSync(agent.surface.path, "utf8")).toBe(next);
+  });
+
+  test("writes a reversible Agent(name) deny at the selected scope", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const { agents } = await (await app.request("/api/agents")).json() as { agents: Array<{ invocationName: string; surface: { path: string } }> };
+    const agent = agents.find((item) => item.invocationName === "deep-agent")!;
+    const diffResponse = await app.request(`/api/agents/${encodeURIComponent(agent.surface.path)}/state/diff`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: false, scope: "user" }),
+    });
+    expect(diffResponse.status).toBe(200);
+    const { diff } = await diffResponse.json() as { diff: unknown };
+    const applyResponse = await app.request(`/api/agents/${encodeURIComponent(agent.surface.path)}/state/apply?scope=user`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ diff }),
+    });
+    expect(applyResponse.status).toBe(200);
+    const settings = JSON.parse(readFileSync(join(userDir, "settings.json"), "utf8"));
+    expect(settings.permissions.deny).toContain("Agent(deep-agent)");
+    const after = await (await app.request("/api/agents")).json() as { agents: Array<{ invocationName: string; disabled: boolean }> };
+    expect(after.agents.find((item) => item.invocationName === "deep-agent")?.disabled).toBe(true);
+  });
+});

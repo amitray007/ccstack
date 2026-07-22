@@ -8,8 +8,10 @@ import { PluginsScreen } from "./components/plugins/PluginsScreen";
 import { usePlugins } from "./hooks/usePlugins";
 import { CommandsScreen } from "./components/commands/CommandsScreen";
 import { useCommands } from "./hooks/useCommands";
+import { AgentsScreen } from "./components/agents/AgentsScreen";
+import { useAgents } from "./hooks/useAgents";
 
-type ImplementedSurface = "Skills" | "Plugins" | "Commands";
+type ImplementedSurface = "Skills" | "Plugins" | "Commands" | "Agents";
 
 /**
  * App frame — a full-viewport grid, matching docs/render-skills.html on wide screens:
@@ -43,14 +45,16 @@ export function App() {
   const { data: skills } = useSkills();
   const { data: plugins } = usePlugins();
   const { data: commands } = useCommands();
+  const { data: agents } = useAgents();
   const navCounts: Record<string, number> = {
     ...(skills ? { Skills: skills.length } : {}),
     ...(plugins ? { Plugins: plugins.filter((item) => item.installed).length } : {}),
     ...(commands ? { Commands: commands.length } : {}),
+    ...(agents ? { Agents: agents.length } : {}),
   };
 
   function navigate(label: string) {
-    if (label !== "Skills" && label !== "Plugins" && label !== "Commands") return;
+    if (label !== "Skills" && label !== "Plugins" && label !== "Commands" && label !== "Agents") return;
     setHasSelection(false);
     setPanelCollapsed(false);
     setToast(null);
@@ -97,8 +101,11 @@ export function App() {
           onToastRequest={setToast}
           onNavigate={navigate}
         />
-      ) : (
+      ) : activeSurface === "Commands" ? (
         <CommandsScreen key={`commands:${scopeKey}`} onSelectionChange={setHasSelection}
+          onToastRequest={setToast} panelCollapsed={panelCollapsed} onNavigate={navigate} />
+      ) : (
+        <AgentsScreen key={`agents:${scopeKey}`} onSelectionChange={setHasSelection}
           onToastRequest={setToast} panelCollapsed={panelCollapsed} onNavigate={navigate} />
       )}
 
@@ -110,7 +117,7 @@ export function App() {
           {scope.kind === "user" ? "Global scope" : `${scope.label} · Project scope`}
         </span>
         <div className="ml-auto flex gap-3.5">
-          {activeSurface === "Skills" || activeSurface === "Commands" ? (
+          {activeSurface === "Skills" || activeSurface === "Commands" || activeSurface === "Agents" ? (
             <span className="max-[700px]:hidden">
               <b className="font-mono text-[11px] font-normal text-text-muted">j/k</b> navigate
             </span>
