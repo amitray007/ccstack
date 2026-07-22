@@ -33,6 +33,7 @@ export interface WorkflowMetaView {
 }
 
 export type WorkflowLoadStatus = "loaded" | "invalid" | "oversize" | "near-miss" | "nested";
+export type WorkflowSeverity = "ok" | "warning" | "error";
 
 export interface WorkflowListItem {
   surface: Surface<"EditableConfig">;
@@ -40,6 +41,7 @@ export interface WorkflowListItem {
   source: WorkflowSource;
   meta: WorkflowMetaView;
   status: WorkflowLoadStatus;
+  severity: WorkflowSeverity;
   diagnostic?: string;
   sizeBytes: number;
   fileName: string;
@@ -231,6 +233,7 @@ function buildItem(path: string, scope: ScopeName, source: WorkflowSource): Work
       invocationName: fallbackName,
       meta: emptyMeta(),
       status: "near-miss",
+      severity: "warning",
       diagnostic: "Not loaded — Claude Code only reads .js files here. Rename this file to .js to load it.",
       nameDiffersFromFile: false,
     };
@@ -242,6 +245,7 @@ function buildItem(path: string, scope: ScopeName, source: WorkflowSource): Work
       invocationName: fallbackName,
       meta: emptyMeta(),
       status: "oversize",
+      severity: "error",
       diagnostic: `Not loaded — this file exceeds the 512 KiB workflow limit (${info.size} bytes).`,
       nameDiffersFromFile: false,
     };
@@ -256,6 +260,7 @@ function buildItem(path: string, scope: ScopeName, source: WorkflowSource): Work
       invocationName: fallbackName,
       meta: emptyMeta(),
       status: "invalid",
+      severity: "error",
       diagnostic: cause instanceof Error ? cause.message : "Invalid workflow metadata.",
       nameDiffersFromFile: false,
     };
@@ -267,6 +272,7 @@ function buildItem(path: string, scope: ScopeName, source: WorkflowSource): Work
     invocationName,
     meta,
     status: "loaded",
+    severity: "ok",
     nameDiffersFromFile: meta.name !== localFallback,
   };
 }
@@ -296,6 +302,7 @@ function discoverNestedDiagnostics(root: string, scope: ScopeName, source: Workf
       found.push({
         ...item,
         status: "nested",
+        severity: item.severity === "error" ? "error" : "warning",
         diagnostic: `Not loaded — Claude Code does not recurse into workflow folders. Move ${nestedPath} directly into the configured workflow directory.${secondary}`,
       });
     }
@@ -366,7 +373,10 @@ export function listWorkflows(input: ListWorkflowsInput): WorkflowListItem[] {
   for (const matches of collisions.values()) {
     if (matches.length < 2) continue;
     const paths = matches.map((item) => item.surface.path);
-    for (const item of matches) item.duplicatePaths = paths.filter((path) => path !== item.surface.path);
+    for (const item of matches) {
+      item.duplicatePaths = paths.filter((path) => path !== item.surface.path);
+      item.severity = "warning";
+    }
   }
   return items.sort((a, b) => a.invocationName.localeCompare(b.invocationName) || a.surface.path.localeCompare(b.surface.path));
 }

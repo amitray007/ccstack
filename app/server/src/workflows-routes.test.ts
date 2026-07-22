@@ -70,9 +70,10 @@ describe("Workflows HTTP surface", () => {
     const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
     const body = await (await app.request(
       `/api/workflows?view=project&projectDir=${encodeURIComponent(projectDir)}`,
-    )).json() as { workflows: Array<{ fileName: string; status: string; diagnostic?: string }> };
+    )).json() as { workflows: Array<{ fileName: string; status: string; severity: string; diagnostic?: string }> };
     const nested = body.workflows.find((item) => item.fileName === "xyz.js");
     expect(nested?.status).toBe("nested");
+    expect(nested?.severity).toBe("warning");
     expect(nested?.diagnostic).toContain("does not recurse");
   });
 });

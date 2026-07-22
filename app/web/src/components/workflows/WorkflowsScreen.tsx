@@ -64,14 +64,19 @@ export function WorkflowsScreen({ onSelectionChange, panelCollapsed = false, onN
     onFocusSearch: () => searchRef.current?.focus(),
     isSearchFocused: () => document.activeElement === searchRef.current,
   });
-  const diagnosticCount = all.filter((item) => item.status !== "loaded" || item.duplicatePaths.length > 0).length;
+  const warningCount = all.filter((item) => item.severity === "warning").length;
+  const errorCount = all.filter((item) => item.severity === "error").length;
+  const summary = [
+    errorCount ? `${errorCount} error${errorCount === 1 ? "" : "s"}` : "",
+    warningCount ? `${warningCount} warning${warningCount === 1 ? "" : "s"}` : "",
+  ].filter(Boolean).join(" · ");
 
   return <>
     <main className="skills-main col-start-2 row-start-1 min-w-0 overflow-y-auto px-8 pb-6 pt-5 max-[1100px]:col-start-1 max-[700px]:px-4">
       <div className="skills-page-header mb-1 flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3"><CompactNav activeLabel="Workflows" counts={{ Workflows: all.length }} onSelect={onNavigate} />
           <h1 className="shrink-0 text-page font-semibold tracking-tight text-text">Workflows</h1>
-          {workflows.data ? <span className="mt-0.5 whitespace-nowrap text-ui tabular-nums text-text-faint">{all.length} total{diagnosticCount ? ` · ${diagnosticCount} need attention` : ""}</span> : null}
+          {workflows.data ? <span className="mt-0.5 whitespace-nowrap text-ui tabular-nums text-text-faint">{all.length} total{summary ? ` · ${summary}` : ""}</span> : null}
         </div>
         <div className="skills-header-actions flex min-w-0 shrink-0 items-center gap-3"><div className="min-[1100px]:hidden"><ScopeSelector compact /></div>
           <div className="skills-search touch-control flex h-8 w-[260px] min-w-0 items-center gap-2 rounded-control border border-border bg-bg-raised px-2.5 text-text-faint">

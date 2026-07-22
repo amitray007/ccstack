@@ -33,6 +33,7 @@ export interface WorkflowListItem {
   source: WorkflowSource;
   meta: WorkflowMetaView;
   status: "loaded" | "invalid" | "oversize" | "near-miss" | "nested";
+  severity: "ok" | "warning" | "error";
   diagnostic?: string;
   sizeBytes: number;
   fileName: string;

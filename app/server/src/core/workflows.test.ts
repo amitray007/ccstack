@@ -37,15 +37,22 @@ describe("workflow read model", () => {
     writeFileSync(join(dir, "one.js"), SCRIPT("shared"));
     writeFileSync(join(dir, "two.js"), SCRIPT("shared", "Second definition."));
     writeFileSync(join(dir, "nested", "ignored.js"), SCRIPT("ignored"));
+    writeFileSync(join(dir, "nested", "broken.js"), "export const meta = { name: 'broken' }");
     const items = listWorkflows({ userDir: root });
-    expect(items).toHaveLength(3);
+    expect(items).toHaveLength(4);
     const loaded = items.filter((item) => item.status === "loaded");
     expect(loaded.every((item) => item.invocationName === "shared")).toBe(true);
     expect(loaded.every((item) => item.duplicatePaths.length === 1)).toBe(true);
+    expect(loaded.every((item) => item.severity === "warning")).toBe(true);
     expect(loaded.every((item) => item.nameDiffersFromFile)).toBe(true);
     const nested = items.find((item) => item.fileName === "ignored.js");
     expect(nested?.status).toBe("nested");
+    expect(nested?.severity).toBe("warning");
     expect(nested?.diagnostic).toContain("does not recurse");
+    const brokenNested = items.find((item) => item.fileName === "broken.js");
+    expect(brokenNested?.status).toBe("nested");
+    expect(brokenNested?.severity).toBe("error");
+    expect(brokenNested?.diagnostic).toContain("meta.description");
   });
 
   test("surfaces near-miss extensions and invalid metadata instead of silently dropping them", () => {
@@ -55,7 +62,9 @@ describe("workflow read model", () => {
     writeFileSync(join(dir, "broken.js"), "export const meta = { name: 'broken' }");
     const items = listWorkflows({ userDir: root });
     expect(items.find((item) => item.fileName === "wrong.mjs")?.status).toBe("near-miss");
+    expect(items.find((item) => item.fileName === "wrong.mjs")?.severity).toBe("warning");
     expect(items.find((item) => item.fileName === "broken.js")?.diagnostic).toContain("meta.description");
+    expect(items.find((item) => item.fileName === "broken.js")?.severity).toBe("error");
   });
 
   test("uses current plugin workflow paths instead of the default directory", () => {

@@ -12,6 +12,17 @@ function sourceLabel(item: WorkflowListItem) {
   return item.source.pluginName;
 }
 
+function statusLabel(item: WorkflowListItem) {
+  if (item.status === "nested") return "nested · not loaded";
+  return item.status;
+}
+
+function statusTone(item: WorkflowListItem) {
+  if (item.severity === "error") return "border-danger/40 text-danger";
+  if (item.severity === "warning") return "border-warn/40 text-warn";
+  return "border-border text-text-muted";
+}
+
 export function WorkflowDetailPanel({ item, onClose }: { item: WorkflowListItem; onClose: () => void }) {
   const panel = usePanelWidth();
   const content = useWorkflowContent(item.surface.path);
@@ -48,8 +59,8 @@ export function WorkflowDetailPanel({ item, onClose }: { item: WorkflowListItem;
             <div className="truncate text-ui font-medium text-text">/{item.invocationName}</div>
             <div className="mt-0.5 text-xs leading-4 text-text-faint">{item.meta.description ?? item.diagnostic ?? "Workflow metadata could not be read."}</div>
           </div>
-          <span className={`shrink-0 rounded border px-2 py-0.5 text-[11px] ${item.status === "loaded" && item.duplicatePaths.length === 0 ? "border-border text-text-muted" : "border-warn/40 text-warn"}`}>
-            {item.status === "loaded" ? "loaded" : item.status}
+          <span className={`shrink-0 rounded border px-2 py-0.5 text-[11px] ${statusTone(item)}`}>
+            {statusLabel(item)}
           </span>
         </div>
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-text-faint">
@@ -66,7 +77,7 @@ export function WorkflowDetailPanel({ item, onClose }: { item: WorkflowListItem;
                 readOnlyReason="Workflow scripts are executable code and are read-only in this first management surface." wrapLines={wrap} aria-label="Workflow JavaScript source" />}
       </div>
       <div className="flex h-[30px] flex-none items-center gap-2.5 border-t border-border-subtle px-4 text-xs text-text-faint">
-        <span className={`h-1.5 w-1.5 rounded-full ${item.status === "loaded" ? "bg-ok" : "bg-warn"}`} />
+        <span className={`h-1.5 w-1.5 rounded-full ${item.severity === "error" ? "bg-danger" : item.severity === "warning" ? "bg-warn" : "bg-ok"}`} />
         <span className="shrink-0 whitespace-nowrap">read-only · JavaScript</span>
         <span className="ml-auto min-w-0 flex-1 truncate text-right font-mono text-[11px]" title={item.surface.path}>{item.surface.path}</span>
       </div>
