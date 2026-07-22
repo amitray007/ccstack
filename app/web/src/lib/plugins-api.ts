@@ -59,6 +59,37 @@ export interface PluginListItem {
 export type PluginWriteState = "enabled" | "disabled" | "inherit";
 export type PluginOperationAction = "update" | "uninstall";
 export type PluginOperationScope = "user" | "project" | "local" | "managed";
+export type PluginInstallScope = "user" | "project" | "local";
+
+export interface CatalogPluginItem {
+  id: string;
+  name: string;
+  marketplace: string;
+  marketplaceSource: string;
+  marketplaceLastUpdated?: string;
+  displayName: string;
+  description?: string;
+  version?: string;
+  category?: string;
+  author?: string;
+  homepage?: string;
+  installedScopes: Array<{ scope: string; projectPath?: string }>;
+}
+
+export interface PluginInstallPreview {
+  action: "install";
+  pluginId: string;
+  displayName: string;
+  description?: string;
+  marketplace: string;
+  marketplaceSource: string;
+  marketplaceLastUpdated?: string;
+  version?: string;
+  category?: string;
+  installScope: PluginInstallScope;
+  projectPath?: string;
+  fingerprint: string;
+}
 
 export interface PluginOperationPreview {
   action: PluginOperationAction;
@@ -122,6 +153,53 @@ export async function fetchPlugins(opts: { projectDir?: string } = {}): Promise<
   if (!res.ok) throw new Error(`GET /api/plugins failed: ${res.status}`);
   const body = (await res.json()) as { plugins: PluginListItem[] };
   return body.plugins;
+}
+
+export async function fetchPluginCatalog(): Promise<CatalogPluginItem[]> {
+  const res = await fetch("/api/plugin-catalog");
+  if (!res.ok) throw new Error(`GET /api/plugin-catalog failed: ${res.status}`);
+  const body = (await res.json()) as { plugins: CatalogPluginItem[] };
+  return body.plugins;
+}
+
+export async function previewPluginInstall(
+  pluginId: string,
+  installScope: PluginInstallScope,
+  opts: { projectDir?: string },
+): Promise<PluginInstallPreview> {
+  const res = await fetch(
+    withQuery(`/api/plugin-catalog/${encodeURIComponent(pluginId)}/install/preview`, {
+      projectDir: opts.projectDir,
+    }),
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ installScope }),
+    },
+  );
+  if (!res.ok) throw await pluginOperationError(res, "Could not prepare this plugin install.");
+  return (await res.json()) as PluginInstallPreview;
+}
+
+export async function applyPluginInstall(
+  preview: PluginInstallPreview,
+  opts: { projectDir?: string },
+): Promise<{ action: "install"; pluginId: string; output: string }> {
+  const res = await fetch(
+    withQuery(`/api/plugin-catalog/${encodeURIComponent(preview.pluginId)}/install/apply`, {
+      projectDir: opts.projectDir,
+    }),
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        installScope: preview.installScope,
+        fingerprint: preview.fingerprint,
+      }),
+    },
+  );
+  if (!res.ok) throw await pluginOperationError(res, "Could not install this plugin.");
+  return (await res.json()) as { action: "install"; pluginId: string; output: string };
 }
 
 export async function dryRunPluginState(

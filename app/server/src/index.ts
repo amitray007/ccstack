@@ -62,6 +62,7 @@ import {
   type PluginOperationRunner,
   type PluginOperationScope,
 } from "./core/plugin-operations";
+import { listCatalogPlugins, type CatalogPluginItem } from "./core/plugin-catalog";
 
 export interface ServerOptions {
   port: number;
@@ -105,6 +106,10 @@ export function createApp(opts: ServerOptions) {
     return c.json({
       plugins: listPlugins({ userDir: configRoot.path, projectDir, settingsSources }),
     });
+  });
+
+  app.get("/api/plugin-catalog", (c) => {
+    return c.json({ plugins: listCatalogPlugins(configRoot.path) });
   });
 
   app.post("/api/project-context/pick", async (c) => {
@@ -522,6 +527,26 @@ export function createApp(opts: ServerOptions) {
     fingerprint?: unknown;
   }
 
+  interface PluginInstallBody {
+    installScope?: unknown;
+    fingerprint?: unknown;
+  }
+
+  interface PluginInstallPreview {
+    action: "install";
+    pluginId: string;
+    displayName: string;
+    description?: string;
+    marketplace: string;
+    marketplaceSource: string;
+    marketplaceLastUpdated?: string;
+    version?: string;
+    category?: string;
+    installScope: "user" | "project" | "local";
+    projectPath?: string;
+    fingerprint: string;
+  }
+
   interface PluginOperationPreview {
     action: PluginOperationAction;
     pluginId: string;
@@ -659,6 +684,135 @@ export function createApp(opts: ServerOptions) {
       },
     };
   }
+
+  function resolvePluginInstall(
+    pluginId: string,
+    projectDir: string | undefined,
+    body: PluginInstallBody,
+  ): { preview: PluginInstallPreview } | { error: string; status: 400 | 404 | 409 } {
+    const installScope = parsePluginOperationScope(body.installScope);
+    if (projectDir) {
+      if (installScope !== "project" && installScope !== "local") {
+        return { error: "Choose project or local scope for the selected project.", status: 400 };
+      }
+    } else if (installScope !== "user") {
+      return { error: "Global plugin installs must use user scope.", status: 400 };
+    }
+
+    const item = listCatalogPlugins(configRoot.path).find((candidate) => candidate.id === pluginId);
+    if (!item) return { error: "Plugin is not present in a registered marketplace.", status: 404 };
+    if (catalogItemInstalledInScope(item, installScope, projectDir)) {
+      return { error: "This plugin is already installed in the selected scope.", status: 409 };
+    }
+
+    const fingerprint = JSON.stringify([
+      "install",
+      item.id,
+      installScope,
+      projectDir ?? null,
+      item.marketplaceSource,
+      item.marketplaceLastUpdated ?? null,
+      item.version ?? null,
+    ]);
+    return {
+      preview: {
+        action: "install",
+        pluginId: item.id,
+        displayName: item.displayName,
+        description: item.description,
+        marketplace: item.marketplace,
+        marketplaceSource: item.marketplaceSource,
+        marketplaceLastUpdated: item.marketplaceLastUpdated,
+        version: item.version,
+        category: item.category,
+        installScope,
+        projectPath: projectDir,
+        fingerprint,
+      },
+    };
+  }
+
+  function catalogItemInstalledInScope(
+    item: CatalogPluginItem,
+    scope: "user" | "project" | "local",
+    projectDir: string | undefined,
+  ): boolean {
+    return item.installedScopes.some((install) =>
+      install.scope === scope &&
+      (scope === "project" || scope === "local" ? install.projectPath === projectDir : true),
+    );
+  }
+
+  app.post("/api/plugin-catalog/:id/install/preview", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as PluginInstallBody;
+    const resolution = resolvePluginInstall(
+      c.req.param("id"),
+      c.req.query("projectDir") || undefined,
+      body,
+    );
+    if ("error" in resolution) {
+      if (resolution.status === 404) return c.json(resolution, 404);
+      if (resolution.status === 409) return c.json(resolution, 409);
+      return c.json(resolution, 400);
+    }
+    return c.json(resolution.preview);
+  });
+
+  app.post("/api/plugin-catalog/:id/install/apply", async (c) => {
+    if (pluginOperationInProgress) {
+      return c.json({ error: "Another plugin operation is still running. Try again when it finishes." }, 409);
+    }
+    const pluginId = c.req.param("id");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const body = (await c.req.json().catch(() => ({}))) as PluginInstallBody;
+    const resolution = resolvePluginInstall(pluginId, projectDir, body);
+    if ("error" in resolution) {
+      if (resolution.status === 404) return c.json(resolution, 404);
+      if (resolution.status === 409) return c.json(resolution, 409);
+      return c.json(resolution, 400);
+    }
+    if (body.fingerprint !== resolution.preview.fingerprint) {
+      return c.json({ error: "The marketplace catalog changed after confirmation opened. Review it again." }, 409);
+    }
+
+    pluginOperationInProgress = true;
+    try {
+      const result = await runPluginOperation({
+        action: "install",
+        pluginId,
+        scope: resolution.preview.installScope,
+        userDir: configRoot.path,
+        projectDir,
+      });
+      if (result.exitCode !== 0) {
+        return c.json({
+          error: result.stderr || result.stdout || `Claude exited with status ${result.exitCode}.`,
+          output: result.stdout,
+        }, 502);
+      }
+
+      const installed = readInstalledPluginsFile(configRoot.path)?.plugins[pluginId] ?? [];
+      const confirmed = installed.some((record) =>
+        record.scope === resolution.preview.installScope &&
+        (resolution.preview.installScope === "project" || resolution.preview.installScope === "local"
+          ? record.projectPath === projectDir
+          : true),
+      );
+      if (!confirmed) {
+        return c.json({
+          error: "Claude completed the install, but its install registry did not confirm the new plugin.",
+          output: result.stdout,
+        }, 502);
+      }
+      return c.json({ action: "install", pluginId, output: result.stdout });
+    } catch (error) {
+      return c.json({
+        error: error instanceof Error ? error.message : "Could not run the Claude plugin install command.",
+      }, 502);
+    } finally {
+      pluginOperationInProgress = false;
+    }
+  });
 
   app.post("/api/plugins/:id/operations/preview", async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as PluginOperationBody;

@@ -1,4 +1,4 @@
-export type PluginOperationAction = "update" | "uninstall";
+export type PluginOperationAction = "install" | "update" | "uninstall";
 export type PluginOperationScope = "user" | "project" | "local" | "managed";
 
 export interface PluginOperationRequest {

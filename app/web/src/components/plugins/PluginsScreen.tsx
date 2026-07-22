@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { AlertTriangle, ChevronRight, Search, ShieldAlert } from "lucide-react";
+import { AlertTriangle, ChevronRight, Plus, Search, ShieldAlert } from "lucide-react";
 import { useAppScope } from "../../contexts/ScopeContext";
 import { usePluginEnablement } from "../../hooks/usePluginEnablement";
 import { usePluginOperations } from "../../hooks/usePluginOperations";
@@ -20,6 +20,7 @@ import { CompactNav } from "../Nav";
 import { ScopeSelector } from "../ScopeSelector";
 import { PluginCascadeModal, type PluginCascadeData } from "./PluginCascadeModal";
 import { PluginDetailPanel } from "./PluginDetailPanel";
+import { PluginInstallModal } from "./PluginInstallModal";
 import { PluginOperationModal, type PluginOperationModalData } from "./PluginOperationModal";
 import { PluginToggle } from "./PluginToggle";
 
@@ -42,6 +43,7 @@ export function PluginsScreen({
   const [cascade, setCascade] = useState<PluginCascadeData | null>(null);
   const [operation, setOperation] = useState<PluginOperationModalData | null>(null);
   const [operationPendingKey, setOperationPendingKey] = useState<string | null>(null);
+  const [installOpen, setInstallOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const all = useMemo(() => plugins ?? [], [plugins]);
@@ -160,6 +162,14 @@ export function PluginsScreen({
               />
               <kbd className="rounded border border-border border-b-2 bg-bg-raised px-1.5 font-mono text-[11px] text-text-muted">/</kbd>
             </div>
+            <button
+              type="button"
+              onClick={() => setInstallOpen(true)}
+              className="touch-control flex h-8 shrink-0 items-center gap-1.5 rounded-control bg-text px-3 text-ui font-medium text-bg-app hover:opacity-90"
+            >
+              <Plus aria-hidden="true" className="h-3.5 w-3.5" />
+              Add plugin
+            </button>
           </div>
         </div>
         <p className="mb-4 mt-0.5 text-xs text-text-faint">
@@ -216,6 +226,11 @@ export function PluginsScreen({
       ) : null}
       <PluginCascadeModal data={cascade} onClose={() => setCascade(null)} />
       <PluginOperationModal data={operation} onClose={() => setOperation(null)} />
+      <PluginInstallModal
+        open={installOpen}
+        onClose={() => setInstallOpen(false)}
+        onToastRequest={onToastRequest}
+      />
     </>
   );
 }

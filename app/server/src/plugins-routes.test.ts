@@ -15,6 +15,7 @@ function fixture() {
   roots.push(root);
   const userDir = join(root, ".claude");
   const pluginRoot = join(userDir, "plugins", "cache", "fixture");
+  const marketplaceRoot = join(userDir, "plugins", "marketplaces", "fixture");
   const records: Record<string, unknown[]> = {};
 
   for (const [name, dependencies] of [["core", []], ["app", ["core"]]] as const) {
@@ -39,8 +40,24 @@ function fixture() {
     version: "1.0.0",
   }];
   mkdirSync(join(userDir, "plugins"), { recursive: true });
+  mkdirSync(join(marketplaceRoot, ".claude-plugin"), { recursive: true });
   writeFileSync(join(userDir, "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: records }));
-  writeFileSync(join(userDir, "plugins", "known_marketplaces.json"), JSON.stringify({ fixture: {} }));
+  writeFileSync(join(userDir, "plugins", "known_marketplaces.json"), JSON.stringify({
+    fixture: {
+      source: { source: "github", repo: "example/fixture" },
+      installLocation: marketplaceRoot,
+      lastUpdated: "2026-07-22T00:00:00Z",
+    },
+  }));
+  writeFileSync(join(marketplaceRoot, ".claude-plugin", "marketplace.json"), JSON.stringify({
+    name: "fixture",
+    plugins: [
+      { name: "core", description: "Core fixture", source: "./core" },
+      { name: "app", description: "App fixture", source: "./app" },
+      { name: "project-tool", description: "Alpha tools", source: "./project-tool" },
+      { name: "new-tool", displayName: "New Tool", description: "Ready to install", version: "1.4.0", category: "development", source: "./new-tool" },
+    ],
+  }));
   writeFileSync(join(userDir, "settings.json"), JSON.stringify({
     enabledPlugins: { "core@fixture": true, "app@fixture": true, "project-tool@fixture": true },
     unknownSibling: { keep: true },
@@ -58,6 +75,20 @@ describe("Plugins HTTP surface", () => {
     expect(body.plugins).toHaveLength(2);
     expect(body.plugins.find((item) => item.id === "app@fixture")?.dependencies).toEqual(["core@fixture"]);
     expect(body.plugins.find((item) => item.id === "core@fixture")?.reverseDependents).toEqual(["app@fixture"]);
+  });
+
+  test("lists registered marketplace plugins separately from installed plugins", async () => {
+    const { userDir } = fixture();
+    const app = createApp({ port: 0, claudeDirOverride: userDir });
+    const response = await app.request("/api/plugin-catalog");
+    expect(response.status).toBe(200);
+    const body = await response.json() as { plugins: Array<{ id: string; installedScopes: unknown[] }> };
+    expect(body.plugins.find((item) => item.id === "new-tool@fixture")).toMatchObject({
+      installedScopes: [],
+    });
+    expect(body.plugins.find((item) => item.id === "app@fixture")?.installedScopes).toEqual([
+      { scope: "user" },
+    ]);
   });
 
   test("exposes only the selected project's installs", async () => {
@@ -395,6 +426,110 @@ describe("Plugins HTTP surface", () => {
     expect(await uninstall.json()).toMatchObject({ error: expect.stringContaining("Managed") });
     expect(calls).toBe(0);
   });
+
+  test("previews and installs a catalog plugin into user scope", async () => {
+    const { userDir } = fixture();
+    let received: PluginOperationRequest | undefined;
+    const app = createApp({
+      port: 0,
+      claudeDirOverride: userDir,
+      runPluginOperation: async (request) => {
+        received = request;
+        addInstalledRecord(userDir, request.pluginId, {
+          scope: request.scope,
+          installPath: join(userDir, "plugins", "cache", "fixture", "new-tool", "1.4.0"),
+          version: "1.4.0",
+        });
+        return { exitCode: 0, stdout: "Installed", stderr: "" };
+      },
+    });
+    const previewResponse = await catalogInstallRequest(app, "new-tool@fixture", "preview", {
+      installScope: "user",
+    });
+    expect(previewResponse.status).toBe(200);
+    const preview = await previewResponse.json() as { fingerprint: string };
+    expect(preview).toMatchObject({
+      action: "install",
+      pluginId: "new-tool@fixture",
+      marketplaceSource: "github: example/fixture",
+      installScope: "user",
+      version: "1.4.0",
+    });
+
+    const applyResponse = await catalogInstallRequest(app, "new-tool@fixture", "apply", {
+      installScope: "user",
+      fingerprint: preview.fingerprint,
+    });
+    expect(applyResponse.status).toBe(200);
+    expect(received).toMatchObject({
+      action: "install",
+      pluginId: "new-tool@fixture",
+      scope: "user",
+      userDir,
+    });
+  });
+
+  test("installs project and local plugins only from the selected project cwd", async () => {
+    const { userDir, projectDir } = fixture();
+    let received: PluginOperationRequest | undefined;
+    const app = createApp({
+      port: 0,
+      claudeDirOverride: userDir,
+      runPluginOperation: async (request) => {
+        received = request;
+        addInstalledRecord(userDir, request.pluginId, {
+          scope: request.scope,
+          projectPath: request.projectDir,
+          installPath: join(userDir, "plugins", "cache", "fixture", "new-tool", "1.4.0"),
+          version: "1.4.0",
+        });
+        return { exitCode: 0, stdout: "Installed", stderr: "" };
+      },
+    });
+    const previewResponse = await catalogInstallRequest(app, "new-tool@fixture", "preview", {
+      installScope: "local",
+    }, projectDir);
+    const preview = await previewResponse.json() as { fingerprint: string };
+    const applyResponse = await catalogInstallRequest(app, "new-tool@fixture", "apply", {
+      installScope: "local",
+      fingerprint: preview.fingerprint,
+    }, projectDir);
+    expect(applyResponse.status).toBe(200);
+    expect(received).toMatchObject({ scope: "local", projectDir });
+
+    const crossScope = await catalogInstallRequest(app, "new-tool@fixture", "preview", {
+      installScope: "user",
+    }, projectDir);
+    expect(crossScope.status).toBe(400);
+  });
+
+  test("rejects catalog installs that already exist in the exact scope", async () => {
+    const { userDir } = fixture();
+    const app = createApp({ port: 0, claudeDirOverride: userDir });
+    const response = await catalogInstallRequest(app, "app@fixture", "preview", {
+      installScope: "user",
+    });
+    expect(response.status).toBe(409);
+  });
+
+  test("does not claim install success when Claude leaves the registry unchanged", async () => {
+    const { userDir } = fixture();
+    const app = createApp({
+      port: 0,
+      claudeDirOverride: userDir,
+      runPluginOperation: async () => ({ exitCode: 0, stdout: "Installed", stderr: "" }),
+    });
+    const previewResponse = await catalogInstallRequest(app, "new-tool@fixture", "preview", {
+      installScope: "user",
+    });
+    const preview = await previewResponse.json() as { fingerprint: string };
+    const response = await catalogInstallRequest(app, "new-tool@fixture", "apply", {
+      installScope: "user",
+      fingerprint: preview.fingerprint,
+    });
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({ error: expect.stringContaining("did not confirm") });
+  });
 });
 
 function installedFilePath(userDir: string) {
@@ -434,6 +569,17 @@ function removeInstalledRecord(userDir: string, pluginId: string, scope: string)
   writeFileSync(path, JSON.stringify(file));
 }
 
+function addInstalledRecord(
+  userDir: string,
+  pluginId: string,
+  record: Record<string, unknown>,
+) {
+  const path = installedFilePath(userDir);
+  const file = JSON.parse(readFileSync(path, "utf8"));
+  file.plugins[pluginId] = [...(file.plugins[pluginId] ?? []), record];
+  writeFileSync(path, JSON.stringify(file));
+}
+
 function operationRequest(
   app: ReturnType<typeof createApp>,
   pluginId: string,
@@ -443,6 +589,21 @@ function operationRequest(
 ) {
   const query = projectDir ? `?projectDir=${encodeURIComponent(projectDir)}` : "";
   return app.request(`/api/plugins/${encodeURIComponent(pluginId)}/operations/${endpoint}${query}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+function catalogInstallRequest(
+  app: ReturnType<typeof createApp>,
+  pluginId: string,
+  endpoint: "preview" | "apply",
+  body: Record<string, unknown>,
+  projectDir?: string,
+) {
+  const query = projectDir ? `?projectDir=${encodeURIComponent(projectDir)}` : "";
+  return app.request(`/api/plugin-catalog/${encodeURIComponent(pluginId)}/install/${endpoint}${query}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),

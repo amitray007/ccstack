@@ -2,6 +2,23 @@ import { describe, expect, test } from "bun:test";
 import { pluginOperationArgs } from "./plugin-operations";
 
 describe("plugin operation command construction", () => {
+  test("installs into the exact requested scope", () => {
+    expect(pluginOperationArgs({
+      action: "install",
+      pluginId: "tool@marketplace",
+      scope: "local",
+      userDir: "/tmp/claude",
+      projectDir: "/tmp/project",
+    })).toEqual([
+      "claude",
+      "plugin",
+      "install",
+      "tool@marketplace",
+      "--scope",
+      "local",
+    ]);
+  });
+
   test("uses an argv array with the fully qualified id and exact scope", () => {
     expect(pluginOperationArgs({
       action: "update",
