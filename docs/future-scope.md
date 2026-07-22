@@ -59,6 +59,23 @@ breaks absolute-path references (gstack's own preamble references
 `~/.claude/skills/gstack/bin/…`), symlinked skills silently re-enable on reinstall, and the
 move is invisible to `/skills`. Label it destructive and make it reversible in one click.
 
+### FS-12 · Plugin component inventory and drill-through
+**Deferred by sequencing. Blocked on** every destination surface having a stable read page and
+routing contract.
+
+The Plugins detail panel currently reports component counts. Once the Skills, Commands, Agents,
+Hooks, MCP, LSP, Monitors, Channels, Themes, and Output styles pages exist, expand those counts
+into the plugin's exact contributed components. Each component should open its owning page with
+the current user/project scope preserved and that component selected. The destination surface
+owns viewing, editing, and controls; Plugins remains the ownership and dependency overview rather
+than duplicating every management UI inline.
+
+**Trigger to pull forward:** all component destination pages needed by an installed plugin have
+stable routes and selection state.
+**Acceptance:** every non-zero component count can be expanded, every listed component resolves
+to the correct scoped destination, and unavailable component types remain clearly identified
+rather than linking to an empty placeholder.
+
 ---
 
 ## T2 — Later
