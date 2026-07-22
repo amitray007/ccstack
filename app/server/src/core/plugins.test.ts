@@ -2,7 +2,6 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { listInstalledPluginProjects } from "./installed-plugins";
 import { listPlugins, pluginDisableClosure, pluginEnableClosure } from "./plugins";
 import type { SourcedSettings } from "./effective-config";
 
@@ -48,7 +47,6 @@ function fixture() {
   const app = plugin("app", { dependencies: ["core"], description: "App tools" });
   const bundle = plugin("bundle", { dependencies: ["app"], description: "Team bundle" }, "unknown");
   const projectDir = join(root, "projects", "alpha");
-  mkdirSync(join(projectDir, ".git"), { recursive: true });
   const projectTool = plugin(
     "project-tool",
     { description: "Alpha-only tools" },
@@ -124,11 +122,5 @@ describe("plugin read model", () => {
       settingsSources: sources,
     });
     expect(otherProject).toEqual([]);
-    expect(listInstalledPluginProjects(userDir)).toEqual([{
-      dir: projectDir,
-      label: "alpha",
-      isGitRepository: true,
-      installCount: 1,
-    }]);
   });
 });

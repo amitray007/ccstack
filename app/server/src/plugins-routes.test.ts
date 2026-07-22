@@ -59,15 +59,9 @@ describe("Plugins HTTP surface", () => {
     expect(body.plugins.find((item) => item.id === "core@fixture")?.reverseDependents).toEqual(["app@fixture"]);
   });
 
-  test("lists each project separately and exposes only that project's installs", async () => {
+  test("exposes only the selected project's installs", async () => {
     const { userDir, projectDir } = fixture();
     const app = createApp({ port: 0, claudeDirOverride: userDir });
-
-    const projectsResponse = await app.request("/api/plugin-projects");
-    expect(projectsResponse.status).toBe(200);
-    expect(await projectsResponse.json()).toMatchObject({
-      projects: [{ dir: projectDir, label: "alpha", installCount: 1 }],
-    });
 
     const response = await app.request(`/api/plugins?projectDir=${encodeURIComponent(projectDir)}`);
     expect(response.status).toBe(200);

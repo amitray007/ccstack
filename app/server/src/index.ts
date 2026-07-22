@@ -4,7 +4,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { resolveConfigRoot } from "./core/config-root";
 import { buildSettingsSources } from "./core/settings-sources";
-import { listEffectivelyEnabledPlugins, listInstalledPluginProjects } from "./core/installed-plugins";
+import { listEffectivelyEnabledPlugins } from "./core/installed-plugins";
 import { listPlugins, pluginDisableClosure, pluginEnableClosure } from "./core/plugins";
 import { listSkills } from "./core/skills";
 import type { SkillListItem, SkillOverrideState } from "./core/skills";
@@ -86,10 +86,6 @@ export function createApp(opts: ServerOptions) {
     return c.json({
       plugins: listPlugins({ userDir: configRoot.path, projectDir, settingsSources }),
     });
-  });
-
-  app.get("/api/plugin-projects", (c) => {
-    return c.json({ projects: listInstalledPluginProjects(configRoot.path) });
   });
 
   app.post("/api/project-context/pick", async (c) => {

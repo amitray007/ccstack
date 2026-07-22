@@ -2,12 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "re
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, FolderOpen, GitBranch, Globe2 } from "lucide-react";
 import { useAppScope } from "../contexts/ScopeContext";
-import { usePluginProjects } from "../hooks/usePluginProjects";
 import { pickProjectFolder, resolveProjectFolder, type ProjectContextResponse } from "../lib/skills-api";
 
 export function ScopeSelector({ compact = false }: { compact?: boolean }) {
-  const { scope, recentProject, selectGlobal, selectProject } = useAppScope();
-  const { data: pluginProjects = [] } = usePluginProjects();
+  const { scope, recentProjects, selectGlobal, selectProject } = useAppScope();
   const [open, setOpen] = useState(false);
   const [path, setPath] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -20,10 +18,10 @@ export function ScopeSelector({ compact = false }: { compact?: boolean }) {
 
   useEffect(() => {
     if (!open) return;
-    setPath(scope.kind === "project" ? scope.projectDir : recentProject?.projectDir ?? "");
+    setPath(scope.kind === "project" ? scope.projectDir : recentProjects[0]?.projectDir ?? "");
     setError(null);
     requestAnimationFrame(() => pickerButtonRef.current?.focus());
-  }, [open, recentProject?.projectDir, scope]);
+  }, [open, recentProjects, scope]);
 
   useLayoutEffect(() => {
     if (!open) {
@@ -112,7 +110,6 @@ export function ScopeSelector({ compact = false }: { compact?: boolean }) {
   }
 
   const label = scope.kind === "user" ? "Global" : scope.label;
-  const registeredProjects = pluginProjects.filter((project) => project.dir !== recentProject?.projectDir);
 
   return (
     <>
@@ -168,72 +165,46 @@ export function ScopeSelector({ compact = false }: { compact?: boolean }) {
                 {scope.kind === "user" ? <Check aria-hidden="true" className="mt-0.5 h-4 w-4 text-text" /> : null}
               </button>
 
-              {recentProject ? (
-                <button
-                  type="button"
-                  disabled={pendingAction !== null}
-                  onClick={() => void selectProjectFolder(recentProject.projectDir)}
-                  className="mt-0.5 flex w-full items-start gap-2.5 rounded-control px-2.5 py-2 text-left hover:bg-bg-active disabled:opacity-60"
-                >
-                  <FolderOpen aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-text-muted" />
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5 text-ui font-medium text-text">
-                      <span className="truncate">{recentProject.label}</span>
-                      {recentProject.isGitRepository ? (
-                        <GitBranch aria-label="Git repository" className="h-3 w-3 shrink-0 text-text-faint" />
-                      ) : null}
-                    </span>
-                    <span className="block truncate font-mono text-[11px] leading-5 text-text-faint">
-                      {recentProject.projectDir}
-                    </span>
-                  </span>
-                  {scope.kind === "project" && scope.projectDir === recentProject.projectDir ? (
-                    <Check aria-hidden="true" className="mt-0.5 h-4 w-4 text-text" />
-                  ) : null}
-                </button>
-              ) : null}
-
-              {registeredProjects.length > 0 ? (
+              {recentProjects.length > 0 ? (
                 <div className="mt-1.5 border-t border-border-subtle pt-1.5">
                   <p className="px-2.5 pb-1 pt-0.5 text-[11px] font-medium uppercase tracking-[0.12em] text-text-faint">
-                    Projects with plugins
+                    Recent projects
                   </p>
-                  {registeredProjects.map((project) => (
-                    <button
-                      key={project.dir}
-                      type="button"
-                      onClick={() => {
-                        selectProject({
-                          kind: "project",
-                          projectDir: project.dir,
-                          label: project.label,
-                          isGitRepository: project.isGitRepository,
-                        });
-                        setOpen(false);
-                      }}
-                      className="flex w-full items-start gap-2.5 rounded-control px-2.5 py-2 text-left hover:bg-bg-active active:scale-[0.99]"
-                    >
-                      <FolderOpen aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-text-muted" />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-1.5 text-ui font-medium text-text">
-                          <span className="truncate">{project.label}</span>
-                          {project.isGitRepository ? (
-                            <GitBranch aria-label="Git repository" className="h-3 w-3 shrink-0 text-text-faint" />
-                          ) : null}
+                  <div className="max-h-[210px] overflow-y-auto overscroll-contain pr-0.5">
+                    {recentProjects.map((project) => (
+                      <button
+                        key={project.projectDir}
+                        type="button"
+                        onClick={() => {
+                          selectProject(project);
+                          setOpen(false);
+                        }}
+                        className="flex w-full items-start gap-2.5 rounded-control px-2.5 py-2 text-left hover:bg-bg-active active:scale-[0.99]"
+                      >
+                        <FolderOpen aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-text-muted" />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center gap-1.5 text-ui font-medium text-text">
+                            <span className="truncate">{project.label}</span>
+                            {project.isGitRepository ? (
+                              <GitBranch aria-label="Git repository" className="h-3 w-3 shrink-0 text-text-faint" />
+                            ) : null}
+                          </span>
+                          <span className="block truncate font-mono text-[11px] leading-5 text-text-faint">
+                            {project.projectDir}
+                          </span>
                         </span>
-                        <span className="block truncate font-mono text-[11px] leading-5 text-text-faint">{project.dir}</span>
-                      </span>
-                      <span className="mt-0.5 shrink-0 text-xs tabular-nums text-text-faint">
-                        {project.installCount}
-                      </span>
-                    </button>
-                  ))}
+                        {scope.kind === "project" && scope.projectDir === project.projectDir ? (
+                          <Check aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-text" />
+                        ) : null}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               ) : null}
 
               <form onSubmit={submit} className="mt-1.5 border-t border-border-subtle px-2.5 pb-2 pt-2.5">
                 <label htmlFor="project-folder" className="block text-xs font-medium text-text-muted">
-                  {recentProject ? "Choose another project" : "Choose a project"}
+                  {recentProjects.length > 0 ? "Choose another project" : "Choose a project"}
                 </label>
                 <p className="mt-0.5 text-xs leading-5 text-text-faint">
                   Select a folder in Finder. Nested folders resolve to their Git root.
