@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { WrapText } from "lucide-react";
 import type { SkillListItem } from "../../lib/skills-api";
+import type { CommandListItem } from "../../lib/commands-api";
 import { sourceLabel, tierScopeLabel } from "../../lib/skills-api";
 import { CodeEditor } from "./CodeEditor";
 import { Chip } from "./Chip";
 import { OverflowMenu, type OverflowMenuItem } from "./OverflowMenu";
 import { Popover } from "./Popover";
-import { useSkillEditor } from "../../hooks/useSkillEditor";
+import { useCapabilityEditor, type EditorStatus } from "../../hooks/useSkillEditor";
 import { analyzeFrontmatter, frontmatterLineCount } from "../../lib/skill-editor-doc";
 
 /**
@@ -29,7 +30,7 @@ export function SkillEditorPanel({
   onRename,
   onDelete,
 }: {
-  item: SkillListItem;
+  item: SkillListItem | CommandListItem;
   content: string | undefined;
   contentLoading: boolean;
   contentError: boolean;
@@ -38,10 +39,12 @@ export function SkillEditorPanel({
    * (row switch, j/k+Enter, Esc, and this panel's own Close button all funnel through
    * SkillsScreen's `select()`) — see SkillDetailPanel.tsx. */
   onDirtyChange: (dirty: boolean) => void;
-  onRename: () => void;
-  onDelete: () => void;
+  onRename?: () => void;
+  onDelete?: () => void;
 }) {
-  const editor = useSkillEditor(item.surface.path, content);
+  const kind = item.surface.kind;
+  const pluginOwned = "isPluginSkill" in item ? item.isPluginSkill : item.isPluginCommand;
+  const editor = useCapabilityEditor(kind, item.surface.path, content);
   const [frontmatterOpen, setFrontmatterOpen] = useState(false);
   const [caretLine, setCaretLine] = useState(1);
   const [wrapLines, setWrapLines] = useState(readWrapPreference);
@@ -88,7 +91,7 @@ export function SkillEditorPanel({
     function onKeyDown(e: KeyboardEvent) {
       const active = document.activeElement;
       const insideThisEditor =
-        active instanceof HTMLTextAreaElement && active.closest(`[data-skill-editor="${item.surface.path}"]`);
+        active instanceof HTMLTextAreaElement && active.closest(`[data-capability-editor="${item.surface.path}"]`);
       if (!insideThisEditor) return;
 
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
@@ -110,16 +113,15 @@ export function SkillEditorPanel({
     return () => document.removeEventListener("keydown", onKeyDown, true);
   }, [editor, item.surface.path]);
 
-  const dirPath = item.surface.path.slice(0, item.surface.path.length - "SKILL.md".length);
-  const dirLabel = dirPath.split("/").slice(-2, -1)[0] ?? "";
+  const pathParts = item.surface.path.split("/");
+  const fileName = pathParts.at(-1) ?? (kind === "skill" ? "SKILL.md" : "command.md");
+  const dirLabel = pathParts.at(-2) ?? "";
 
-  const menuItems: OverflowMenuItem[] = item.isPluginSkill
-    ? []
-    : [
-        { key: "rename", label: "Rename", onSelect: onRename },
-        { key: "copy-path", label: "Copy path", onSelect: () => void navigator.clipboard?.writeText(item.surface.path) },
-        { key: "delete", label: "Delete", onSelect: onDelete, destructive: true },
-      ];
+  const menuItems: OverflowMenuItem[] = [
+    ...(onRename ? [{ key: "rename", label: "Rename", onSelect: onRename }] : []),
+    { key: "copy-path", label: "Copy path", onSelect: () => void navigator.clipboard?.writeText(item.surface.path) },
+    ...(onDelete ? [{ key: "delete", label: "Delete", onSelect: onDelete, destructive: true }] : []),
+  ];
 
   const statusText = statusLineText(editor.status, editor.changedLineCount, editor.errorMessage);
 
@@ -127,7 +129,7 @@ export function SkillEditorPanel({
     <aside
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-l border-border-subtle"
       data-hairline-left
-      data-skill-editor={item.surface.path}
+      data-capability-editor={item.surface.path}
       aria-label={`${item.invocationName} editor`}
     >
       {/* header — Pierre's [data-header]: mark, dimmed dir + filename, actions right */}
@@ -137,7 +139,7 @@ export function SkillEditorPanel({
         </span>
         <span className="min-w-0 flex-1 truncate font-mono text-[13px]" title={item.surface.path}>
           <span className="text-text-faint">{dirLabel ? `${dirLabel}/` : ""}</span>
-          <span className="text-text">SKILL.md</span>
+          <span className="text-text">{fileName}</span>
         </span>
         <span className="shrink-0">
           <Chip title={sourceLabel(item.source)}>{sourceLabel(item.source)}</Chip>
@@ -160,7 +162,7 @@ export function SkillEditorPanel({
             <WrapText aria-hidden="true" size={14} strokeWidth={1.8} />
           </span>
         </button>
-        {item.isPluginSkill ? null : <OverflowMenu items={menuItems} ariaLabel="More actions" />}
+        <OverflowMenu items={menuItems} ariaLabel="More actions" />
         <button
           type="button"
           onClick={onClose}
@@ -206,8 +208,8 @@ export function SkillEditorPanel({
                   fullContent={editor.content}
                   extent={extent}
                   onChangeFullContent={editor.setContent}
-                  readOnly={item.isPluginSkill}
-                  readOnlyReason={item.isPluginSkill ? readOnlyReason : undefined}
+                  readOnly={pluginOwned}
+                  readOnlyReason={pluginOwned ? readOnlyReason(kind) : undefined}
                   onCaretLine={setCaretLine}
                   activeLine={caretLine}
                   wrapLines={wrapLines}
@@ -218,8 +220,8 @@ export function SkillEditorPanel({
               fullContent={editor.content}
               extent={extent}
               onChangeFullContent={editor.setContent}
-              readOnly={item.isPluginSkill}
-              readOnlyReason={item.isPluginSkill ? readOnlyReason : undefined}
+              readOnly={pluginOwned}
+              readOnlyReason={pluginOwned ? readOnlyReason(kind) : undefined}
               onCaretLine={setCaretLine}
               activeLine={caretLine}
               wrapLines={wrapLines}
@@ -235,7 +237,7 @@ export function SkillEditorPanel({
         <span className={`h-1.5 w-1.5 flex-none rounded-full ${editor.status === "error" ? "bg-danger" : "bg-ok"}`} />
         <Popover
           ariaLabel="Per-scope precedence"
-          trigger={<span className="whitespace-nowrap font-mono text-[11px] text-text-faint hover:text-text-muted">{item.isPluginSkill ? sourceLabel(item.source) : "scope"}</span>}
+          trigger={<span className="whitespace-nowrap font-mono text-[11px] text-text-faint hover:text-text-muted">{pluginOwned ? sourceLabel(item.source) : "scope"}</span>}
         >
           <PerScopePopoverContent item={item} />
         </Popover>
@@ -253,8 +255,8 @@ export function SkillEditorPanel({
           </Popover>
         </span>
         <span className="ml-auto flex shrink-0 items-center gap-2 whitespace-nowrap">
-          {item.isPluginSkill ? (
-            <span title="Plugin skills live in the marketplace cache and are read-only here.">read-only · plugin</span>
+          {pluginOwned ? (
+            <span title={`Plugin ${kind}s live in the marketplace cache and are read-only here.`}>read-only · plugin</span>
           ) : (
             <>
               <span>{statusText}</span>
@@ -272,8 +274,9 @@ export function SkillEditorPanel({
   );
 }
 
-const readOnlyReason =
-  "Plugin skills live in the marketplace cache and are owned by the marketplace — edit via 'Adopt into truth repo' instead.";
+function readOnlyReason(kind: "skill" | "command") {
+  return `Plugin ${kind}s live in the marketplace cache and are owned by the marketplace.`;
+}
 
 const WRAP_STORAGE_KEY = "ccstack:skill-editor-wrap";
 
@@ -286,7 +289,7 @@ function readWrapPreference(): boolean {
   }
 }
 
-function statusLineText(status: ReturnType<typeof useSkillEditor>["status"], changedLineCount: number, errorMessage: string | null): string {
+function statusLineText(status: EditorStatus, changedLineCount: number, errorMessage: string | null): string {
   switch (status) {
     case "clean":
       return "saved";
@@ -400,9 +403,10 @@ function BodyBlock({
   );
 }
 
-function PerScopePopoverContent({ item }: { item: SkillListItem }) {
+function PerScopePopoverContent({ item }: { item: SkillListItem | CommandListItem }) {
   const perTier = item.override?.perTier ?? [];
-  if (item.isPluginSkill) {
+  const pluginOwned = "isPluginSkill" in item ? item.isPluginSkill : item.isPluginCommand;
+  if (pluginOwned) {
     return <div>Enabled via plugin enablement — not reachable by skillOverrides.</div>;
   }
   if (perTier.length === 0) {
@@ -423,7 +427,7 @@ function PerScopePopoverContent({ item }: { item: SkillListItem }) {
   );
 }
 
-function FileDetailsPopoverContent({ item }: { item: SkillListItem }) {
+function FileDetailsPopoverContent({ item }: { item: SkillListItem | CommandListItem }) {
   return (
     <div className="flex flex-col gap-1.5">
       <div className="break-all font-mono text-[11px] text-text">{item.surface.path}</div>

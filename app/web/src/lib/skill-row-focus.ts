@@ -1,9 +1,9 @@
 /**
- * Resolve the skill row that owns real DOM focus. Keyboard actions use this instead of a
+ * Resolve the capability row that owns real DOM focus. Keyboard actions use this instead of a
  * mirrored React index so Tab, programmatic focus, restored focus, and j/k all agree.
  */
 export function skillPathFromActiveElement(activeElement: Element | null): string | null {
-  return activeElement?.getAttribute("data-skill-row") ?? null;
+  return activeElement?.getAttribute("data-capability-row") ?? null;
 }
 
 /**

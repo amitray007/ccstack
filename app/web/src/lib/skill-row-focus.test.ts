@@ -3,7 +3,7 @@ import { rovingSkillPath, skillPathFromActiveElement } from "./skill-row-focus";
 
 function skillRow(path: string): Element {
   return {
-    getAttribute: (name: string) => (name === "data-skill-row" ? path : null),
+    getAttribute: (name: string) => (name === "data-capability-row" ? path : null),
   } as unknown as Element;
 }
 

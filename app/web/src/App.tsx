@@ -6,8 +6,10 @@ import { useSkills } from "./hooks/useSkills";
 import { useAppScope } from "./contexts/ScopeContext";
 import { PluginsScreen } from "./components/plugins/PluginsScreen";
 import { usePlugins } from "./hooks/usePlugins";
+import { CommandsScreen } from "./components/commands/CommandsScreen";
+import { useCommands } from "./hooks/useCommands";
 
-type ImplementedSurface = "Skills" | "Plugins";
+type ImplementedSurface = "Skills" | "Plugins" | "Commands";
 
 /**
  * App frame — a full-viewport grid, matching docs/render-skills.html on wide screens:
@@ -40,13 +42,15 @@ export function App() {
   // SkillsScreen's identical query, so it costs no extra request.
   const { data: skills } = useSkills();
   const { data: plugins } = usePlugins();
+  const { data: commands } = useCommands();
   const navCounts: Record<string, number> = {
     ...(skills ? { Skills: skills.length } : {}),
     ...(plugins ? { Plugins: plugins.filter((item) => item.installed).length } : {}),
+    ...(commands ? { Commands: commands.length } : {}),
   };
 
   function navigate(label: string) {
-    if (label !== "Skills" && label !== "Plugins") return;
+    if (label !== "Skills" && label !== "Plugins" && label !== "Commands") return;
     setHasSelection(false);
     setPanelCollapsed(false);
     setToast(null);
@@ -86,13 +90,16 @@ export function App() {
           panelCollapsed={panelCollapsed}
           onNavigate={navigate}
         />
-      ) : (
+      ) : activeSurface === "Plugins" ? (
         <PluginsScreen
           key={`plugins:${scopeKey}`}
           onSelectionChange={setHasSelection}
           onToastRequest={setToast}
           onNavigate={navigate}
         />
+      ) : (
+        <CommandsScreen key={`commands:${scopeKey}`} onSelectionChange={setHasSelection}
+          panelCollapsed={panelCollapsed} onNavigate={navigate} />
       )}
 
       <div
@@ -103,14 +110,14 @@ export function App() {
           {scope.kind === "user" ? "Global scope" : `${scope.label} · Project scope`}
         </span>
         <div className="ml-auto flex gap-3.5">
-          {activeSurface === "Skills" ? (
+          {activeSurface === "Skills" || activeSurface === "Commands" ? (
             <span className="max-[700px]:hidden">
               <b className="font-mono text-[11px] font-normal text-text-muted">j/k</b> navigate
             </span>
           ) : null}
-          <span className="max-[820px]:hidden">
+          {activeSurface !== "Commands" ? <span className="max-[820px]:hidden">
             <b className="font-mono text-[11px] font-normal text-text-muted">space</b> toggle
-          </span>
+          </span> : null}
           <span className="max-[620px]:hidden">
             <b className="font-mono text-[11px] font-normal text-text-muted">⏎</b> open
           </span>

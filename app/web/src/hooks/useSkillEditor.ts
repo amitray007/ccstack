@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { dryRunSkillContent, applySkillContent, type Diff } from "../lib/skills-api";
+import { dryRunCommandContent, applyCommandContent } from "../lib/commands-api";
 import { scopeProjectDir, useAppScope } from "../contexts/ScopeContext";
 
 /**
@@ -52,7 +53,11 @@ function countChangedLines(before: string | undefined, after: string | undefined
   return changed;
 }
 
-export function useSkillEditor(surfacePath: string, diskContent: string | undefined): UseSkillEditorResult {
+export function useCapabilityEditor(
+  kind: "skill" | "command",
+  surfacePath: string,
+  diskContent: string | undefined,
+): UseSkillEditorResult {
   const { scope } = useAppScope();
   const projectDir = scopeProjectDir(scope);
   const [content, setContentState] = useState(diskContent ?? "");
@@ -84,7 +89,9 @@ export function useSkillEditor(surfacePath: string, diskContent: string | undefi
   const runDryRun = useCallback(
     async (next: string, generation: number) => {
       try {
-        const diff = await dryRunSkillContent(surfacePath, next, { projectDir });
+        const diff = kind === "skill"
+          ? await dryRunSkillContent(surfacePath, next, { projectDir })
+          : await dryRunCommandContent(surfacePath, next, projectDir);
         if (generationRef.current !== generation) return; // superseded — drop this response
         const file = diff.files[0];
         const changed = file ? file.before !== file.after : false;
@@ -101,7 +108,7 @@ export function useSkillEditor(surfacePath: string, diskContent: string | undefi
         setStatus("error");
       }
     },
-    [projectDir, surfacePath],
+    [kind, projectDir, surfacePath],
   );
 
   const setContent = useCallback(
@@ -140,7 +147,9 @@ export function useSkillEditor(surfacePath: string, diskContent: string | undefi
     generationRef.current += 1;
     setStatus("saving");
     try {
-      const result = await applySkillContent(surfacePath, pendingDiff, { projectDir });
+      const result = kind === "skill"
+        ? await applySkillContent(surfacePath, pendingDiff, { projectDir })
+        : await applyCommandContent(surfacePath, pendingDiff, projectDir);
       if (result.status === "conflict") {
         setErrorMessage(
           "This file changed on disk since you started editing — reload before saving to avoid overwriting the other change.",
@@ -155,7 +164,7 @@ export function useSkillEditor(surfacePath: string, diskContent: string | undefi
       setErrorMessage(err instanceof Error ? err.message : "Save failed.");
       setStatus("error");
     }
-  }, [status, pendingDiff, surfacePath, content, projectDir]);
+  }, [status, pendingDiff, kind, surfacePath, content, projectDir]);
 
   const revert = useCallback(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -180,4 +189,8 @@ export function useSkillEditor(surfacePath: string, diskContent: string | undefi
     revert,
     isDirty: status !== "clean",
   };
+}
+
+export function useSkillEditor(surfacePath: string, diskContent: string | undefined): UseSkillEditorResult {
+  return useCapabilityEditor("skill", surfacePath, diskContent);
 }

@@ -185,7 +185,7 @@ function NavGroups({
           </div>
           <div className="flex flex-col gap-px">
             {group.items.map((item) => {
-              const implemented = item.label === "Skills" || item.label === "Plugins";
+              const implemented = item.label === "Skills" || item.label === "Plugins" || item.label === "Commands";
               const className = [
                   "relative flex h-[30px] items-center gap-2 rounded-control px-2.5 text-ui",
                   // Active: bg-active + a 2px left bar, per `.navlist a.active` in the

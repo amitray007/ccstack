@@ -58,7 +58,7 @@ export function SkillRow({
       role="listitem"
       aria-current={selected ? "true" : undefined}
       tabIndex={focused ? 0 : -1}
-      data-skill-row={item.surface.path}
+      data-capability-row={item.surface.path}
       onClick={onSelect}
       onFocus={onFocus}
       // NOTE: no local onKeyDown for Enter here. The global keyboard layer

@@ -17,6 +17,8 @@ import {
 } from "./core/plugins";
 import { listSkills } from "./core/skills";
 import type { SkillListItem, SkillOverrideState } from "./core/skills";
+import { listCommands } from "./core/commands";
+import type { CommandListItem } from "./core/commands";
 import {
   computeSkillOverrideDiff,
   applySkillOverrideDiff,
@@ -157,6 +159,26 @@ export function createApp(opts: ServerOptions) {
     return c.json({ skills });
   });
 
+  app.get("/api/commands", (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const view = c.req.query("view") || undefined;
+    if (view === "project" && !projectDir) {
+      return c.json({ error: 'view "project" requires ?projectDir=' }, 400);
+    }
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
+    const discoveredCommands = listCommands({
+      userDir: configRoot.path,
+      projectDir,
+      installedPlugins,
+      settingsSources,
+    });
+    const commands = view === "project"
+      ? discoveredCommands.filter((command) => command.source.kind === "project")
+      : discoveredCommands.filter((command) => command.source.kind !== "project");
+    return c.json({ commands });
+  });
+
   // R1u-b — content peek only (design-guidelines.md's "Content peek" panel section, NOT the
   // full editor route — that stays W-series). `:id` is the skill's surface.path, matching how
   // the client already keys rows (see skills-api.ts) — there is no separate skill-id concept
@@ -181,6 +203,21 @@ export function createApp(opts: ServerOptions) {
     try {
       const content = readFileSync(match.surface.realPath, "utf8");
       return c.json({ content });
+    } catch {
+      return c.json({ error: "could not read file" }, 500);
+    }
+  });
+
+  app.get("/api/commands/:id/content", (c) => {
+    const id = c.req.param("id");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
+    const commands = listCommands({ userDir: configRoot.path, projectDir, installedPlugins, settingsSources });
+    const match = commands.find((command) => command.surface.path === id);
+    if (!match) return c.json({ error: "not found" }, 404);
+    try {
+      return c.json({ content: readFileSync(match.surface.realPath, "utf8") });
     } catch {
       return c.json({ error: "could not read file" }, 500);
     }
@@ -1137,6 +1174,73 @@ export function createApp(opts: ServerOptions) {
     if (!skillsDir) return { error: { message: "could not resolve scope for this skill", status: 400 } };
     return { item: match, skillsDir };
   }
+
+  function findCommandOrError(
+    id: string,
+    projectDir: string | undefined,
+  ): { error: { message: string; status: 404 | 400 } } | { item: CommandListItem; commandsDir: string } {
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
+    const commands = listCommands({ userDir: configRoot.path, projectDir, installedPlugins, settingsSources });
+    const match = commands.find((command) => command.surface.path === id);
+    if (!match) return { error: { message: "not found", status: 404 } };
+    if (match.isPluginCommand) {
+      return {
+        error: {
+          message: "Plugin commands live in the marketplace cache and are not editable in place.",
+          status: 400,
+        },
+      };
+    }
+    const commandsDir = match.source.kind === "personal"
+      ? realpathOrSelf(join(configRoot.path, "commands"))
+      : match.source.kind === "project"
+        ? realpathOrSelf(join(projectDir ?? "", ".claude", "commands"))
+        : undefined;
+    if (!commandsDir) return { error: { message: "could not resolve scope for this command", status: 400 } };
+    return { item: match, commandsDir };
+  }
+
+  app.post("/api/commands/:id/content/diff", async (c) => {
+    const id = c.req.param("id");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const resolved = findCommandOrError(id, projectDir);
+    if ("error" in resolved) return c.json({ error: resolved.error.message }, resolved.error.status);
+    const body = (await c.req.json().catch(() => ({}))) as { content?: string };
+    if (typeof body.content !== "string") return c.json({ error: "content (string) is required" }, 400);
+    try {
+      return c.json({
+        diff: computeContentEditDiff({
+          skillsDir: resolved.commandsDir,
+          skillMdPath: resolved.item.surface.realPath,
+          after: body.content,
+          summary: `Edit '/${resolved.item.invocationName}'`,
+        }),
+      });
+    } catch (error) {
+      if (error instanceof SkillScopeError) return c.json({ error: error.message }, 400);
+      throw error;
+    }
+  });
+
+  app.post("/api/commands/:id/content/apply", async (c) => {
+    const id = c.req.param("id");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const resolved = findCommandOrError(id, projectDir);
+    if ("error" in resolved) return c.json({ error: resolved.error.message }, resolved.error.status);
+    const body = (await c.req.json().catch(() => ({}))) as { diff?: Diff };
+    if (!body.diff || !Array.isArray(body.diff.files)) {
+      return c.json({ error: "missing diff in request body" }, 400);
+    }
+    const expectedPath = resolved.item.surface.realPath;
+    if (!body.diff.files.every((file) => file.path === expectedPath)) {
+      return c.json({ error: "diff targets an unexpected path" }, 400);
+    }
+    if (!isPathInsideSkillsDir(expectedPath, resolved.commandsDir)) {
+      return c.json({ error: "target path is outside the allowed commands directory" }, 400);
+    }
+    return c.json({ result: applyContentEditDiff(body.diff) });
+  });
 
   // ---- Content edit (editor save) ----
 
