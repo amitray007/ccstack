@@ -80,7 +80,7 @@ export function CascadeConfirmModal({
             type="button"
             disabled={submitting}
             onClick={onClose}
-            className="h-8 rounded-control border border-border px-3 text-ui text-text-muted hover:border-border-strong hover:text-text disabled:cursor-not-allowed disabled:opacity-60"
+            className="touch-control h-8 rounded-control border border-border px-3 text-ui text-text-muted hover:border-border-strong hover:text-text active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60"
           >
             Cancel
           </button>
@@ -98,7 +98,7 @@ export function CascadeConfirmModal({
                 })
                 .finally(() => setSubmitting(false));
             }}
-            className="h-8 rounded-control bg-danger/20 px-3 text-ui font-medium text-danger hover:bg-danger/30 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60"
+            className="touch-control h-8 rounded-control bg-danger/20 px-3 text-ui font-medium text-danger hover:bg-danger/30 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {submitting ? "Deleting…" : "Delete"}
           </button>

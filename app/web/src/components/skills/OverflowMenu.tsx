@@ -232,9 +232,11 @@ export function OverflowMenu({
           else openMenu(0);
         }}
         onKeyDown={onTriggerKeyDown}
-        className="flex h-6 w-6 items-center justify-center rounded-control text-text-faint hover:bg-bg-active hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        className="touch-icon-target group flex h-6 w-6 items-center justify-center active:scale-[0.97] focus-visible:outline-none"
       >
-        ⋯
+        <span className="flex h-6 w-6 items-center justify-center rounded-control text-text-faint group-hover:bg-bg-active group-hover:text-text group-focus-visible:ring-2 group-focus-visible:ring-focus">
+          ⋯
+        </span>
       </button>
 
       {open && typeof document !== "undefined"
@@ -268,7 +270,7 @@ export function OverflowMenu({
                     closeMenu(true);
                   }}
                   className={[
-                    "flex h-8 w-full items-center px-3 text-left text-ui",
+                    "touch-control flex h-8 w-full items-center px-3 text-left text-ui",
                     "focus:outline-none focus-visible:bg-bg-active",
                     item.disabled
                       ? "cursor-not-allowed text-text-faint"

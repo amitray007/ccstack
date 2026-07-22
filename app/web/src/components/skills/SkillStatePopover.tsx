@@ -19,16 +19,18 @@ export function SkillStatePopover({
       tabIndex={tabIndex}
       trigger={
         <span
-          className="relative flex h-6 w-6 items-center justify-center rounded-control text-text-faint hover:bg-bg-active hover:text-text-muted"
+          className="touch-icon-target group relative flex h-6 w-6 items-center justify-center active:scale-[0.97]"
           title={state.label}
         >
-          <StateGlyph kind={state.icon} />
-          {item.frontmatter.nameDivergesFromDirectory ? (
-            <span
-              aria-hidden="true"
-              className="absolute right-0 top-0 h-1.5 w-1.5 rounded-full bg-warn ring-2 ring-bg-raised"
-            />
-          ) : null}
+          <span className="relative flex h-6 w-6 items-center justify-center rounded-control text-text-faint group-hover:bg-bg-active group-hover:text-text-muted">
+            <StateGlyph kind={state.icon} />
+            {item.frontmatter.nameDivergesFromDirectory ? (
+              <span
+                aria-hidden="true"
+                className="absolute right-0 top-0 h-1.5 w-1.5 rounded-full bg-warn ring-2 ring-bg-raised"
+              />
+            ) : null}
+          </span>
         </span>
       }
     >

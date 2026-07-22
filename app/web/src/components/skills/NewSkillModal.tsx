@@ -90,7 +90,7 @@ export function NewSkillModal({
               if (e.key === "Enter") void handleSubmit();
             }}
             placeholder="my-new-skill"
-            className="h-8 w-full rounded-control border border-border bg-bg-app px-2.5 font-mono text-ui text-text placeholder:text-text-faint focus:border-border-strong focus:outline-none"
+            className="touch-control h-8 w-full rounded-control border border-border bg-bg-app px-2.5 font-mono text-ui text-text placeholder:text-text-faint focus:border-border-strong focus:outline-none"
           />
         </div>
 
@@ -107,7 +107,7 @@ export function NewSkillModal({
               if (e.key === "Enter") void handleSubmit();
             }}
             placeholder="What this skill does and when to use it"
-            className="h-8 w-full rounded-control border border-border bg-bg-app px-2.5 text-ui text-text placeholder:text-text-faint focus:border-border-strong focus:outline-none"
+            className="touch-control h-8 w-full rounded-control border border-border bg-bg-app px-2.5 text-ui text-text placeholder:text-text-faint focus:border-border-strong focus:outline-none"
           />
         </div>
 
@@ -131,7 +131,7 @@ export function NewSkillModal({
             type="button"
             disabled={pending}
             onClick={onClose}
-            className="h-8 rounded-control border border-border px-3 text-ui text-text-muted hover:border-border-strong hover:text-text disabled:cursor-not-allowed disabled:opacity-60"
+            className="touch-control h-8 rounded-control border border-border px-3 text-ui text-text-muted hover:border-border-strong hover:text-text active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60"
           >
             Cancel
           </button>
@@ -139,7 +139,7 @@ export function NewSkillModal({
             type="button"
             disabled={!canSubmit}
             onClick={() => void handleSubmit()}
-            className="h-8 rounded-control bg-primary px-3 text-ui font-medium text-primary-fg disabled:cursor-not-allowed disabled:opacity-60"
+            className="touch-control h-8 rounded-control bg-primary px-3 text-ui font-medium text-primary-fg active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {pending ? "Creating…" : "Create skill"}
           </button>

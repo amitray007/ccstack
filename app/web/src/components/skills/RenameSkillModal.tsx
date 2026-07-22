@@ -112,7 +112,7 @@ export function RenameSkillModal({
                 else void handleCheck();
               }
             }}
-            className="h-8 w-full rounded-control border border-border bg-bg-app px-2.5 font-mono text-ui text-text focus:border-border-strong focus:outline-none"
+            className="touch-control h-8 w-full rounded-control border border-border bg-bg-app px-2.5 font-mono text-ui text-text focus:border-border-strong focus:outline-none"
           />
         </div>
 
@@ -135,7 +135,7 @@ export function RenameSkillModal({
             type="button"
             disabled={pending}
             onClick={onClose}
-            className="h-8 rounded-control border border-border px-3 text-ui text-text-muted hover:border-border-strong hover:text-text disabled:cursor-not-allowed disabled:opacity-60"
+            className="touch-control h-8 rounded-control border border-border px-3 text-ui text-text-muted hover:border-border-strong hover:text-text active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60"
           >
             Cancel
           </button>
@@ -144,7 +144,7 @@ export function RenameSkillModal({
               type="button"
               disabled={pending}
               onClick={() => void handleConfirm()}
-              className="h-8 rounded-control bg-primary px-3 text-ui font-medium text-primary-fg disabled:cursor-not-allowed disabled:opacity-60"
+              className="touch-control h-8 rounded-control bg-primary px-3 text-ui font-medium text-primary-fg active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {pending ? "Renaming…" : "Confirm rename"}
             </button>
@@ -153,7 +153,7 @@ export function RenameSkillModal({
               type="button"
               disabled={unchanged || trimmed.length === 0 || checking}
               onClick={() => void handleCheck()}
-              className="h-8 rounded-control bg-primary px-3 text-ui font-medium text-primary-fg disabled:cursor-not-allowed disabled:opacity-60"
+              className="touch-control h-8 rounded-control bg-primary px-3 text-ui font-medium text-primary-fg active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {checking ? "Checking…" : "Check"}
             </button>

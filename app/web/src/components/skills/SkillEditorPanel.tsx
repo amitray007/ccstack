@@ -126,7 +126,7 @@ export function SkillEditorPanel({
   return (
     <aside
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-l border-border-subtle"
-      data-hairline
+      data-hairline-left
       data-skill-editor={item.surface.path}
       aria-label={`${item.invocationName} editor`}
     >
@@ -148,22 +148,28 @@ export function SkillEditorPanel({
           aria-label={wrapLines ? "Disable text wrapping" : "Wrap long lines"}
           title={wrapLines ? "Disable text wrapping" : "Wrap long lines"}
           onClick={() => setWrapLines((current) => !current)}
-          className={`flex h-7 w-7 flex-none items-center justify-center rounded-control active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
-            wrapLines
-              ? "bg-bg-active text-text"
-              : "text-text-faint hover:bg-bg-hover hover:text-text"
-          }`}
+          className="touch-icon-target group flex h-7 w-7 flex-none items-center justify-center active:scale-[0.97] focus-visible:outline-none"
         >
-          <WrapText aria-hidden="true" size={14} strokeWidth={1.8} />
+          <span
+            className={`flex h-7 w-7 items-center justify-center rounded-control group-focus-visible:ring-2 group-focus-visible:ring-focus ${
+              wrapLines
+                ? "bg-bg-active text-text"
+                : "text-text-faint group-hover:bg-bg-hover group-hover:text-text"
+            }`}
+          >
+            <WrapText aria-hidden="true" size={14} strokeWidth={1.8} />
+          </span>
         </button>
         {item.isPluginSkill ? null : <OverflowMenu items={menuItems} ariaLabel="More actions" />}
         <button
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="flex h-6 w-6 flex-none items-center justify-center rounded-control text-text-faint hover:bg-bg-hover hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          className="touch-icon-target group flex h-6 w-6 flex-none items-center justify-center active:scale-[0.97] focus-visible:outline-none"
         >
-          ✕
+          <span className="flex h-6 w-6 items-center justify-center rounded-control text-text-faint group-hover:bg-bg-hover group-hover:text-text group-focus-visible:ring-2 group-focus-visible:ring-focus">
+            ✕
+          </span>
         </button>
       </div>
 

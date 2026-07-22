@@ -121,8 +121,8 @@ export function ScopeSelector({ compact = false }: { compact?: boolean }) {
         aria-label={`Scope: ${label}`}
         onClick={() => setOpen((value) => !value)}
         className={[
-          "flex h-8 min-w-0 items-center gap-2 rounded-control border border-border bg-bg-raised text-left text-ui text-text hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
-          compact ? "max-w-[180px] px-2" : "w-full px-2.5",
+          "touch-control flex min-w-0 shrink-0 items-center gap-2 rounded-control border border-border bg-bg-raised text-left text-ui text-text hover:border-border-strong active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
+          compact ? "h-8 max-w-[180px] px-2" : "scope-trigger w-full px-3",
         ].join(" ")}
       >
         {scope.kind === "user" ? (
@@ -202,7 +202,7 @@ export function ScopeSelector({ compact = false }: { compact?: boolean }) {
                   type="button"
                   disabled={pendingAction !== null}
                   onClick={() => void openNativePicker()}
-                  className="mt-2 flex h-8 w-full items-center justify-center gap-2 rounded-control border border-border bg-bg-app px-3 text-ui font-medium text-text hover:border-border-strong disabled:cursor-wait disabled:opacity-60"
+                  className="touch-control mt-2 flex h-8 w-full items-center justify-center gap-2 rounded-control border border-border bg-bg-app px-3 text-ui font-medium text-text hover:border-border-strong active:scale-[0.97] disabled:cursor-wait disabled:opacity-60"
                 >
                   <FolderOpen aria-hidden="true" className="h-3.5 w-3.5" />
                   {pendingAction === "picker" ? "Waiting for Finder…" : "Choose folder in Finder…"}
@@ -224,12 +224,12 @@ export function ScopeSelector({ compact = false }: { compact?: boolean }) {
                     }}
                     spellCheck={false}
                     placeholder="/path/to/project"
-                    className="h-8 min-w-0 flex-1 rounded-control border border-border bg-bg-app px-2.5 font-mono text-xs text-text placeholder:text-text-faint focus:border-border-strong focus:outline-none"
+                    className="touch-control h-8 min-w-0 flex-1 rounded-control border border-border bg-bg-app px-2.5 font-mono text-xs text-text placeholder:text-text-faint focus:border-border-strong focus:outline-none"
                   />
                   <button
                     type="submit"
                     disabled={!path.trim() || pendingAction !== null}
-                    className="h-8 shrink-0 rounded-control bg-primary px-3 text-ui font-medium text-primary-fg disabled:cursor-not-allowed disabled:opacity-60"
+                    className="touch-control h-8 shrink-0 rounded-control bg-primary px-3 text-ui font-medium text-primary-fg active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {pendingAction === "path" ? "Checking…" : "Use project"}
                   </button>

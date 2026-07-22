@@ -16,18 +16,24 @@ export function useModalFocus({
   initialFocusRef,
   onClose,
   canClose = true,
+  restoreFocus = true,
 }: {
   open: boolean;
   dialogRef: RefObject<HTMLElement | null>;
   initialFocusRef?: RefObject<HTMLElement | null>;
   onClose: () => void;
   canClose?: boolean;
+  /** Pointer-dismissed surfaces can opt out so programmatic restoration does not paint a
+   * persistent focus-visible ring. Keyboard dismissal should keep the default. */
+  restoreFocus?: boolean;
 }) {
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
   const canCloseRef = useRef(canClose);
+  const restoreFocusRef = useRef(restoreFocus);
   onCloseRef.current = onClose;
   canCloseRef.current = canClose;
+  restoreFocusRef.current = restoreFocus;
 
   useEffect(() => {
     if (!open) return;
@@ -73,7 +79,7 @@ export function useModalFocus({
     return () => {
       cancelAnimationFrame(frame);
       document.removeEventListener("keydown", onKeyDown, true);
-      previousFocusRef.current?.focus();
+      if (restoreFocusRef.current) previousFocusRef.current?.focus();
       previousFocusRef.current = null;
     };
   }, [open, dialogRef, initialFocusRef]);

@@ -50,18 +50,24 @@ export function SkillToggle({
           : undefined
       }
       className={[
-        "relative h-4 w-7 shrink-0 rounded-full transition-colors duration-150",
+        "touch-icon-target group flex h-4 w-7 shrink-0 items-center justify-center",
         interactive ? "cursor-pointer" : "cursor-not-allowed",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
-        isEnabled ? "bg-text" : "bg-border-strong",
+        "focus-visible:outline-none",
       ].join(" ")}
     >
       <span
         className={[
-          "absolute top-0.5 left-0.5 h-3 w-3 rounded-full transition-transform duration-150",
-          isEnabled ? "translate-x-3 bg-bg-app" : "bg-text-muted",
+          "relative block h-4 w-7 shrink-0 rounded-full transition-colors duration-150 group-focus-visible:ring-2 group-focus-visible:ring-focus",
+          isEnabled ? "bg-text" : "bg-border-strong",
         ].join(" ")}
-      />
+      >
+        <span
+          className={[
+            "absolute left-0.5 top-0.5 h-3 w-3 rounded-full transition-transform duration-150",
+            isEnabled ? "translate-x-3 bg-bg-app" : "bg-text-muted",
+          ].join(" ")}
+        />
+      </span>
     </button>
   );
 }

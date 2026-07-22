@@ -14,6 +14,7 @@ import type { SkillListItem } from "../../lib/skills-api";
 import { rovingSkillPath } from "../../lib/skill-row-focus";
 import { isSkillOverrideEnabled } from "../../lib/skill-state";
 import { ScopeSelector } from "../ScopeSelector";
+import { CompactNav } from "../Nav";
 
 /**
  * The Skills screen — render-skills.html is the full-frame visual ground truth: page header
@@ -198,9 +199,10 @@ export function SkillsScreen({
 
   return (
     <>
-      <main className="skills-main col-start-2 row-start-1 min-w-0 overflow-y-auto px-8 pb-6 pt-5 max-[1099px]:col-start-1 max-[700px]:px-4">
+      <main className="skills-main col-start-2 row-start-1 min-w-0 overflow-y-auto px-8 pb-6 pt-5 max-[1100px]:col-start-1 max-[700px]:px-4">
         <div className="skills-page-header mb-1 flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
+            <CompactNav activeLabel="Skills" counts={{ Skills: all.length }} />
             <h1 className="shrink-0 text-page font-semibold tracking-tight text-text">Skills</h1>
             {skills ? (
               <span className="mt-0.5 min-w-0 whitespace-nowrap text-ui tabular-nums text-text-faint">
@@ -216,7 +218,7 @@ export function SkillsScreen({
             <div className="min-[1100px]:hidden">
               <ScopeSelector compact />
             </div>
-            <div className="skills-search flex h-8 w-[260px] min-w-0 items-center gap-2 rounded-control border border-border bg-bg-raised px-2.5 text-text-faint">
+            <div className="skills-search touch-control flex h-8 w-[260px] min-w-0 items-center gap-2 rounded-control border border-border bg-bg-raised px-2.5 text-text-faint">
               <input
                 ref={searchRef}
                 type="text"
@@ -237,7 +239,7 @@ export function SkillsScreen({
             <button
               type="button"
               onClick={() => setNewSkillOpen(true)}
-              className="flex h-8 shrink-0 items-center whitespace-nowrap rounded-control bg-primary px-3 text-ui font-medium text-primary-fg hover:opacity-90"
+              className="touch-control flex h-8 shrink-0 items-center whitespace-nowrap rounded-control bg-primary px-3 text-ui font-medium text-primary-fg hover:opacity-90 active:scale-[0.97]"
             >
               New skill
             </button>
@@ -383,7 +385,7 @@ function EmptyState({
       <button
         type="button"
         onClick={onNewSkill}
-        className="mt-1 flex h-8 items-center rounded-control bg-primary px-3 text-ui font-medium text-primary-fg hover:opacity-90"
+        className="touch-control mt-1 flex h-8 items-center rounded-control bg-primary px-3 text-ui font-medium text-primary-fg hover:opacity-90 active:scale-[0.97]"
       >
         New skill
       </button>

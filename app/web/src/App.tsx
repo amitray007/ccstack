@@ -55,8 +55,8 @@ export function App() {
     <div
       className={`grid h-screen grid-rows-[1fr_28px] ${
         showPanel
-          ? "grid-cols-[240px_minmax(0,1fr)_auto] max-[1099px]:grid-cols-[minmax(0,1fr)]"
-          : "grid-cols-[240px_minmax(0,1fr)] max-[1099px]:grid-cols-[minmax(0,1fr)]"
+          ? "grid-cols-[240px_minmax(0,1fr)_auto] max-[1100px]:grid-cols-[minmax(0,1fr)]"
+          : "grid-cols-[240px_minmax(0,1fr)] max-[1100px]:grid-cols-[minmax(0,1fr)]"
       }`}
     >
       <Nav activeLabel="Skills" counts={navCounts} />
@@ -69,8 +69,8 @@ export function App() {
       />
 
       <div
-        data-hairline
-        className="col-start-2 row-start-2 flex min-w-0 items-center gap-4 overflow-hidden whitespace-nowrap border-t border-border-subtle px-4 text-xs text-text-faint max-[1099px]:col-start-1"
+        data-hairline-top
+        className="col-start-2 row-start-2 flex min-w-0 items-center gap-4 overflow-hidden whitespace-nowrap border-t border-border-subtle px-4 text-xs text-text-faint max-[1100px]:col-start-1"
       >
         <span className="min-w-0 truncate">
           {scope.kind === "user" ? "Global scope" : `${scope.label} · Project scope`}

@@ -146,6 +146,11 @@ body {
   container-type: inline-size;
 }
 
+/* The full rail's primary context control should not collapse to its 20px line box. */
+.scope-trigger {
+  height: 36px;
+}
+
 .skill-grid {
   grid-template-columns: 44px minmax(0, 1fr) 44px 32px;
 }
@@ -186,15 +191,60 @@ body {
 }
 
 /*
+ * Phone and touch hit areas. Compact icon controls reserve 44px where the surrounding layout
+ * is built for that spacing. Page-level fields and labelled actions retain their explicit
+ * component heights so a 32px search field does not become a visually unrelated 44px slab.
+ * Isolated controls can use an overlay target to gain reach without changing layout geometry.
+ */
+@media (max-width: 700px), (pointer: coarse) {
+  .touch-control {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .touch-icon-target {
+    min-width: 44px;
+    min-height: 44px;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .touch-overlay-target {
+    position: relative;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .touch-overlay-target::after {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    content: "";
+    transform: translate(-50%, -50%);
+  }
+
+  .skill-grid {
+    grid-template-columns: 44px minmax(0, 1fr) 44px 44px;
+  }
+}
+
+/*
  * Retina hairlines — DESIGN.md ("Linear-verified refinements"): structural separators are
  * 1px, but 0.5px on 2x displays. On a retina screen a 1px CSS border renders as two device
  * pixels and reads noticeably heavier than the reference design; 0.5px is the hairline the
- * approved render (docs/render-skills.html) specifies. Scoped to structural chrome only —
- * control borders (buttons, inputs, chips) stay 1px so they remain visibly interactive.
+ * approved render (docs/render-skills.html) specifies. Hairlines are directional so a
+ * one-sided separator cannot accidentally become a four-sided outline. Control borders
+ * (buttons, inputs, chips) stay 1px so they remain visibly interactive.
  */
 @media (-webkit-min-device-pixel-ratio: 2), (min-resolution: 192dpi) {
-  nav,
-  [data-hairline] {
-    border-width: 0.5px;
+  [data-hairline-top] {
+    border-top-width: 0.5px;
+  }
+
+  [data-hairline-right] {
+    border-right-width: 0.5px;
+  }
+
+  [data-hairline-left] {
+    border-left-width: 0.5px;
   }
 }
