@@ -76,6 +76,31 @@ stable routes and selection state.
 to the correct scoped destination, and unavailable component types remain clearly identified
 rather than linking to an empty placeholder.
 
+### FS-13 · Editable copies for plugin-managed skills and commands
+**Deferred by sequencing, not intent. Blocked on** a complete ownership/adoption model and the
+plugin component drill-through in FS-12.
+
+Every file-backed skill and command should be editable from its owning surface, including content
+that currently comes from an installed plugin. ccstack must not edit the marketplace cache in
+place: plugin update/reinstall can replace those bytes, and a cache mutation makes the UI claim
+ownership it does not have. The first edit should instead create an explicit ccstack-owned copy or
+overlay in the selected Global/Project scope, show the exact source-to-copy diff, and preserve a
+link to the original plugin component so drift and upstream updates remain visible.
+
+The editor should then behave exactly like an ordinary skill/command editor: byte-faithful text,
+dry-run before apply, conflict detection, wrap controls, and a clear ownership label. The UI must
+offer explicit **Reset to plugin version** and **Review upstream changes** actions; it must never
+silently overwrite the managed copy during a plugin update. Inline plugin commands with no backing
+file need a source view plus a materialization flow that preserves their invocation identity; they
+are part of this scope, not a permanent read-only exception.
+
+**Trigger to pull forward:** Skills and Commands both have stable editor routes and FS-12 can
+resolve a component back to its exact plugin owner.
+**Acceptance:** editing any plugin skill or command—including manifest-inline commands—creates a
+reviewed, reversible owned copy; the marketplace cache remains byte-identical; later plugin updates
+produce a visible three-way decision (keep copy, accept upstream, or merge); removing the copy
+restores the plugin version without uninstalling the plugin.
+
 ---
 
 ## T2 — Later
