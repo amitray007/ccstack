@@ -1,6 +1,6 @@
 # Completion review
 
-> Audited 2026-07-23 against the server routes, core modules, web screens, and tests. The
+> Audited 2026-07-24 against the server routes, core modules, web screens, and tests. The
 > installed Claude Code version at audit time was 2.1.218; this review records that context but
 > does not re-verify every format claim against that release. This is the current answer to
 > "what is built?".
@@ -38,7 +38,7 @@ edit.
 | Output styles | Scoped inventory, rendered Markdown, and reviewed CRUD | Plugin-owned files remain immutable |
 | Statusline | Main/subagent configuration inventory and reviewed scoped changes | ccstack does not execute untrusted statusline commands as a preview |
 | Theme & keys | Theme inventory/content management and keybinding validation/editing | Themes are global-only because Claude Code has no project theme location |
-| Settings | Catalog, source provenance, hidden-value redaction, generic reviewed JSON changes | Security-sensitive sandbox configuration has no specialized guided editor |
+| Settings | Catalog, source provenance, hidden-value redaction, generic reviewed JSON changes, guided sandbox safety editor | Sandbox runtime enforcement is not probed; ccstack reviews configuration, not live isolation |
 | Marketplaces | Declaration/registry inventory, drift findings, reviewed declaration CRUD | Runtime register/update/unregister actions still belong to the Claude CLI |
 | Worktrees | Runtime inventory, `.worktreeinclude`, settings, diagnostics, reviewed config changes | Runtime worktree create/remove is intentionally left to Git/Claude |
 
@@ -46,15 +46,12 @@ edit.
 
 These are the meaningful gaps discovered by the completion audit, in priority order:
 
-1. **Give sandbox settings a safety-specific editor.** Generic JSON editing works, but it cannot
-   explain permission-derived widening, resolved filesystem paths, unsandboxed escape hatches, or
-   credential exposure as clearly as this security-sensitive object warrants.
-2. **Handle deeper scope and drift cases.** Walk nested ancestor scopes and add remediation
+1. **Handle deeper scope and drift cases.** Walk nested ancestor scopes and add remediation
    actions for stale plugin keys and name collisions. Detection already exists for the major
    collision/orphan cases.
-3. **Finish effective memory assembly.** Recursive `@import` source/resolved viewing now ships.
+2. **Finish effective memory assembly.** Recursive `@import` source/resolved viewing now ships.
    External-import approval state and ordered directory-specific assembly remain.
-4. **Run the final responsive regression pass.** Every screen now loads as a separate production
+3. **Run the final responsive regression pass.** Every screen now loads as a separate production
    chunk and the shell uses one scoped count summary; the remaining work is visual regression
    across the complete surface set.
 
@@ -78,9 +75,12 @@ section in each `docs/knowledge/` page, and the current source tree are authorit
 
 ## Validation at audit time
 
-- 465 tests passed across 59 files.
+- 513 tests passed across 66 files.
 - TypeScript typechecking and ESLint passed.
 - The production web/server build passed.
 - All 69 Markdown files passed the local-link check.
 - Live browser inspection confirmed the 19-item sidebar renders without Policy and produced no
   console warnings or errors.
+- Live Global preview and disposable-project apply verified the guided sandbox flow, Project/Local
+  source switching, resolved paths, exact JSON view, common credential declarations, and the
+  unsandboxed-retry permission checkpoint. No Global change was applied.

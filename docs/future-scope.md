@@ -23,12 +23,9 @@
 
 The original "first build" prerequisites now exist. FS-1 and FS-2 are implementation-ready, and
 FS-12 is complete. FS-13 is now unblocked. The completion review also identified four concrete
-gaps that were not explicit in the original file. Workflow
-authoring (FS-14) was completed on 2026-07-23 and agent create/delete (FS-15) on 2026-07-24; the
-remaining additions are:
-
-- FS-16: agent-memory viewing;
-- FS-17: a safety-specific sandbox editor.
+gaps that were not explicit in the original file. Workflow authoring (FS-14) was completed on
+2026-07-23. Agent create/delete (FS-15), agent-memory viewing (FS-16), and the guided sandbox
+safety editor (FS-17) were completed on 2026-07-24.
 
 ---
 
@@ -127,16 +124,17 @@ The implementation has a separate read-only API. Every discovered file is typed
 files return bounded display content without changing the source.
 
 ### FS-17 · Guided sandbox safety editor
-**Deferred because** the generic Settings editor can already write the `sandbox` object, but does
-not explain its cross-effects safely enough.
+**Completed 2026-07-24.** Settings now starts with an effective Bash-sandbox safety summary and a
+scope-specific guided editor. It distinguishes the Bash subprocess boundary from Read/Edit/Write
+permissions, resolves every guided filesystem path using sandbox-specific source rules, attributes
+active Edit/Read/WebFetch rules that feed the boundary, and identifies excluded commands,
+unsandboxed retries, credential gaps, and weaker-isolation options.
 
-Build a focused view for effective sandbox configuration, resolved filesystem paths,
-permission-derived widening, credential coverage, dependency readiness, and the unsandboxed escape
-hatch. Continue to use reviewed minimal JSON mutations.
-
-**Trigger:** security-sensitive configuration being editable through a raw JSON textarea.
-**Acceptance:** the screen never claims secret protection by default, never writes managed policy,
-and clearly distinguishes permissions from the Bash subprocess sandbox.
+The editor keeps an exact Advanced JSON mode, preserves redacted unknown values server-side, and
+supports reviewed Global, Project, and Local mutations without writing managed policy. Common
+credential deny declarations are additive. A separate reviewed action adds
+`Bash(dangerouslyDisableSandbox:true)` to the selected scope's Ask rules. The UI says explicitly
+that ccstack does not probe or verify the resulting runtime boundary.
 
 ---
 

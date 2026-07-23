@@ -13,6 +13,7 @@ import {
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useAppScope } from "../../contexts/ScopeContext";
 import { usePanelWidth, shouldFullscreenPanel, shouldOverlayPanel } from "../../hooks/usePanelWidth";
+import { usePermissions } from "../../hooks/usePermissions";
 import { useSettings } from "../../hooks/useSettings";
 import type {
   SettingsEffect,
@@ -23,6 +24,7 @@ import type {
 import { CompactNav } from "../Nav";
 import { ScopeSelector } from "../ScopeSelector";
 import { PanelSash } from "../skills/PanelSash";
+import { SandboxSafetyCard, SandboxSafetyModal } from "./SandboxSafety";
 import { SettingsEditorModal, type SettingsEditorIntent } from "./SettingsEditorModal";
 
 export function SettingsScreen({ onSelectionChange, panelCollapsed = false, onNavigate }: {
@@ -31,10 +33,12 @@ export function SettingsScreen({ onSelectionChange, panelCollapsed = false, onNa
   onNavigate: (label: string) => void;
 }) {
   const settings = useSettings();
+  const permissions = usePermissions();
   const { scope } = useAppScope();
   const [query, setQuery] = useState("");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [editor, setEditor] = useState<SettingsEditorIntent | null>(null);
+  const [sandboxOpen, setSandboxOpen] = useState(false);
   const rows = useMemo(() => settings.data?.settings ?? [], [settings.data?.settings]);
   const selected = rows.find((item) => item.key === selectedKey) ?? null;
   const groups = useMemo(() => groupSettings(rows, query), [query, rows]);
@@ -81,6 +85,12 @@ export function SettingsScreen({ onSelectionChange, panelCollapsed = false, onNa
         </button>
       </div>
 
+      {settings.data ? <SandboxSafetyCard
+        inventory={settings.data}
+        permissions={permissions.data}
+        onConfigure={() => setSandboxOpen(true)}
+        onOpenPermissions={() => onNavigate("Permissions")}
+      /> : null}
       {settings.data ? <FileSummary inventory={settings.data} /> : null}
       {settings.data?.issues.map((issue) => <div
         key={issue}
@@ -121,6 +131,12 @@ export function SettingsScreen({ onSelectionChange, panelCollapsed = false, onNa
       configured={settings.data?.settings ?? []}
       onClose={() => setEditor(null)}
     />
+    {settings.data ? <SandboxSafetyModal
+      open={sandboxOpen}
+      inventory={settings.data}
+      permissions={permissions.data}
+      onClose={() => setSandboxOpen(false)}
+    /> : null}
   </>;
 }
 

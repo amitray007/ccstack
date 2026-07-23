@@ -242,10 +242,14 @@ guard.
 - The Settings screen supports search, source inspection, and reviewed generic JSON set/remove
   operations while preserving untouched bytes.
 - Richer dedicated pages are linked for settings that need domain-specific controls.
-
-Still pending: a safety-specific sandbox editor. The generic JSON fallback can write `sandbox`,
-but it cannot communicate all of that object's security interactions as clearly as a focused
-surface should.
+- The Settings screen starts with a guided sandbox safety summary and editor. It shows effective
+  posture, permission-derived boundary changes, resolved sandbox paths, credential coverage,
+  excluded commands, and unsandboxed retry posture. Advanced JSON remains available; redacted
+  unknown fields are restored from the source during preview so unrelated secrets are not exposed
+  or overwritten.
+- Common credential declarations and the unsandboxed-retry Ask checkpoint are separate reviewed
+  operations. The UI never describes the sandbox as covering Read/Edit/Write tools and never claims
+  that a saved configuration was verified at runtime.
 
 ## Source
 

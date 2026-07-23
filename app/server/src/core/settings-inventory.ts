@@ -331,13 +331,14 @@ export function planSettingsMutation(
   operation: SettingsMutationOperation,
 ) {
   assertWritableSetting(operation);
+  const prepared = prepareSandboxMutation(userDir, projectDir, operation);
   return planSettingsPathOperation(userDir, projectDir, {
-    scope: operation.scope,
-    path: [operation.key],
-    ...(operation.action === "set" ? { value: operation.value } : { remove: true }),
-    summary: operation.action === "set"
-      ? `Set ${operation.key} in ${scopeLabel(operation.scope)} settings`
-      : `Remove ${operation.key} from ${scopeLabel(operation.scope)} settings`,
+    scope: prepared.scope,
+    path: [prepared.key],
+    ...(prepared.action === "set" ? { value: prepared.value } : { remove: true }),
+    summary: prepared.action === "set"
+      ? `Set ${prepared.key} in ${scopeLabel(prepared.scope)} settings`
+      : `Remove ${prepared.key} from ${scopeLabel(prepared.scope)} settings`,
   });
 }
 
@@ -485,7 +486,12 @@ function assertWritableSetting(operation: SettingsMutationOperation) {
   }
   if (
     operation.action === "set"
-    && (SENSITIVE_KEYS.has(operation.key) || containsSensitiveField(operation.value))
+    && (
+      SENSITIVE_KEYS.has(operation.key)
+      || (operation.key === "sandbox"
+        ? containsUnsafeSandboxField(operation.value)
+        : containsSensitiveField(operation.value))
+    )
   ) {
     throw new Error(
       "Credential-bearing settings are read-only in the generic editor. Edit them at their source.",
@@ -526,7 +532,20 @@ function redactValue(key: string, value: unknown): unknown {
     }
     return "<hidden>";
   }
+  if (key === "sandbox") return redactSandboxValue(value);
   return redactNestedValue(value);
+}
+
+function redactSandboxValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redactSandboxValue);
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, child]) => [
+    key,
+    key !== "credentials"
+      && /(?:authorization|cookie|credential|password|secret|token|api[_-]?key)/i.test(key)
+      ? "<hidden>"
+      : redactSandboxValue(child),
+  ]));
 }
 
 function redactNestedValue(value: unknown): unknown {
@@ -547,6 +566,68 @@ function containsSensitiveField(value: unknown): boolean {
     /(?:authorization|cookie|credential|password|secret|token|api[_-]?key)/i.test(key)
     || containsSensitiveField(child)
   );
+}
+
+function containsUnsafeSandboxField(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(containsUnsafeSandboxField);
+  if (!value || typeof value !== "object") return false;
+  return Object.entries(value as Record<string, unknown>).some(([key, child]) =>
+    (
+      key !== "credentials"
+      && /(?:authorization|cookie|credential|password|secret|token|api[_-]?key)/i.test(key)
+      && child !== "<hidden>"
+    )
+    || containsUnsafeSandboxField(child)
+  );
+}
+
+function prepareSandboxMutation(
+  userDir: string,
+  projectDir: string | undefined,
+  operation: SettingsMutationOperation,
+): SettingsMutationOperation {
+  if (operation.action !== "set" || operation.key !== "sandbox") return operation;
+  const path = settingsPathFor(userDir, projectDir, operation.scope);
+  const existing = readSettingsValue(path);
+  return {
+    ...operation,
+    value: restoreHiddenValues(
+      operation.value,
+      existing && typeof existing === "object" && !Array.isArray(existing)
+        ? (existing as Record<string, unknown>).sandbox
+        : undefined,
+    ),
+  };
+}
+
+function readSettingsValue(path: string): unknown {
+  if (!existsSync(path)) return undefined;
+  try {
+    return JSON.parse(readFileSync(path, "utf8")) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+function restoreHiddenValues(value: unknown, existing: unknown): unknown {
+  if (value === "<hidden>") {
+    if (existing === undefined) {
+      throw new Error("A hidden sandbox value can only preserve an existing field.");
+    }
+    return existing;
+  }
+  if (Array.isArray(value)) {
+    const existingArray = Array.isArray(existing) ? existing : [];
+    return value.map((entry, index) => restoreHiddenValues(entry, existingArray[index]));
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const existingRecord = existing && typeof existing === "object" && !Array.isArray(existing)
+    ? existing as Record<string, unknown>
+    : {};
+  return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, child]) => [
+    key,
+    restoreHiddenValues(child, existingRecord[key]),
+  ]));
 }
 
 function unknownCatalogItem(key: string): SettingsCatalogItem {

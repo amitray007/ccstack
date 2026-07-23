@@ -101,6 +101,75 @@ describe("Settings inventory", () => {
     expect(readFileSync(join(userDir, "settings.json"), "utf8")).toBe(beforeGlobal);
   });
 
+  test("allows documented sandbox credential declarations and preserves hidden advanced fields", () => {
+    const { userDir, projectDir } = fixture();
+    json(join(projectDir, ".claude", "settings.json"), {
+      sandbox: {
+        enabled: false,
+        credentials: {
+          files: [{ path: "~/.ssh", mode: "deny" }],
+        },
+        futureApiToken: "do-not-send",
+      },
+    });
+    const inventory = listSettings({
+      userDir,
+      projectDir,
+      view: "project",
+      settingsSources: buildSettingsSources({ userDir, projectDir }),
+    });
+    const sandbox = inventory.settings.find((item) => item.key === "sandbox");
+    expect(sandbox?.value).toEqual({
+      enabled: false,
+      credentials: {
+        files: [{ path: "~/.ssh", mode: "deny" }],
+      },
+      futureApiToken: "<hidden>",
+    });
+
+    const operation = {
+      action: "set",
+      scope: "project",
+      key: "sandbox",
+      value: {
+        enabled: true,
+        credentials: {
+          files: [{ path: "~/.ssh", mode: "deny" }],
+          envVars: [{ name: "GITHUB_TOKEN", mode: "deny" }],
+        },
+        futureApiToken: "<hidden>",
+      },
+    } as const;
+    const plan = planSettingsMutation(userDir, projectDir, operation);
+    expect(applySettingsMutation(userDir, projectDir, operation, plan.fingerprint).status)
+      .toBe("applied");
+    expect(JSON.parse(readFileSync(join(projectDir, ".claude", "settings.json"), "utf8")).sandbox)
+      .toEqual({
+        enabled: true,
+        credentials: {
+          files: [{ path: "~/.ssh", mode: "deny" }],
+          envVars: [{ name: "GITHUB_TOKEN", mode: "deny" }],
+        },
+        futureApiToken: "do-not-send",
+      });
+  });
+
+  test("rejects new secret-shaped sandbox fields", () => {
+    const { userDir, projectDir } = fixture();
+    expect(() => planSettingsMutation(userDir, projectDir, {
+      action: "set",
+      scope: "project",
+      key: "sandbox",
+      value: { futureApiToken: "must-not-enter-browser" },
+    })).toThrow("Credential-bearing settings");
+    expect(() => planSettingsMutation(userDir, projectDir, {
+      action: "set",
+      scope: "project",
+      key: "sandbox",
+      value: { futureApiToken: "<hidden>" },
+    })).toThrow("only preserve an existing field");
+  });
+
   test("blocks managed-only and ineffective scoped writes", () => {
     const { userDir, projectDir } = fixture();
     expect(() => planSettingsMutation(userDir, projectDir, {
