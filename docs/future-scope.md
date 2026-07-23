@@ -19,6 +19,17 @@
 | **T3 — speculative** | Might never be right. Recorded so it stops being re-litigated. |
 | **BLOCKED** | Wanted, but impossible today — upstream limitation. Revisit on a CC release. |
 
+## Completion-audit update — 2026-07-23
+
+The original "first build" prerequisites now exist. FS-1 and FS-2 are implementation-ready, and
+FS-12's destination-page trigger is met. FS-13 remains sequenced behind FS-12. The completion
+review also identified four concrete gaps that were not explicit in the original file:
+
+- FS-14: workflow authoring;
+- FS-15: agent lifecycle;
+- FS-16: agent-memory viewing;
+- FS-17: a safety-specific sandbox editor.
+
 ---
 
 ## T1 — Next in line
@@ -60,8 +71,8 @@ breaks absolute-path references (gstack's own preamble references
 move is invisible to `/skills`. Label it destructive and make it reversible in one click.
 
 ### FS-12 · Plugin component inventory and drill-through
-**Deferred by sequencing. Blocked on** every destination surface having a stable read page and
-routing contract.
+**Implementation-ready.** Every destination surface now has a stable read page; selection-aware
+cross-surface routing is the remaining prerequisite to design and build.
 
 The Plugins detail panel currently reports component counts. Once the Skills, Commands, Agents,
 Hooks, MCP, LSP, Monitors, Channels, Themes, and Output styles pages exist, expand those counts
@@ -100,6 +111,52 @@ resolve a component back to its exact plugin owner.
 reviewed, reversible owned copy; the marketplace cache remains byte-identical; later plugin updates
 produce a visible three-way decision (keep copy, accept upstream, or merge); removing the copy
 restores the plugin version without uninstalling the plugin.
+
+### FS-14 · Workflow authoring
+**Deferred because** the first workflow screen deliberately treated executable JavaScript as
+read-only while parser and nested-load behavior were being proven.
+
+The inventory, Acorn metadata parser, 512 KiB guard, syntax highlighting, and reviewed-file
+infrastructure now exist. Add create/edit/delete for Global and Project workflow files. Plugin
+workflows and runtime session copies remain immutable.
+
+**Trigger:** the otherwise-complete configuration surface needing the same management pattern as
+other file-backed objects.
+**Acceptance:** create/edit/delete uses a reviewed diff, rejects unsafe paths and oversize source,
+re-parses the proposed file before apply, and never executes the workflow.
+
+### FS-15 · Agent create and delete
+**Deferred because** the Agents page first prioritized collision-safe inventory, deny-state
+controls, and editing.
+
+Add create/delete (and rename only if references can be checked) for user/project agent files.
+Plugin agents remain whole-plugin owned.
+
+**Trigger:** parity with Skills and Commands.
+**Acceptance:** frontmatter is validated before apply; duplicate invocation names block creation;
+delete is reviewed and cannot target outside the selected agents directory.
+
+### FS-16 · Agent-memory viewer
+**Deferred because** it is Claude-owned runtime state and therefore required a no-write design.
+
+Discover `.claude/agent-memory/<agent>/` at Global and Project scope, show the associated agent,
+file sizes, and Markdown content, and expose no mutation control.
+
+**Trigger:** completing the Memory surface's runtime inventory.
+**Acceptance:** the core type is `RuntimeClaudeWritten`; no write API can accept it; missing agent
+definitions and oversized memory are diagnostic states, not errors.
+
+### FS-17 · Guided sandbox safety editor
+**Deferred because** the generic Settings editor can already write the `sandbox` object, but does
+not explain its cross-effects safely enough.
+
+Build a focused view for effective sandbox configuration, resolved filesystem paths,
+permission-derived widening, credential coverage, dependency readiness, and the unsandboxed escape
+hatch. Continue to use reviewed minimal JSON mutations.
+
+**Trigger:** security-sensitive configuration being editable through a raw JSON textarea.
+**Acceptance:** the screen never claims secret protection by default, never writes managed policy,
+and clearly distinguishes permissions from the Bash subprocess sandbox.
 
 ---
 

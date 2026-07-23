@@ -118,10 +118,9 @@ returns nothing). The example above is schema-derived, not observed.
 ### How ccstack's type model represents it
 
 `app/server/src/core/surface.ts` defines `SurfaceKind` **`"monitor"`**, pinned to
-`SURFACE_TIER["monitor"] = "EditableConfig"`. As with LSP, read this against reality: the *kind* is
-EditableConfig (a `monitors.json` a ccstack-authored plugin could write), but there is **no toggle
-granularity and no user/project scope** — so the surface is presented **read-only in v1**. A
-proposed read model (not built — no `core/monitors.ts`):
+`SURFACE_TIER["monitor"] = "EditableConfig"`. As with LSP, monitor lifecycle follows its owning
+plugin. `core/monitors.ts` implements this read model, and ccstack can author or edit a focused
+plugin for a Global or Project scope:
 
 ```ts
 interface MonitorView {

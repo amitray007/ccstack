@@ -266,10 +266,10 @@ Real request/response (user scope, disable):
 ```
 Guards: `isInstalledPlugin` 404s an unknown id; the applied diff must be a **single file** targeting
 exactly the scope's expected `settings.json` path, or it is rejected. The diff route also computes
-**shadowed plugin-skill names** so disabling a source can restore native skill behavior. Note the
-write is a **user-scope boolean enable/disable** — the *read* model is tri-state, but the
-per-scope/tri-state write UI is not built. These routes back the Skills screen's plugin-source
-controls; there is **no dedicated Plugins screen**.
+**shadowed plugin-skill names** so disabling a source can restore native skill behavior. The
+dedicated Plugins screen drives user/project tri-state enablement, dependency closure review,
+install, update, and uninstall operations. Plugin lifecycle commands route through the Claude CLI
+and verify the resulting registry rather than editing its cache.
 
 ## How ccstack handles it
 
@@ -332,15 +332,13 @@ controls; there is **no dedicated Plugins screen**.
 
 ## Build status
 
-**Read model + enablement toggle built; the disable-cascade dependency guard is specified but NOT
-built.** Nav shows **Plugins** as a row (11 install records on this machine); only Skills has a real
-screen. What exists and is wired: the registry read model (`installed-plugins.ts`), the tri-state
-resolver (`computePluginEnablementState`), and the `/api/plugins/:id/enablement/diff|apply` routes
-(a user-scope boolean enable/disable, backing the Skills screen's plugin-source controls — not a
-plugin manager). What is **specified but unbuilt**: the reverse-dependency / disable-cascade guard
-(the central `plugin-dependencies.md` §4 finding), the join/anomaly detectors (orphan keys,
-enabled-not-installed), update-detection metadata (`gitCommitSha` is read from disk but dropped by
-the read model), the full tri-state per-scope write UI, and any dedicated Plugins screen.
+**Built as a scoped plugin manager.** The Plugins screen joins installed records, declarations,
+enablement sources, version/commit metadata, component counts, and orphan diagnostics. It supports
+reviewed scope-aware enable/disable with dependency closures, plus Claude CLI-backed install,
+update, and uninstall operations.
+
+Still pending: expand component counts into exact components with drill-through to their owning
+pages (FS-12), then support reviewed owned copies for plugin skills and commands (FS-13).
 
 ## Source
 

@@ -155,9 +155,11 @@ records the full walk so provenance is exact.
 
 ## Build status
 
-**Built.** The only fully-built surface. Read model with source sections, the 4-state toggle,
-skill CRUD, and the in-sidebar editor (Pierre-style chrome, textarea, byte-faithful round-trip)
-all shipped and verified. Open item: `Enter` focus desync (`docs/bugs/w5-enter-focus-desync.md`).
+**Built.** The read model, source tables, four-state controls, source-level controls, CRUD,
+rendered Markdown, and syntax-highlighted editor all ship across Global and Project scopes.
+Plugin-skill state uses reversible ccstack-managed shadows without mutating the plugin cache.
+The earlier Enter/focus defect is fixed and covered by the focus-resolution regression tests
+(`docs/bugs/w5-enter-focus-desync.md`).
 
 ## Source
 

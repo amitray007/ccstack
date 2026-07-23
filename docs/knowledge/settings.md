@@ -173,10 +173,9 @@ The effect-timing chip uses the `EffectStatus` shape in `app/server/src/core/dif
 
 ### HTTP surface
 
-**None yet.** `app/server/src/index.ts` wires only the Skills routes. A future `/api/settings`
-would surface the per-key `EffectiveValue` records (with provenance + merge class + confidence) and
-route edits through W1's two-step `POST .../diff` → `POST .../apply` — the exact pattern the Skills
-`skill-override` routes already use — never a whole-file re-serialize.
+`GET /api/settings` exposes per-key effective values, every source opinion, category, effect
+timing, dedicated-surface routing, and managed/hidden boundaries. Mutation preview/apply routes
+set or remove one top-level key without a whole-file re-serialize.
 
 ## How ccstack handles it
 
@@ -231,23 +230,22 @@ guard.
 
 ## Build status
 
-**Read + merge infrastructure fully built and in production use; no Settings screen yet.** This is
-the most-wired non-Skills surface, because the effective-config engine is settings infrastructure:
+**Built.** The merge infrastructure remains the backbone of every scoped surface:
 
 - `app/server/src/core/settings-sources.ts` builds the 5 precedence tiers from the real
   user/project/local/managed files.
 - `app/server/src/core/effective-config.ts` (F4) implements `SETTINGS_PRECEDENCE` and the per-key
   merge-class dispatch (scalar-override / array-concat-dedupe / open-map-deep-merge), the rules
   empirically pinned in `merge-semantics-tests.md`.
-- **It is already in use, not future infra:** the Skills screen's `skillOverrides` resolution and
-  per-tier provenance run entirely through this engine. `skillOverrides` *is* a settings key — the
-  built surface stands on this backbone.
+- `app/server/src/core/settings-inventory.ts` and the settings operation routes expose the catalog,
+  scope provenance, effective values, effect timing, and managed/hidden-value boundaries.
+- The Settings screen supports search, source inspection, and reviewed generic JSON set/remove
+  operations while preserving untouched bytes.
+- Richer dedicated pages are linked for settings that need domain-specific controls.
 
-**Not built:** a Settings **screen** listing/editing the 125 keys, and **generic settings-key
-writes** — only `skillOverrides` and `enabledPlugins` have write paths so far. The mechanism a
-settings editor would use already exists: W1's forward-compat writer (`jsonc-edit.ts`, byte-faithful,
-never reformats untouched keys — see `docs/bugs/w1-reformat-defect.md`). A future screen should lead
-with `permissions`/`hooks`/`statusLine`/MCP and put the long tail behind an "all keys" affordance.
+Still pending: a safety-specific sandbox editor. The generic JSON fallback can write `sandbox`,
+but it cannot communicate all of that object's security interactions as clearly as a focused
+surface should.
 
 ## Source
 

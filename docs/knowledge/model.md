@@ -149,8 +149,9 @@ and each `EffectiveValue` carries `winningSource` (the tier that won) plus `cont
 
 ### HTTP surface — `app/server/src/index.ts`
 
-**None yet.** Only skills routes exist. There is no `/api/model` route and no model screen; the
-classification above is exercised by `computeEffectiveKey`'s unit tests, not by a UI.
+`GET /api/model` exposes configured model keys, every contributing source, the winning source,
+and effect timing. Reviewed mutation routes set or remove user/project/local values without
+claiming to know the running session model.
 
 ### The precedence chain — nine layers, four off-disk
 

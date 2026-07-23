@@ -150,12 +150,13 @@ skipped. The shared `frontmatter.ts` parser (verbatim binary regex, `yaml` Docum
 blank-line-before-fence, block scalars with embedded XML, double-quoted vs bare scalars, and trailing
 tabs byte-for-byte.
 
-### The read model, write path, and API surface — not built
+### The read model, write path, and API surface
 
-There is **no agent read model, no `permissions.deny` write module, and no `/api/agents` route** yet.
-The `settings.json` write plumbing exists generically (dry-run/apply in `dry-run.ts`, minimal-mutation
-JSON in `jsonc-edit.ts`), but the agent screen is unbuilt. When built, the effective-config engine
-governs the deny toggle: `permissions.deny` is an **array-concat-dedupe** key
+`core/agents.ts` and `/api/agents` provide the read model, frontmatter view, source grouping,
+collision detection, and content reads. State routes write the recommended `permissions.deny`
+entry through reviewed diff/apply, while content routes edit user/project agent definitions
+byte-faithfully. The effective-config engine governs the deny toggle:
+`permissions.deny` is an **array-concat-dedupe** key
 (`effective-config.ts`'s `ARRAY_CONCAT_DEDUPE_KEYS`), so entries **merge across scopes** — a deny added
 at a higher scope cannot be un-denied at a lower one, and the toggle must be disabled with an
 explanation when the deny originates from a scope the user isn't editing.
@@ -176,10 +177,11 @@ lever for plugin agents, all-or-nothing) · move the file (destructive fallback)
   via **`permissions.deny: ["Agent(<name>)"]`** — clean, reversible, per-scope, 2-state (works for
   built-ins too: `Agent(Explore)`). A user can also **override** a plugin agent by defining a
   same-named one at project/personal scope (project > personal > plugin).
-- **Reads:** recursive `**/*.md` scan today keyed on file basename; a real read model must re-key on
-  the frontmatter `name`, compute the memory-widened effective tool list, and detect duplicate names.
-- **Writes:** none built. When built, `permissions.deny` writes go through the generic dry-run/apply
-  engine, and a rename must grep for the old `name` across all scopes first.
+- **Reads:** recursive `**/*.md` discovery re-keys on frontmatter `name`, reports invalid files, and
+  detects duplicate invocation names without guessing a winner. Effective tool widening remains
+  future work.
+- **Writes:** content edits and deny-state changes use the reviewed diff/apply engine. Create,
+  rename, and delete are not yet exposed.
 
 ## Honest constraints
 
@@ -227,13 +229,13 @@ lever for plugin agents, all-or-nothing) · move the file (destructive fallback)
 
 ## Build status
 
-**Surface type model + scanner discovery only — no read model, no routes, no UI.** Nav shows
-**Agents** as a row (1 personal agent on this machine; 76 files across all scopes); only Skills has a
-real screen. What exists: the `agent` `SurfaceKind` + tier in `surface.ts`, and `scanAgents()`
-producing `Surface<"agent">` (recursive, keyed on file basename). What is **absent**: any agent read
-model (no `name`-keyed index, no effective-tools/memory-widening computation, no duplicate-name
-detector), any `permissions.deny` write module, and any `/api/agents` route or UI. The `/agents`
-wizard's removal in 2.1.198 means this editor fills a real gap.
+**Built as a scoped inventory, state control, and editor.** `core/agents.ts`, `/api/agents`, and
+the Agents screen discover personal, project, and plugin agents; parse frontmatter; group by
+source; and report invalid files and duplicate invocation names without guessing which file wins.
+Editable user/project agents support reviewed content changes and individual or source-level
+state changes. Plugin agents remain cache-owned and follow whole-plugin enablement.
+
+Still pending: create/delete flows and the effective-tools/memory-widening preview.
 
 ## Source
 

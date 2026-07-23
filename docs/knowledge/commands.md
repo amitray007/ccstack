@@ -145,12 +145,10 @@ export function settingsPathForScope(t) {           // user -> settings.json; pr
 
 ### HTTP surface
 
-**None yet.** `app/server/src/index.ts` exposes only `/api/skills*` and `/api/plugins/:id/enablement*`
-routes — there is no `/api/commands` route, no command read model, and no command JSON record. Because
-`skillOverrides` is name-keyed and the registry is shared, the intended exposure is to **list commands
-inline on the Skills screen** with the identical 4-state control, not a separate Commands surface — so
-a built command list item would reuse the `SkillListItem` shape with `source.kind` widened to mark it
-`legacy commands`.
+`GET /api/commands` and the content route expose scoped command records and file bodies. Dedicated
+diff/apply routes manage state, content, creation, deletion, and source-level controls. Commands
+remain a separate screen because their recursive slash identity and legacy folder ownership are
+useful distinctions even though they share `skillOverrides` with skills.
 
 ### Other levers (for the effective-config view)
 
@@ -207,14 +205,12 @@ a built command list item would reuse the `SkillListItem` shape with `source.kin
 
 ## Build status
 
-**Surface type model + scanner discovery only — no read model, no routes, no UI.** Nav shows
-**Commands** as a row (3 legacy commands loaded in the current context); only Skills has a real
-screen. What exists: the `command` `SurfaceKind` + tier in `surface.ts`, and `scanCommands()`
-producing `Surface<"command">` (one-level, `.md`-only). What is **absent**: any command read model
-(no colon-name resolver, no frontmatter-view wiring), any `/api/commands` route, the both-load
-anomaly detector, and any UI. Because `skillOverrides` and the shared parser already cover both
-surfaces, the built Skills machinery largely applies — the remaining work is the recursive naming
-resolver, the anomaly detector, and listing commands inline on the Skills screen.
+**Built.** `core/commands.ts`, the command routes, and the Commands screen provide scoped
+discovery, namespaced invocation identities, source grouping, per-command and source controls,
+create/edit/delete, rendered Markdown, frontmatter presentation, and syntax-highlighted editing.
+
+Plugin commands are visible but follow whole-plugin state and remain read-only. Reviewed owned
+copies for plugin-managed commands are tracked as future scope (FS-13).
 
 ## Source
 

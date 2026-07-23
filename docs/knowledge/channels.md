@@ -159,8 +159,7 @@ than inventing a kind:
 - the `channels[]` block is read from the **plugin manifest** (the plugins surface);
 - the credentials are secrets, not a surface at all.
 
-A proposed read model (not built — no `core/channels.ts`) is therefore a *view over* those, not a
-file scan:
+The implemented `core/channels.ts` read model is therefore a *view over* those, not a file scan:
 
 ```ts
 interface ChannelDeclarationView {

@@ -145,9 +145,9 @@ projectSettings | userSettings` — Claude Code's own vocabulary (verified in th
 
 ### HTTP surface — `app/server/src/index.ts`
 
-**None yet.** `index.ts` exposes only config-root, project-context, and skills routes.
-`computeEffectivePermissionsAllow` is built and unit-tested but is **not wired to any `/api/
-permissions` route** — there is no permissions screen.
+`GET /api/permissions` exposes the effective rule bands, source provenance, active/inert state,
+workspace trust, and configured mode. Mutation preview/apply routes manage user/project/local
+rules and modes without writing trust-owned runtime state.
 
 ### The resolution pipeline — first match wins
 

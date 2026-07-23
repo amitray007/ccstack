@@ -10,8 +10,6 @@ export interface NavItem {
   count?: number;
   /** True when the surface exists but has zero entries — renders dimmed, not hidden. */
   empty?: boolean;
-  /** True for read-only / managed-policy surfaces — renders locked, never editable. */
-  locked?: boolean;
 }
 
 export interface NavGroup {
@@ -57,7 +55,6 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: "Settings" },
       { label: "Marketplaces" },
       { label: "Worktrees" },
-      { label: "Policy", locked: true },
     ],
   },
 ];

@@ -224,9 +224,9 @@ localSettings | projectSettings | userSettings` — Claude Code's own vocabulary
 
 ### HTTP surface — `app/server/src/index.ts`
 
-**None yet.** `index.ts` exposes only the config-root, project-context, and **skills** routes. The
-hooks engine (`computeEffectiveHooks`) is built and unit-tested in `effective-config.ts` but is
-**not wired to any `/api/hooks` route** — there is no hooks screen. This is the honest build status.
+`GET /api/hooks` exposes the effective union with per-handler provenance, plugin ownership, lint
+findings, and hidden-field metadata. Mutation preview/apply routes add, edit, or remove
+settings-owned handlers and control `disableAllHooks`; plugin handlers remain read-only.
 
 ### The merge / resolution rules — union with a composite dedup key
 

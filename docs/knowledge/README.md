@@ -17,7 +17,10 @@ Grouped as the nav groups them (`docs/render-nav.html`).
 | **Connections** | [mcp](mcp.md) · [lsp](lsp.md) · [monitors](monitors.md) · [channels](channels.md) |
 | **Behaviour** | [hooks](hooks.md) · [permissions](permissions.md) · [memory](memory.md) · [model](model.md) |
 | **Appearance** | [output-styles](output-styles.md) · [statusline](statusline.md) · [themes-keybindings](themes-keybindings.md) |
-| **System** | [settings](settings.md) · [marketplaces](marketplaces.md) · [worktrees](worktrees.md) · [policy](policy.md) |
+| **System** | [settings](settings.md) · [marketplaces](marketplaces.md) · [worktrees](worktrees.md) |
+
+Managed [policy](policy.md) remains a read-only provenance reference. It intentionally has no
+dedicated sidebar page.
 
 ## The three tiers (why they matter)
 

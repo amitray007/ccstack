@@ -97,9 +97,9 @@ handed to `writeSurfaceFile`.
 
 ### HTTP surface
 
-**None yet.** `app/server/src/index.ts` wires only Skills routes. A future `/api/worktree-include`
-would list the parsed patterns with per-pattern match state and route edits through W1's `diff` →
-`apply` (`Diff` in `app/server/src/core/diff.ts`).
+`GET /api/worktrees` lists runtime worktrees, effective settings, source opinions, parsed include
+patterns, and diagnostics. Operation preview/apply routes edit one worktree setting or the
+project's `.worktreeinclude` through a reviewed diff.
 
 ## How ccstack handles it
 
@@ -150,10 +150,12 @@ would list the parsed patterns with per-pattern match state and route edits thro
 
 ## Build status
 
-**Researched, not built.** No `/api/worktree-include` route, no screen; only Skills is built. The
-`.worktreeinclude` editor (with the AND-rule lint), the four-key `worktree` object editor, and the
-five drift checks (gitignore lint, hook-bypass lint, tracked-file no-op, remote-less `fresh`,
-wrong-location file) are specified but not implemented.
+**Built for configuration and runtime inventory.** `core/worktrees.ts`, the worktree routes, and
+the Worktrees screen show Git worktrees, effective worktree settings, `.worktreeinclude` patterns,
+and drift/safety findings. User/project settings and include patterns support reviewed changes.
+
+Creating, opening, or removing runtime worktrees remains a Git/Claude responsibility; ccstack does
+not turn a configuration editor into a second worktree lifecycle manager.
 
 ## Source
 

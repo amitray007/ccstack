@@ -202,7 +202,6 @@ function NavGroups({
                   item.label === activeLabel
                     ? "bg-bg-active font-medium text-text before:absolute before:left-0 before:top-[7px] before:bottom-[7px] before:w-0.5 before:rounded-sm before:bg-text before:content-['']"
                     : "text-text-muted",
-                  item.locked ? "text-text-faint" : "",
                   visuallyEmpty && item.label !== activeLabel ? "text-text-faint" : "",
                   implemented && item.label !== activeLabel ? "hover:bg-bg-hover hover:text-text" : "",
                 ]
@@ -211,9 +210,7 @@ function NavGroups({
               const content = (
                 <>
                   {item.label}
-                  {item.locked ? (
-                    <span className="ml-auto rounded border border-border px-1.5 text-xs text-text-faint">locked</span>
-                  ) : counts[item.label] !== undefined || item.count !== undefined || item.empty ? (
+                  {counts[item.label] !== undefined || item.count !== undefined || item.empty ? (
                     <span className="ml-auto text-xs tabular-nums text-text-faint">
                       {counts[item.label] ?? (item.empty ? 0 : item.count)}
                     </span>

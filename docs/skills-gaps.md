@@ -4,6 +4,10 @@
 > R1u was scoped **read-only** on purpose, so several gaps are correct-by-design rather than
 > defects. This file separates the two, because "not built yet" and "built wrong" need
 > different responses.
+>
+> **Historical audit:** the listed implementation gaps were subsequently addressed. Use
+> [`completion-review.md`](completion-review.md) for current status; this file remains as the
+> decision and iteration record for the original Skills slice.
 
 ## The panel is missing its central control
 

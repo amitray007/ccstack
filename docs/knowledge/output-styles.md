@@ -103,11 +103,9 @@ with `force-for-plugin` overrides that resolved value.
 
 ### HTTP surface
 
-**None yet.** The only routes wired in `app/server/src/index.ts` are the Skills routes; there is no
-`/api/output-styles`. When built, it would follow the Skills pattern: a `GET` list returning
-`Surface<"EditableConfig">` records, and content edit / selection writes as a two-step
-`POST .../diff` → `POST .../apply` through W1's dry-run engine (the `Diff` shape in
-`app/server/src/core/diff.ts`).
+`GET /api/output-styles` and the content route expose scoped style records and file bodies.
+Operation preview/apply routes manage content, creation, deletion, and active selection through
+the shared dry-run engine.
 
 ## How ccstack handles it
 
@@ -149,10 +147,10 @@ with `force-for-plugin` overrides that resolved value.
 
 ## Build status
 
-**Researched, not built.** No `/api/output-styles` route, no screen. Only Skills is built. The
-surface must handle "supported but empty" as a first-class state (no `output-styles/` dir exists
-here) — an empty list with an explanation and a create action, never a blank panel
-(surface-inventory §3.3).
+**Built.** `core/output-styles.ts`, the output-style routes, and the Output styles screen provide
+global/project inventory, effective-selection provenance, empty-state creation, rendered Markdown,
+syntax-highlighted editing, and reviewed create/edit/remove/selection changes. Plugin-provided
+styles are visible but their cache files remain immutable.
 
 ## Source
 

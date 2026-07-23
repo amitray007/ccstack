@@ -126,9 +126,9 @@ Effect timing is expressed with the `EffectStatus` shape (`app/server/src/core/d
 
 ### HTTP surface
 
-**None yet.** `app/server/src/index.ts` wires only the Skills routes. A future `/api/statusline`
-would read the resolved objects with provenance and route the "Test" action + edits through W1's
-two-step `diff` → `apply` (the `Diff` type in `diff.ts`).
+`GET /api/statusline` returns resolved main/subagent objects, all source opinions, provenance, and
+validation. Mutation preview/apply routes set or remove the selected scoped value. There is no
+"Test" route: ccstack does not execute an untrusted configured command during inspection.
 
 ## How ccstack handles it
 
@@ -170,9 +170,10 @@ two-step `diff` → `apply` (the `Diff` type in `diff.ts`).
 
 ## Build status
 
-**Researched, not built.** No `/api/statusline` route, no screen; only Skills is built. Absent on
-this machine, so first-run is the "supported but empty" state — an explanation plus a create/test
-flow, not a blank panel.
+**Built.** `core/statusline.ts`, the statusline routes, and the Statusline screen expose main and
+subagent configuration with scope provenance, validation, and reviewed set/remove operations.
+Empty configurations render an explicit create path. ccstack deliberately does not execute an
+untrusted statusline command merely to preview it.
 
 ## Source
 

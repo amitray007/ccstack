@@ -136,11 +136,10 @@ the truth-repo marketplace catalog file itself is `EditableConfig` (ccstack writ
 
 ### HTTP surface
 
-**None yet.** `app/server/src/index.ts` wires only Skills routes (which *do* include plugin
-enablement: `POST /api/plugins/:id/enablement/{diff,apply}` and skill-source controls). A future
-`/api/marketplaces` would join the three stores, surface declared-but-not-registered drift, and
-route `extraKnownMarketplaces` edits through W1's `diff` → `apply`. It would **not** shell out for
-`marketplace remove` without showing the blast radius first.
+`GET /api/marketplaces` joins the declaration and runtime stores and surfaces
+declared-but-not-registered drift. Operation preview/apply routes mutate only the selected
+`extraKnownMarketplaces` declaration through minimal JSON edits. They deliberately do **not**
+shell out for marketplace lifecycle operations.
 
 ## How ccstack handles it
 
@@ -196,9 +195,13 @@ states compare equal, so updates may be skipped).
 
 ## Build status
 
-**Researched, not built.** No `/api/marketplaces` route, no marketplace screen; only Skills is
-built (with plugin *enablement* routes as a dependency). The three-store join, the declared-vs-
-registered drift check, and the materialize-with-post-check flow are specified but not implemented.
+**Built for declaration and registry management.** `core/marketplaces.ts`, the marketplace
+operation routes, and the Marketplaces screen join user/project declarations with the installed
+registry, surface drift and source metadata, and support reviewed add/edit/remove changes without
+rewriting unrelated settings.
+
+Runtime register, update, and unregister operations remain Claude CLI actions; ccstack does not
+silently run those broader lifecycle commands from a declaration edit.
 
 ## Source
 

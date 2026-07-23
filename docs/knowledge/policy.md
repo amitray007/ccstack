@@ -117,19 +117,17 @@ When present, managed settings participate in the effective-config merge
 `policySettings`, which "cannot be overridden by anything lower". ccstack must reuse Claude Code's
 own provenance token `policySettings` (150 binary refs) so the UI matches `/hooks` and `/doctor`.
 
-### HTTP surface
+### Application surface
 
-**None yet.** `app/server/src/index.ts` wires only Skills routes. A future `/api/managed-policy`
-would be **read-only** — a `GET` that lists policy-sourced values with per-key lock state, the
-winning mechanism, and `claude doctor`'s stripped-entry warnings. **There is no `apply` counterpart
-and there must never be one** — no dry-run/diff/apply for this surface.
+There is intentionally no dedicated Policy page. Policy-sourced values already appear as locked
+provenance in Settings and the domain-specific screens that consume them. There is no apply route
+and there must never be one.
 
 ## How ccstack handles it
 
 - **Tier:** Read-only policy. Displayed, never written — and un-writable by type.
 - **Effect timing:** **n/a / locked.** These are startup-only, admin-owned; ccstack does not mutate
-  them, so there is no effect-timing chip — only a "locked by policy" badge and the enforcement
-  caveat one click away.
+  them. Their consuming screens show locked provenance instead of a mutating control.
 - **Reads:** probe all three OS paths (a stale file on the wrong platform is free drift detection);
   detect the legacy Windows path and report it inert; enumerate `managed-settings.d/` per the merge
   rule; read `~/.claude/remote-settings.json` if present; read macOS managed preferences
@@ -185,7 +183,8 @@ the destination.
 
 ## Build status
 
-**Read tier wired end to end; no dedicated screen yet.** More built than "researched only":
+**Read tier wired end to end; dedicated screen intentionally omitted.** More built than
+"researched only":
 
 - **Scanner probes it.** `app/server/src/core/scanner.ts` (~line 224) checks
   `/Library/Application Support/ClaudeCode/managed-settings.json` and, if present, pushes a
@@ -198,11 +197,10 @@ the destination.
   `SURFACE_TIER["managed-settings"] = "ReadOnlyPolicy"` (R2 gate), so no write path for it can
   compile.
 
-**Not built:** a dedicated Policy screen and the "locked by policy" lock affordance. **Known
-limitation the code itself flags:** `settings-sources.ts` notes the `managed-settings.d/` drop-in
-directory is **not yet handled** (R1u-scoped), and the probe is **macOS-only** today. Absent on
-this machine, so the screen's first-run state should say *"no organizational policy is in force"* —
-accurate and the opposite of an error.
+**Intentional UI boundary:** there is no dedicated Policy screen. Managed opinions appear as
+locked provenance on the screens they affect. **Known limitation the code itself flags:**
+`settings-sources.ts` notes the `managed-settings.d/` drop-in directory is **not yet handled**, and
+the probe is **macOS-only** today.
 
 ## Source
 

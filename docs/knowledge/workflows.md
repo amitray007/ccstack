@@ -140,15 +140,12 @@ Because `writeSurfaceFile` accepts only `EditableConfig`, a `Surface<"session-wo
 **cannot be passed to the writer — it is a compile error**, which is how R2 (never write runtime
 state) is enforced by the type system rather than a runtime check.
 
-### The scanner and API surface — not built at all
+### Scanner and API surface
 
-Unlike skills, agents, and commands (all discovered by `scanner.ts`), **workflows are not scanned
-yet** — `scan()` has no `scanWorkflows()`, and there is no `/api/workflows` route. The type system
-reserves the `workflow` and `session-workflow-script` kinds and pins their tiers, but no read model,
-parser wiring, or UI exists. A read model must (per `../formats/workflows.md` §8.1): flat-scan `.js`
-only; record `.mjs`/`.cjs`/`.ts` as near-miss diagnostics; enforce 512 KiB; **parse `meta` with a real
-JS parser (`acorn`/`@babel/parser`) and re-implement the literal-only walker — never `eval` it, since
-a workflow file is arbitrary untrusted JavaScript**; and key on `meta.name`.
+`core/workflows.ts` and `/api/workflows` implement recursive discovery, near-miss diagnostics,
+the 512 KiB boundary, and literal-only `meta` parsing with Acorn—never `eval`, because a workflow
+file is arbitrary untrusted JavaScript. The screen keeps nested scripts visible but flags them as
+not loaded by Claude. Source content is currently read-only; mutation routes are future work.
 
 ### Precedence — a third distinct ordering
 
@@ -234,16 +231,13 @@ defensively). **This tree is never written or deleted by ccstack** — `journal.
 
 ## Build status
 
-**Surface type model only — no scanner coverage, no routes, no UI; and empty on this machine.**
-Uniquely among the four capabilities docs, **`scanner.ts` does not discover workflows at all** —
-`scan()` has no `scanWorkflows()`. What exists is only the type reservation in `surface.ts`: the
-**config** kind `workflow` (`EditableConfig` — the editable `.claude/workflows/*.js` files) and the
-**runtime** kind `session-workflow-script` (`RuntimeClaudeWritten` — the per-run copies under
-`~/.claude/projects/<enc>/<uuid>/workflows/`, **33 dirs / 962 run records** here, display-only and
-never written per `transcripts.md`). No `meta` parser wiring, no route, no UI. Nav shows **Workflows**
-as a row with **0** local workflows (the only real config corpus is Anthropic's `code-modernization`
-plugin, 6 scripts); only Skills has a real screen. (workflows / lsp / monitors / channels are all
-empty here.)
+**Built as a read-only management surface.** `core/workflows.ts`, `/api/workflows`, and the
+Workflows screen recursively discover personal, project, and plugin scripts; parse metadata and
+phases; enforce the size boundary; detect collisions; and render syntax-highlighted JavaScript.
+Nested scripts are retained in the inventory with a warning that Claude does not load them.
+
+Still pending: create/edit/delete. Executable workflow source remains read-only in the current
+screen, and runtime session copies remain Claude-owned and excluded from writes.
 
 ## Source
 

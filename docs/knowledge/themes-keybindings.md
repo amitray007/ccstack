@@ -111,9 +111,9 @@ user-blocks, computed in-app, not the settings-tier merge engine.
 
 ### HTTP surface
 
-**None yet.** Only Skills routes exist in `app/server/src/index.ts`. A future
-`/api/themes` / `/api/keybindings` would list the `Surface` records and route edits through W1's
-`diff` → `apply` (`Diff` in `app/server/src/core/diff.ts`).
+`GET /api/theme-keys` and the theme content route expose both surfaces. Mutation preview/apply
+routes manage global theme files, the active theme setting, and global/project keybindings while
+preserving the reviewed diff contract.
 
 ## How ccstack handles it
 
@@ -157,9 +157,10 @@ user-blocks, computed in-app, not the settings-tier merge engine.
 
 ## Build status
 
-**Researched, not built.** No routes, no screen; only Skills is built. Both files are absent here,
-so first-run is "supported but empty" — ccstack will typically be *creating* them, which makes the
-first-theme-restart caveat immediately relevant.
+**Built.** `core/theme-keys.ts`, the theme/keybinding routes, and the Theme & keys screen provide
+theme inventory/content management, keybinding parsing and validation, syntax-highlighted editing,
+and reviewed mutations. Empty installations receive explicit create affordances. Themes remain
+Global-only because Claude Code has no project theme location.
 
 ## Source
 

@@ -150,10 +150,14 @@ it; the guarantee is structural, not a runtime check. CLAUDE.md files, by contra
 
 ### HTTP surface — `app/server/src/index.ts`
 
-**None yet.** Only skills routes exist. There is no `/api/memory` route and no memory screen; the
-effective-memory preview described below is specified but unbuilt.
+`GET /api/memory` and the content route expose the scoped inventory and file bodies. Mutation
+preview/apply routes create, edit, remove, or exclude human-authored instruction files and change
+auto-memory enablement. Runtime-owned auto memory has no content write route.
 
-### The effective stack for a directory `D` — resolution rules
+### The complete effective stack for a directory `D` — remaining resolution work
+
+The current screen inventories global/project instructions, recursive rules, nested instructions,
+and auto memory. A future directory-specific effective preview still needs to:
 
 1. Resolve the git root of `D` (needed for the repo-keyed auto-memory directory).
 2. Collect in order: managed → `~/.claude/rules/**` → `~/.claude/CLAUDE.md` → for each ancestor from
