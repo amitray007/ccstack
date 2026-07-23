@@ -78,12 +78,10 @@ data-loss bug.
 | **Read-only policy/runtime** | Managed settings, plugin caches, `~/.claude.json`, agent memory, auto memory, transcripts, session workflow copies, runtime worktrees |
 | **Out of scope** | Cloud routines, desktop scheduled-task mutations, session `/loop` crons, live-session dashboards |
 
-## 4. Coverage gaps that still matter
+## 4. Completion gaps
 
-1. A guided sandbox safety editor beyond generic JSON.
-2. Nested ancestor-scope resolution and remediation actions for detected drift.
-3. External-import approval state and effective-memory assembly.
-4. A final responsive regression pass.
+None remain for the configuration-management boundary. The guided sandbox editor, scope-accurate
+drift remediation, approval-aware effective memory, and final responsive regression now ship.
 
 Everything else in [`future-scope.md`](future-scope.md) is optional expansion or deliberately
 blocked by Claude Code behavior.

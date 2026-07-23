@@ -44,11 +44,10 @@ are historical records, not current build status.
 - Never mutate third-party plugin caches in place.
 - Never start configured subprocesses merely to inspect them.
 
-## Remaining work
+## Completion status
 
-The configuration-management product is complete, with one focused follow-up:
-
-1. A final responsive regression pass.
+The configuration-management product has no remaining completion blockers. Optional product
+expansion is listed below and in [`future-scope.md`](future-scope.md).
 
 Reviewed owned copies now cover file-backed plugin skills, file-backed commands, and manifest-inline
 commands. Every screen is production-lazy-loaded; the minified entry chunk is 275.42 kB rather than
@@ -60,6 +59,9 @@ closed as an incorrect model: current Claude Code only loads project settings fr
 Memory now assembles an ordered, directory-specific effective view with exclusions, conditional
 rules, comment/frontmatter processing, the auto-memory startup cut, and read-only external-import
 approval state from `~/.claude.json`.
+The final responsive pass covered all 19 screens, representative detail panels, all creation
+dialogs, and the narrow table contracts. Phone-width grids now reserve full 44 px state/action
+targets so invisible hit areas cannot collide with adjacent content.
 
 Analytics, transcript mining, AI curation, light theme, sync, and a command palette are optional
 expansion. Policy UI, direct `~/.claude.json` writes, live-session dashboards, cloud routines,

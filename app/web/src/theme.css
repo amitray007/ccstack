@@ -706,6 +706,92 @@ button:disabled {
 }
 
 /*
+ * At phone widths every compact row reserves the full 44px touch target inside its grid cell.
+ * Without this pass, the visual icon stayed centered in a 20–36px column while its invisible
+ * target overlapped the neighboring state or description column.
+ */
+@media (max-width: 700px) {
+  .command-grid {
+    grid-template-columns: 44px minmax(0, 1fr) 44px 44px;
+  }
+
+  .workflow-grid {
+    grid-template-columns: 44px minmax(0, 1fr) 88px 44px;
+  }
+
+  .workflow-phases-column {
+    display: none;
+  }
+
+  .mcp-grid {
+    grid-template-columns: 44px 44px minmax(0, 1fr) 112px 44px;
+  }
+
+  .mcp-transport-column,
+  .mcp-connection-column {
+    display: none;
+  }
+
+  .lsp-grid {
+    grid-template-columns: 44px 44px minmax(0, 1fr) 120px 44px;
+  }
+
+  .lsp-binary-column,
+  .lsp-plugin-column {
+    display: none;
+  }
+
+  .monitor-grid,
+  .channel-grid {
+    grid-template-columns: 44px 44px minmax(0, 1fr) 140px 44px;
+  }
+
+  .monitor-plugin-column,
+  .channel-plugin-column {
+    display: none;
+  }
+
+  .plugin-grid {
+    grid-template-columns: 44px minmax(0, 1fr) 92px 44px;
+  }
+
+  .plugin-version-column,
+  .plugin-install-column {
+    display: none;
+  }
+}
+
+@media (max-width: 460px) {
+  .lsp-grid,
+  .monitor-grid,
+  .channel-grid {
+    grid-template-columns: 44px 44px minmax(0, 1fr) 44px;
+  }
+
+  .lsp-languages-column,
+  .monitor-trigger-column,
+  .channel-readiness-column {
+    display: none;
+  }
+
+  .mcp-grid {
+    grid-template-columns: 44px 44px minmax(0, 1fr) 44px;
+  }
+
+  .mcp-access-column {
+    display: none;
+  }
+
+  .plugin-grid {
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+  }
+
+  .plugin-state-column {
+    display: none;
+  }
+}
+
+/*
  * Retina hairlines — DESIGN.md ("Linear-verified refinements"): structural separators are
  * 1px, but 0.5px on 2x displays. On a retina screen a 1px CSS border renders as two device
  * pixels and reads noticeably heavier than the reference design; 0.5px is the hairline the

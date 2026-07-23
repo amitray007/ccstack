@@ -42,13 +42,12 @@ edit.
 | Marketplaces | Declaration/registry inventory, drift findings, reviewed declaration CRUD | Runtime register/update/unregister actions still belong to the Claude CLI |
 | Worktrees | Runtime inventory, `.worktreeinclude`, settings, diagnostics, reviewed config changes | Runtime worktree create/remove is intentionally left to Git/Claude |
 
-## Important follow-up work
+## Completion status
 
-One completion gap remains:
-
-1. **Run the final responsive regression pass.** Every screen now loads as a separate production
-   chunk and the shell uses one scoped count summary; the remaining work is visual regression
-   across the complete surface set.
+No configuration-management completion blockers remain. The final responsive regression covered
+all 19 screens, representative resized detail panels, and every creation dialog. Narrow row grids
+now reserve their complete 44 px touch targets instead of letting invisible hit areas overlap
+neighboring state or description columns.
 
 Analytics, transcript mining, AI curation, light theme, multi-machine sync, and a command palette
 remain optional product expansion rather than completion blockers.
@@ -81,3 +80,8 @@ section in each `docs/knowledge/` page, and the current source tree are authorit
   unsandboxed-retry permission checkpoint. No Global change was applied.
 - Live Global and disposable-project inspection verified effective-memory assembly, nested-directory
   selection, ordered provenance, conditional-rule separation, and read-only approval reporting.
+- Live 1206×937 browser inspection found no document or main-pane horizontal overflow on any of the
+  19 screens. Skills, Plugins, Commands, Agents, MCP, and LSP detail panels held a 646 px main pane
+  beside a 320 px panel without overflow. All 15 creation dialogs stayed inside the viewport with
+  matched scroll/client widths. The 700 px and 460 px row contracts were statically audited and
+  corrected to reserve 44 px touch columns.
