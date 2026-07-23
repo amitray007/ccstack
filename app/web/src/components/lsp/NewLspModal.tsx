@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowLeft, Cable, Check, Plus } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Cable, Check, ChevronDown, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { scopeProjectDir, useAppScope } from "../../contexts/ScopeContext";
 import { useModalFocus } from "../../hooks/useModalFocus";
@@ -158,11 +158,15 @@ export function NewLspModal({ open, onClose }: { open: boolean; onClose: () => v
           <div className="mt-4 grid grid-cols-2 gap-3 max-[520px]:grid-cols-1">
             <div>
               <FieldLabel htmlFor="new-lsp-diagnostics">Diagnostics</FieldLabel>
-              <select id="new-lsp-diagnostics" value={diagnostics} onChange={(event) => setDiagnostics(event.target.value as "on" | "off")}
-                className="touch-control h-9 w-full rounded-control border border-border bg-bg-app px-2.5 text-ui text-text focus:border-border-strong focus:outline-none">
-                <option value="on">Inject into Claude context</option>
-                <option value="off">Navigation only</option>
-              </select>
+              <div className="relative">
+                <select id="new-lsp-diagnostics" value={diagnostics} onChange={(event) => setDiagnostics(event.target.value as "on" | "off")}
+                  className="touch-control h-9 w-full appearance-none rounded-control border border-border bg-bg-app pl-2.5 pr-9 text-ui text-text focus:border-border-strong focus:outline-none">
+                  <option value="on">Inject into Claude context</option>
+                  <option value="off">Navigation only</option>
+                </select>
+                <ChevronDown aria-hidden="true" size={14}
+                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-faint" />
+              </div>
             </div>
             <label className="flex min-h-9 items-center gap-2 self-end rounded-control border border-border-subtle bg-bg-app px-3 text-xs text-text-muted">
               <input type="checkbox" checked={restartOnCrash} onChange={(event) => setRestartOnCrash(event.target.checked)} />
