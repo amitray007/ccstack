@@ -71,6 +71,20 @@ describe("MCP read model", () => {
     expect(matches.filter((server) => !server.effective).every((server) => server.shadowedBy?.kind === "local")).toBe(true);
   });
 
+  test("flags fields that belong to a different transport schema", () => {
+    writeJSON(claudeJsonPath, {
+      mcpServers: {
+        stdioWithHeaders: { command: "server", headers: { Authorization: "${TOKEN}" } },
+        remoteWithEnv: { type: "http", url: "https://example.test", env: { TOKEN: "${TOKEN}" } },
+      },
+    });
+    const result = inventory();
+    const stdio = result.servers.find((server) => server.name === "stdioWithHeaders")!;
+    const remote = result.servers.find((server) => server.name === "remoteWithEnv")!;
+    expect(stdio.diagnostics.some((entry) => entry.code === "incompatible-headers")).toBe(true);
+    expect(remote.diagnostics.some((entry) => entry.code === "incompatible-env")).toBe(true);
+  });
+
   test("keeps approved, rejected, pending, and not-gated access distinct", () => {
     writeJSON(claudeJsonPath, {
       mcpServers: { global: { command: "global" } },

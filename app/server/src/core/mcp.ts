@@ -266,10 +266,22 @@ function endpointLabel(raw: RawObject, transport: McpTransport): string {
 
 function diagnosticsFor(raw: RawObject, transport: McpTransport, secrets: string[], missing: string[]): McpDiagnostic[] {
   const diagnostics: McpDiagnostic[] = [];
+  const remote = transport === "http" || transport === "sse" || transport === "ws";
   if (transport === "unknown") diagnostics.push({ severity: "error", code: "unsupported-transport", message: "This server uses an unsupported transport type.", field: "type" });
   if (transport === "stdio" && typeof raw.command !== "string") diagnostics.push({ severity: "error", code: "missing-command", message: "A stdio server requires a command.", field: "command" });
-  if ((transport === "http" || transport === "sse" || transport === "ws") && typeof raw.url !== "string") diagnostics.push({ severity: "error", code: "missing-url", message: "A remote server requires a URL.", field: "url" });
-  if ((transport === "http" || transport === "sse" || transport === "ws") && raw.url === "") diagnostics.push({ severity: "warning", code: "not-configured", message: "The URL is empty, so Claude treats this server as not configured.", field: "url" });
+  if (remote && typeof raw.url !== "string") diagnostics.push({ severity: "error", code: "missing-url", message: "A remote server requires a URL.", field: "url" });
+  if (remote && raw.url === "") diagnostics.push({ severity: "warning", code: "not-configured", message: "The URL is empty, so Claude treats this server as not configured.", field: "url" });
+  if (remote && raw.env !== undefined) diagnostics.push({ severity: "warning", code: "incompatible-env", message: "The env field belongs to stdio servers and is not part of the remote transport schema.", field: "env" });
+  if (transport === "stdio") {
+    for (const field of ["url", "headers", "headersHelper", "oauth"] as const) {
+      if (raw[field] !== undefined) diagnostics.push({
+        severity: "warning",
+        code: `incompatible-${field}`,
+        message: `${field} belongs to remote MCP transports and is not part of the stdio schema.`,
+        field,
+      });
+    }
+  }
   if (transport === "sse") diagnostics.push({ severity: "info", code: "deprecated-sse", message: "SSE is supported but deprecated; prefer HTTP for new servers." });
   if (secrets.length > 0) diagnostics.push({ severity: "warning", code: "hardcoded-credential", message: `Literal credentials may be present in ${secrets.join(", ")}. Use environment references instead.` });
   if (missing.length > 0) diagnostics.push({ severity: "warning", code: "missing-environment", message: `Environment variables are not currently set: ${missing.join(", ")}.` });

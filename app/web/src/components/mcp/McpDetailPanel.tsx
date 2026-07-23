@@ -1,4 +1,4 @@
-import { Copy, PencilLine, Trash2, X } from "lucide-react";
+import { Ban, CheckCircle2, ChevronRight, Clock3, Copy, PencilLine, Trash2, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type {
@@ -69,6 +69,10 @@ export function McpDetailPanel({ item, onClose }: { item: McpServerListItem; onC
   const [message, setMessage] = useState<{ text: string; danger?: boolean } | null>(null);
   const projectOwned = item.source.kind === "project" && Boolean(projectDir);
   const canEditDefinition = projectOwned && definition.type !== "unknown" && definition.type !== "connector";
+  const isStdio = definition.type === "stdio";
+  const isRemote = definition.type === "http" || definition.type === "sse" || definition.type === "ws";
+  const environmentSecretFields = item.hardcodedSecretFields.filter((field) => field.startsWith("env."));
+  const authenticationSecretFields = item.hardcodedSecretFields.filter((field) => field.startsWith("headers.") || field.startsWith("oauth."));
 
   useEffect(() => {
     setMode("details");
@@ -162,7 +166,7 @@ export function McpDetailPanel({ item, onClose }: { item: McpServerListItem; onC
 
         {projectOwned ? <Section title="Access">
           <p className="mb-2.5 text-xs leading-5 text-text-faint">Choose whether this shared project server is trusted on this machine. The choice is stored in the project’s private settings file.</p>
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-3 gap-2">
             {([
               ["approved", "Approve"],
               ["rejected", "Reject"],
@@ -170,10 +174,11 @@ export function McpDetailPanel({ item, onClose }: { item: McpServerListItem; onC
             ] as const).map(([state, label]) => <button key={state} type="button" disabled={busy}
               aria-pressed={item.access === state}
               onClick={() => void beginReview({ action: "access", name: item.name, state }, "details")}
-              className={`touch-control rounded-control border px-2 text-xs active:scale-[0.97] disabled:opacity-50 ${
+              className={`touch-control flex h-10 items-center justify-center gap-1.5 rounded-control border px-2 text-xs font-medium transition-transform duration-150 active:scale-[0.97] disabled:opacity-50 ${
                 item.access === state ? "border-text-faint bg-bg-active text-text" : "border-border text-text-muted hover:bg-bg-hover"
               }`}>
-              {label}
+              {state === "approved" ? <CheckCircle2 size={14} /> : state === "rejected" ? <Ban size={14} /> : <Clock3 size={14} />}
+              <span>{label}</span>
             </button>)}
           </div>
         </Section> : null}
@@ -181,13 +186,19 @@ export function McpDetailPanel({ item, onClose }: { item: McpServerListItem; onC
         <Section title="Actions">
           {projectOwned ? <div className="space-y-2">
             <button type="button" disabled={!canEditDefinition || busy} onClick={() => setMode("edit")}
-              className="touch-control flex w-full items-center gap-2 rounded-control border border-border px-3 text-left text-xs text-text-muted hover:bg-bg-hover active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40">
-              <PencilLine size={14} /><span className="min-w-0 flex-1">Edit configuration</span><span className="text-[11px] text-text-faint">review first</span>
+              className="touch-control flex min-h-12 w-full items-center gap-3 rounded-control border border-border px-3.5 py-2 text-left text-xs text-text-muted transition-transform duration-150 hover:bg-bg-hover active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-bg-active text-text-muted"><PencilLine size={14} /></span>
+              <span className="min-w-0 flex-1"><span className="block font-medium text-text">Edit configuration</span>
+                <span className="mt-0.5 block text-[11px] leading-4 text-text-faint">Command, endpoint, timeout, and load behavior</span></span>
+              <ChevronRight size={14} className="shrink-0 text-text-faint" />
             </button>
             <button type="button" disabled={busy}
               onClick={() => void beginReview({ action: "delete", name: item.name }, "details")}
-              className="touch-control flex w-full items-center gap-2 rounded-control border border-danger/30 px-3 text-left text-xs text-danger hover:bg-danger/5 active:scale-[0.99] disabled:opacity-50">
-              <Trash2 size={14} /><span className="flex-1">Remove project server</span>
+              className="touch-control flex min-h-12 w-full items-center gap-3 rounded-control border border-danger/30 px-3.5 py-2 text-left text-xs text-danger transition-transform duration-150 hover:bg-danger/5 active:scale-[0.99] disabled:opacity-50">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-danger/5"><Trash2 size={14} /></span>
+              <span className="min-w-0 flex-1"><span className="block font-medium">Remove project server</span>
+                <span className="mt-0.5 block text-[11px] leading-4 text-danger/70">Review the complete removal before applying</span></span>
+              <ChevronRight size={14} className="shrink-0 opacity-60" />
             </button>
           </div> : <p className="text-xs leading-5 text-text-faint">{sourceActionCopy(item)}</p>}
         </Section>
@@ -203,23 +214,24 @@ export function McpDetailPanel({ item, onClose }: { item: McpServerListItem; onC
           {definition.args?.length ? <KeyValue label="Arguments" value={definition.args.join(" ")} mono /> : null}
           {definition.url !== undefined ? <KeyValue label="URL" value={definition.url || "Not configured"} mono /> : null}
           {definition.timeout !== undefined ? <KeyValue label="Timeout" value={`${definition.timeout} ms`} /> : null}
-          <KeyValue label="Always load" value={definition.alwaysLoad === true ? "Yes" : definition.alwaysLoad === false ? "No" : "Default"} />
-          {definition.headersHelper ? <KeyValue label="Headers helper" value="Configured · command hidden" /> : null}
+          {isStdio || isRemote ? <KeyValue label="Always load" value={definition.alwaysLoad === true ? "Yes" : definition.alwaysLoad === false ? "No" : "Default"} /> : null}
+          {isRemote && definition.headersHelper ? <KeyValue label="Headers helper" value="Configured · command hidden" /> : null}
           {definition.unknownFields.length ? <KeyValue label="Other fields" value={definition.unknownFields.join(", ")} mono /> : null}
         </Section>
 
-        <Section title="Authentication">
+        {isRemote ? <Section title="Authentication">
           <KeyValue label="State" value={authLabel(item)} />
           {definition.oauthFields?.length ? <KeyValue label="OAuth fields" value={definition.oauthFields.join(", ")} mono /> : null}
-          {item.hardcodedSecretFields.length ? <div className="mt-2 rounded-control border border-warn/30 bg-warn/5 px-3 py-2 text-xs leading-5 text-warn">Possible literal credentials: {item.hardcodedSecretFields.join(", ")}. Values are hidden from this UI.</div> : null}
-        </Section>
+          {authenticationSecretFields.length ? <div className="mt-2 rounded-control border border-warn/30 bg-warn/5 px-3 py-2 text-xs leading-5 text-warn">Possible literal credentials: {authenticationSecretFields.join(", ")}. Values are hidden from this UI.</div> : null}
+        </Section> : null}
 
-        <Section title="Environment">
+        {isStdio ? <Section title="Environment">
           <FieldRows entries={definition.env} empty="No environment entries declared." />
-        </Section>
-        <Section title="Headers">
+          {environmentSecretFields.length ? <div className="mt-2 rounded-control border border-warn/30 bg-warn/5 px-3 py-2 text-xs leading-5 text-warn">Possible literal credentials: {environmentSecretFields.join(", ")}. Values are hidden from this UI.</div> : null}
+        </Section> : null}
+        {isRemote ? <Section title="Headers">
           <FieldRows entries={definition.headers} empty="No static headers declared." />
-        </Section>
+        </Section> : null}
 
         {item.diagnostics.length ? <Section title="Diagnostics">
           <div className="space-y-2">{item.diagnostics.map((diagnostic, index) => <div key={`${diagnostic.code}:${index}`}
