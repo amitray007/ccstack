@@ -1,8 +1,18 @@
-import { Copy, X } from "lucide-react";
-import type { ReactNode } from "react";
-import type { McpServerListItem, RedactedEntry } from "../../lib/mcp-api";
+import { Copy, PencilLine, Trash2, X } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import type {
+  McpOperationPreview,
+  McpProjectOperation,
+  McpServerListItem,
+  RedactedEntry,
+} from "../../lib/mcp-api";
+import { applyMcpOperation, previewMcpOperation } from "../../lib/mcp-api";
 import { usePanelWidth, shouldFullscreenPanel, shouldOverlayPanel } from "../../hooks/usePanelWidth";
+import { scopeProjectDir, useAppScope } from "../../contexts/ScopeContext";
 import { PanelSash } from "../skills/PanelSash";
+import { McpEditorForm } from "./McpEditorForm";
+import { McpOperationReview } from "./McpOperationReview";
 
 function accessLabel(item: McpServerListItem) {
   if (item.access === "approved") return "Approved";
@@ -50,6 +60,58 @@ export function McpDetailPanel({ item, onClose }: { item: McpServerListItem; onC
   const overlay = shouldOverlayPanel(panel.viewportWidth, panel.width);
   const fullscreen = shouldFullscreenPanel(panel.viewportWidth);
   const definition = item.safeDefinition;
+  const { scope } = useAppScope();
+  const projectDir = scopeProjectDir(scope);
+  const queryClient = useQueryClient();
+  const [mode, setMode] = useState<"details" | "edit" | "review">("details");
+  const [review, setReview] = useState<{ operation: McpProjectOperation; preview: McpOperationPreview; returnMode: "details" | "edit" } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ text: string; danger?: boolean } | null>(null);
+  const projectOwned = item.source.kind === "project" && Boolean(projectDir);
+  const canEditDefinition = projectOwned && definition.type !== "unknown" && definition.type !== "connector";
+
+  useEffect(() => {
+    setMode("details");
+    setReview(null);
+    setMessage(null);
+  }, [item.id]);
+
+  const beginReview = async (operation: McpProjectOperation, returnMode: "details" | "edit") => {
+    if (!projectDir) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const preview = await previewMcpOperation(projectDir, operation);
+      setReview({ operation, preview, returnMode });
+      setMode("review");
+    } catch (error) {
+      setMessage({ text: error instanceof Error ? error.message : "Could not review this MCP change.", danger: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const applyReview = async () => {
+    if (!projectDir || !review) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      await applyMcpOperation(projectDir, review.operation, review.preview.fingerprint);
+      await queryClient.invalidateQueries({ queryKey: ["mcp"] });
+      if (review.operation.action === "delete") {
+        onClose();
+        return;
+      }
+      setReview(null);
+      setMode("details");
+      setMessage({ text: "MCP configuration updated. Start a new Claude session to use it." });
+    } catch (error) {
+      setMessage({ text: error instanceof Error ? error.message : "Could not apply this MCP change.", danger: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return <div className={overlay ? "fixed inset-y-0 right-0 z-[var(--z-dialog)] flex min-h-0 max-w-full bg-bg-app" : "col-start-3 row-span-2 row-start-1 flex min-h-0"}
     style={{ width: fullscreen ? "100vw" : panel.width }}>
     {fullscreen ? null : <PanelSash value={panel.width} min={panel.MIN_WIDTH} max={panel.MAX_WIDTH}
@@ -68,7 +130,17 @@ export function McpDetailPanel({ item, onClose }: { item: McpServerListItem; onC
           <span className="flex h-7 w-7 items-center justify-center rounded-control text-text-faint group-hover:bg-bg-hover group-hover:text-text group-focus-visible:ring-2 group-focus-visible:ring-focus"><X size={14} /></span>
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      {message ? <div role={message.danger ? "alert" : "status"}
+        className={`border-b px-4 py-2.5 text-xs leading-5 ${message.danger ? "border-danger/30 bg-danger/5 text-danger" : "border-ok/20 bg-ok/5 text-ok"}`}>
+        {message.text}
+      </div> : null}
+      {mode === "edit" ? <McpEditorForm item={item}
+        draft={review?.operation.action === "edit" ? review.operation.definition : undefined}
+        busy={busy} onCancel={() => { setReview(null); setMode("details"); }}
+        onReview={(operation) => void beginReview(operation, "edit")} />
+        : mode === "review" && review ? <McpOperationReview preview={review.preview} busy={busy}
+          onBack={() => setMode(review.returnMode)} onApply={() => void applyReview()} />
+          : <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="border-b border-border-subtle bg-bg-raised px-4 py-3">
           <div className="flex min-w-0 items-start gap-3">
             <div className="min-w-0 flex-1">
@@ -86,6 +158,38 @@ export function McpDetailPanel({ item, onClose }: { item: McpServerListItem; onC
           {item.shadowedBy ? <KeyValue label="Winning source" value={item.shadowedBy.label} /> : null}
           <KeyValue label="Effect" value={item.effectTiming === "reload-plugins" ? "/reload-plugins" : "New Claude session"} />
           {item.approvalOpinions.map((opinion) => <KeyValue key={`${opinion.source}:${opinion.state}`} label="Approval source" value={`${opinion.source} · ${opinion.state}`} />)}
+        </Section>
+
+        {projectOwned ? <Section title="Access">
+          <p className="mb-2.5 text-xs leading-5 text-text-faint">Choose whether this shared project server is trusted on this machine. The choice is stored in the project’s private settings file.</p>
+          <div className="grid grid-cols-3 gap-1.5">
+            {([
+              ["approved", "Approve"],
+              ["rejected", "Reject"],
+              ["pending", "Ask"],
+            ] as const).map(([state, label]) => <button key={state} type="button" disabled={busy}
+              aria-pressed={item.access === state}
+              onClick={() => void beginReview({ action: "access", name: item.name, state }, "details")}
+              className={`touch-control rounded-control border px-2 text-xs active:scale-[0.97] disabled:opacity-50 ${
+                item.access === state ? "border-text-faint bg-bg-active text-text" : "border-border text-text-muted hover:bg-bg-hover"
+              }`}>
+              {label}
+            </button>)}
+          </div>
+        </Section> : null}
+
+        <Section title="Actions">
+          {projectOwned ? <div className="space-y-2">
+            <button type="button" disabled={!canEditDefinition || busy} onClick={() => setMode("edit")}
+              className="touch-control flex w-full items-center gap-2 rounded-control border border-border px-3 text-left text-xs text-text-muted hover:bg-bg-hover active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40">
+              <PencilLine size={14} /><span className="min-w-0 flex-1">Edit configuration</span><span className="text-[11px] text-text-faint">review first</span>
+            </button>
+            <button type="button" disabled={busy}
+              onClick={() => void beginReview({ action: "delete", name: item.name }, "details")}
+              className="touch-control flex w-full items-center gap-2 rounded-control border border-danger/30 px-3 text-left text-xs text-danger hover:bg-danger/5 active:scale-[0.99] disabled:opacity-50">
+              <Trash2 size={14} /><span className="flex-1">Remove project server</span>
+            </button>
+          </div> : <p className="text-xs leading-5 text-text-faint">{sourceActionCopy(item)}</p>}
         </Section>
 
         <Section title="Connection">
@@ -132,12 +236,28 @@ export function McpDetailPanel({ item, onClose }: { item: McpServerListItem; onC
             <button type="button" aria-label="Copy source path" onClick={() => void navigator.clipboard?.writeText(item.source.path!)} className="touch-overlay-target shrink-0 text-text-faint hover:text-text"><Copy size={13} /></button>
           </div> : null}
         </Section>
-      </div>
+      </div>}
       <div className="flex h-[30px] flex-none items-center gap-2.5 border-t border-border-subtle px-4 text-xs text-text-faint">
         <span className={`h-1.5 w-1.5 rounded-full ${item.resolution === "invalid" ? "bg-danger" : item.resolution === "effective" ? "bg-ok" : "bg-warn"}`} />
-        <span className="shrink-0 whitespace-nowrap">read-only inventory</span>
+        <span className="shrink-0 whitespace-nowrap">{projectOwned ? mode === "review" ? "reviewing change" : "project configuration" : "read-only inventory"}</span>
         <span className="ml-auto truncate">{item.effectTiming === "reload-plugins" ? "/reload-plugins" : "new session"}</span>
       </div>
     </aside>
   </div>;
+}
+
+function sourceActionCopy(item: McpServerListItem): string {
+  if (item.source.kind === "local" || item.source.kind === "user") {
+    return "Claude owns this definition in ~/.claude.json. Safe web controls must route add, replace, and remove through the Claude CLI instead of editing that file directly.";
+  }
+  if (item.source.kind === "plugin") {
+    return "This definition belongs to a plugin installation. Manage its plugin or create a project-owned replacement; ccstack will not edit the plugin cache in place.";
+  }
+  if (item.source.kind === "connector") {
+    return "Connector authentication and removal are owned by Claude.ai. This inventory can describe the connector but cannot safely rewrite its account state.";
+  }
+  if (item.source.kind === "managed") {
+    return "Organization policy owns this server. Managed MCP definitions are intentionally read-only here.";
+  }
+  return "This MCP definition is read-only in the current scope.";
 }

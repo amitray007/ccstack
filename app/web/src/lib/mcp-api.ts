@@ -67,6 +67,31 @@ export interface McpInventory {
   staleConfigPath?: string;
 }
 
+export interface EditableMcpDefinition {
+  type: "stdio" | "http" | "sse" | "ws";
+  command?: string;
+  args?: string[];
+  url?: string;
+  timeout?: number | null;
+  alwaysLoad?: boolean | null;
+}
+
+export type McpProjectOperation =
+  | { action: "edit"; name: string; definition: EditableMcpDefinition }
+  | { action: "create"; name: string; definition: EditableMcpDefinition }
+  | { action: "delete"; name: string }
+  | { action: "access"; name: string; state: "approved" | "rejected" | "pending" };
+
+export interface McpOperationPreview {
+  fingerprint: string;
+  summary: string;
+  changes: string[];
+  warnings: string[];
+  effect: "new-session";
+}
+
+export type McpApplyResult = { status: "applied"; changedFiles: string[] } | { status: "no-op" };
+
 function withQuery(path: string, params: Record<string, string | undefined>) {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) if (value) query.set(key, value);
@@ -81,4 +106,31 @@ export async function fetchMcpInventory(opts: { projectDir?: string; view?: "pro
     throw new Error(body.error ?? `Could not load MCP servers (${response.status}).`);
   }
   return await response.json() as McpInventory;
+}
+
+async function operationRequest<T>(
+  endpoint: "preview" | "apply",
+  projectDir: string,
+  body: unknown,
+): Promise<T> {
+  const response = await fetch(withQuery(`/api/mcp/project/operations/${endpoint}`, { projectDir }), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const result = await response.json().catch(() => ({})) as T & { error?: string };
+  if (!response.ok) throw new Error(result.error ?? `Could not ${endpoint} MCP change.`);
+  return result;
+}
+
+export function previewMcpOperation(projectDir: string, operation: McpProjectOperation): Promise<McpOperationPreview> {
+  return operationRequest("preview", projectDir, operation);
+}
+
+export function applyMcpOperation(
+  projectDir: string,
+  operation: McpProjectOperation,
+  fingerprint: string,
+): Promise<McpApplyResult> {
+  return operationRequest("apply", projectDir, { operation, fingerprint });
 }

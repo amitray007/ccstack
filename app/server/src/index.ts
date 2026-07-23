@@ -76,6 +76,11 @@ import {
 } from "./core/plugin-operations";
 import { listCatalogPlugins, type CatalogPluginItem } from "./core/plugin-catalog";
 import { listMcpServers, type McpPluginInput } from "./core/mcp";
+import {
+  applyMcpProjectOperation,
+  parseMcpProjectOperation,
+  planMcpProjectOperation,
+} from "./core/mcp-mutations";
 
 export interface ServerOptions {
   port: number;
@@ -236,6 +241,37 @@ export function createApp(opts: ServerOptions) {
       ? inventory.servers.filter((server) => server.source.kind === "local" || server.source.kind === "project" || server.source.kind === "plugin")
       : inventory.servers.filter((server) => server.source.kind === "user" || server.source.kind === "plugin" || server.source.kind === "connector" || server.source.kind === "managed");
     return c.json({ ...inventory, servers });
+  });
+
+  app.post("/api/mcp/project/operations/preview", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    if (!projectDir) return c.json({ error: "MCP project operations require ?projectDir=" }, 400);
+    try {
+      const operation = parseMcpProjectOperation(await c.req.json().catch(() => undefined));
+      return c.json(planMcpProjectOperation(projectDir, operation).preview);
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Could not preview MCP change." }, 400);
+    }
+  });
+
+  app.post("/api/mcp/project/operations/apply", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    if (!projectDir) return c.json({ error: "MCP project operations require ?projectDir=" }, 400);
+    const body = await c.req.json().catch(() => undefined);
+    if (typeof body !== "object" || body === null || !("operation" in body) || !("fingerprint" in body)
+      || typeof body.fingerprint !== "string") {
+      return c.json({ error: "operation and fingerprint are required" }, 400);
+    }
+    try {
+      const operation = parseMcpProjectOperation(body.operation);
+      const result = applyMcpProjectOperation(projectDir, operation, body.fingerprint);
+      if (result.status === "conflict") {
+        return c.json({ status: "conflict" as const, error: "The target file changed after review. Reload and try again." }, 409);
+      }
+      return c.json(result);
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Could not apply MCP change." }, 400);
+    }
   });
 
   // R1u-b — content peek only (design-guidelines.md's "Content peek" panel section, NOT the
