@@ -181,21 +181,26 @@ export function LspDetailPanel({ item, onToggle, onNavigate, onClose }: {
         </Section>
 
         <Section title="Source">
+          {item.authoredByCcstack ? <div className="mb-3 rounded-control border border-ok/20 bg-ok/5 px-3 py-2 text-[11px] leading-4 text-text-muted">
+            Authored by ccstack. The editable source is kept separately from Claude’s derived installation cache.
+          </div> : null}
           <KeyValue label="Definition" value={sourceKindLabel(item.sourceKind)} />
-          <KeyValue label="Writable" value="No · plugin installation cache" />
-          {[item.sourcePath, item.installPath].map((path, index) => <div key={path}
+          <KeyValue label="Writable" value={item.authoredByCcstack ? "Yes · authored source" : "No · plugin installation cache"} />
+          {[...(item.authoredSourcePath ? [item.authoredSourcePath] : []), item.sourcePath, item.installPath].map((path, index) => <div key={path}
             className="mt-2 flex items-start gap-2 rounded-control border border-border-subtle px-2.5 py-2">
             <span className="min-w-0 flex-1 break-all font-mono text-[11px] leading-4 text-text-faint">{path}</span>
-            <button type="button" aria-label={`Copy ${index === 0 ? "definition" : "install"} path`}
+            <button type="button" aria-label={`Copy ${item.authoredSourcePath && index === 0 ? "authored source" : index === (item.authoredSourcePath ? 1 : 0) ? "definition" : "install"} path`}
               onClick={() => void navigator.clipboard?.writeText(path)}
               className="touch-overlay-target shrink-0 text-text-faint hover:text-text"><Copy size={13} /></button>
           </div>)}
-          <p className="mt-2 text-[11px] leading-4 text-text-faint">Editing cached plugin files would be overwritten by an update. Author or update the plugin instead.</p>
+          <p className="mt-2 text-[11px] leading-4 text-text-faint">{item.authoredByCcstack
+            ? "Claude still loads the installed cache. A future edit flow will refresh that cache after changing the authored source."
+            : "Editing cached plugin files would be overwritten by an update. Author or update the plugin instead."}</p>
         </Section>
       </div>
       <div className="flex h-[30px] flex-none items-center gap-2.5 border-t border-border-subtle px-4 text-xs text-text-faint">
         <span className={`h-1.5 w-1.5 rounded-full ${statusTone}`} />
-        <span className="shrink-0 whitespace-nowrap">plugin-owned definition</span>
+        <span className="shrink-0 whitespace-nowrap">{item.authoredByCcstack ? "ccstack-authored plugin" : "plugin-owned definition"}</span>
         <span className="ml-auto truncate">new session</span>
       </div>
     </aside>

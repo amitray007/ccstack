@@ -71,7 +71,10 @@ export function LspRow({ item, selected, focused, onSelect, onFocus, onToggle, r
       </Popover>
     </span>
     <span className="lsp-primary-column flex min-w-0 flex-col overflow-hidden py-0.5">
-      <span className="min-w-0 text-ui font-medium text-text"><MiddleTruncate value={item.name} max={54} className="min-w-0 overflow-hidden text-ellipsis" /></span>
+      <span className="flex min-w-0 items-center gap-1.5 text-ui font-medium text-text">
+        <MiddleTruncate value={item.name} max={54} className="min-w-0 overflow-hidden text-ellipsis" />
+        {item.authoredByCcstack ? <span className="shrink-0 rounded border border-border px-1.5 py-0.5 text-[9px] font-normal uppercase tracking-wide text-text-faint">Custom</span> : null}
+      </span>
       <span className="block min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-mono text-[11px] leading-4 text-text-faint" title={commandLabel(item)}>{commandLabel(item)}</span>
       <span className="lsp-compact-meta hidden text-[11px] text-text-faint">{coverageLabel(item)}</span>
     </span>

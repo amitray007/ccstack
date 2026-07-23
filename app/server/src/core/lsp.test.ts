@@ -24,6 +24,7 @@ function fixture(input: {
   installScope?: "user" | "project" | "local" | "managed";
   projectDir?: string;
   pluginName?: string;
+  manifestMetadata?: Record<string, unknown>;
 }) {
   const root = mkdtempSync(join(tmpdir(), "ccstack-lsp-"));
   roots.push(root);
@@ -34,7 +35,7 @@ function fixture(input: {
   const installPath = join(userDir, "plugins", "cache", marketplace, pluginName, "1.0.0");
   const marketplacePath = join(userDir, "plugins", "marketplaces", marketplace);
   mkdirSync(join(installPath, ".claude-plugin"), { recursive: true });
-  const manifest: Record<string, unknown> = { name: pluginName };
+  const manifest: Record<string, unknown> = { name: pluginName, ...input.manifestMetadata };
   if (input.manifestServers !== undefined) manifest.lspServers = input.manifestServers;
   writeJSON(join(installPath, ".claude-plugin", "plugin.json"), manifest);
   if (input.lspFile !== undefined) writeJSON(join(installPath, ".lsp.json"), input.lspFile);
@@ -249,6 +250,36 @@ describe("listLspServers", () => {
       ignoredCount: 5,
       neverPlugins: ["typescript-lsp@claude-plugins-official"],
       readOnly: true,
+    });
+  });
+
+  test("identifies ccstack-authored source separately from Claude's install cache", () => {
+    const context = fixture({
+      manifestServers: "./.lsp.json",
+      manifestMetadata: {
+        ccstack: {
+          kind: "custom-lsp",
+          schemaVersion: 1,
+          sourceRoot: "/fixture/authored/ccstack-lsp-demo",
+        },
+      },
+      lspFile: {
+        demo: {
+          command: "demo-lsp",
+          extensionToLanguage: { ".demo": "demo" },
+        },
+      },
+    });
+
+    const inventory = listLspServers({
+      userDir: context.userDir,
+      plugins: context.plugins,
+      pathEnv: "",
+    });
+
+    expect(inventory.servers[0]).toMatchObject({
+      authoredByCcstack: true,
+      authoredSourcePath: "/fixture/authored/ccstack-lsp-demo",
     });
   });
 });

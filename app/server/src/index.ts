@@ -51,7 +51,7 @@ import {
 } from "./core/skill-crud";
 import type { Diff } from "./core/diff";
 import { tolerantParseJSON } from "./core/jsonc-edit";
-import { computeFileDiff } from "./core/dry-run";
+import { applyDiff, computeFileDiff } from "./core/dry-run";
 import {
   applyPluginSkillShadowPlan,
   computePluginSkillShadowPlan,
@@ -95,6 +95,13 @@ import {
   type McpCliOperationRunner,
 } from "./core/mcp-cli-operations";
 import { listLspServers } from "./core/lsp";
+import {
+  planCustomLsp,
+  runClaudeCustomLspInstall,
+  type CustomLspInstallRunner,
+  type CustomLspOperation,
+  type ReviewedCustomLspOperation,
+} from "./core/custom-lsp";
 
 export interface ServerOptions {
   port: number;
@@ -107,6 +114,8 @@ export interface ServerOptions {
   runPluginOperation?: PluginOperationRunner;
   /** Test seam for Claude-owned User and Local MCP mutations. */
   runMcpOperation?: McpCliOperationRunner;
+  /** Test seam for validating, registering, and installing a ccstack-authored LSP plugin. */
+  runCustomLspInstall?: CustomLspInstallRunner;
 }
 
 /**
@@ -118,6 +127,7 @@ export function createApp(opts: ServerOptions) {
   const pickProjectFolder = opts.pickProjectFolder ?? pickProjectFolderMacOS;
   const runPluginOperation = opts.runPluginOperation ?? runClaudePluginOperation;
   const runMcpOperation = opts.runMcpOperation ?? runClaudeMcpOperation;
+  const runCustomLspInstall = opts.runCustomLspInstall ?? runClaudeCustomLspInstall;
   let pluginOperationInProgress = false;
   let mcpOperationInProgress = false;
 
@@ -171,6 +181,113 @@ export function createApp(opts: ServerOptions) {
     const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
     const plugins = listPlugins({ userDir: configRoot.path, projectDir, settingsSources });
     return c.json(listLspServers({ userDir: configRoot.path, projectDir, plugins }));
+  });
+
+  app.post("/api/lsp/custom/preview", async (c) => {
+    try {
+      const body = (await c.req.json()) as { operation?: CustomLspOperation };
+      if (!body.operation) return c.json({ error: "operation is required" }, 400);
+      const projectDir = body.operation.projectDir
+        ? resolveProjectContext(body.operation.projectDir).dir
+        : undefined;
+      return c.json(planCustomLsp(configRoot.path, {
+        ...body.operation,
+        projectDir,
+      }));
+    } catch (error) {
+      if (error instanceof ProjectContextError) return c.json({ error: error.message }, 400);
+      return c.json({
+        error: error instanceof Error ? error.message : "Could not prepare this custom LSP.",
+      }, 400);
+    }
+  });
+
+  app.post("/api/lsp/custom/apply", async (c) => {
+    if (pluginOperationInProgress) {
+      return c.json({ error: "Another plugin operation is still running. Try again when it finishes." }, 409);
+    }
+    try {
+      const body = (await c.req.json()) as {
+        operation?: ReviewedCustomLspOperation;
+        fingerprint?: string;
+      };
+      if (!body.operation || !body.fingerprint) {
+        return c.json({ error: "reviewed operation and fingerprint are required" }, 400);
+      }
+      const projectDir = body.operation.projectDir
+        ? resolveProjectContext(body.operation.projectDir).dir
+        : undefined;
+      const plan = planCustomLsp(configRoot.path, {
+        ...body.operation,
+        projectDir,
+      });
+      if (plan.fingerprint !== body.fingerprint) {
+        return c.json({
+          error: "The custom LSP source changed after review. Review the operation again.",
+        }, 409);
+      }
+
+      const writeResult = applyDiff(plan.diff);
+      if (writeResult.status === "conflict") {
+        return c.json({
+          error: "The custom LSP source changed after review. Review the operation again.",
+          result: writeResult,
+        }, 409);
+      }
+
+      pluginOperationInProgress = true;
+      try {
+        let result;
+        try {
+          result = await runCustomLspInstall(plan, configRoot.path);
+        } catch (error) {
+          if (writeResult.status === "applied") {
+            const changed = new Set(writeResult.changedFiles);
+            applyDiff({
+              summary: `Roll back failed custom LSP '${plan.operation.definition.name}' creation`,
+              files: plan.diff.files
+                .filter((file) => changed.has(file.path))
+                .map((file) => ({ path: file.path, before: file.after, after: file.before })),
+            });
+          }
+          return c.json({
+            error: error instanceof Error ? error.message : "Could not run the Claude plugin commands.",
+          }, 502);
+        }
+        if (result.exitCode !== 0) {
+          if (result.cleanupSucceeded && writeResult.status === "applied") {
+            const changed = new Set(writeResult.changedFiles);
+            applyDiff({
+              summary: `Roll back failed custom LSP '${plan.operation.definition.name}' creation`,
+              files: plan.diff.files
+                .filter((file) => changed.has(file.path))
+                .map((file) => ({
+                  path: file.path,
+                  before: file.after,
+                  after: file.before,
+                })),
+            });
+          }
+          return c.json({
+            error: result.stderr || result.stdout || `Claude exited with status ${result.exitCode}.`,
+            output: result.stdout,
+          }, 502);
+        }
+        return c.json({
+          pluginId: plan.pluginId,
+          sourceRoot: plan.sourceRoot,
+          output: result.stdout,
+          effect: "new-session",
+        });
+      } finally {
+        pluginOperationInProgress = false;
+      }
+    } catch (error) {
+      if (error instanceof ProjectContextError) return c.json({ error: error.message }, 400);
+      return c.json({
+        error: error instanceof Error ? error.message : "Could not create this custom LSP.",
+      }, 400);
+    }
   });
 
   app.get("/api/plugin-catalog", (c) => {

@@ -154,9 +154,9 @@ that folder. A Project view without `projectDir` is rejected. Enablement reuses 
 
 ## How ccstack handles it
 
-- **Tier:** the type model marks `lsp-config` EditableConfig, but the definition surface is
-  presented as a **read-only inventory + drift detector** — there is nothing user-editable outside
-  a plugin.
+- **Tier:** existing third-party definitions remain a **read-only inventory + drift detector**.
+  ccstack can now author a new one-server plugin from the web UI and keeps its editable truth
+  source outside Claude's derived installation cache.
 - **Effect timing:** **new session.** Servers are collected at plugin load; a `.lsp.json` edit has
   no watcher. A plugin update mid-session keeps the old `${CLAUDE_PLUGIN_ROOT}` until
   `/reload-plugins`. First touch of a matching file spawns the server lazily *within* the session.
@@ -164,9 +164,11 @@ that folder. A Project view without `projectDir` is rejected. Enablement reuses 
   plugin** via `enabledPlugins` in a ccstack-owned settings file (see [plugins](plugins.md)).
 - **Reads:** walk plugin manifests **and** marketplace entries, resolve the 3-way union, and run the
   four drift checks (below).
-- **Writes:** whole-plugin enablement only, through scoped `enabledPlugins` dry-run/apply. Definition
-  files remain read-only unless a future ccstack-authored plugin workflow owns the source of truth.
-  `lspRecommendation*` is **never** written (it lives in `~/.claude.json`, D3).
+- **Writes:** whole-plugin enablement uses scoped `enabledPlugins` dry-run/apply. New custom servers
+  use a reviewed plugin-authoring operation: write the marketplace + manifest + `.lsp.json`, run
+  `claude plugin validate`, register the local marketplace, and install its one plugin at User,
+  Project, or Local scope. `lspRecommendation*` is **never** written (it lives in
+  `~/.claude.json`, D3).
 
 ## Honest constraints
 
@@ -191,11 +193,25 @@ that folder. A Project view without `projectDir` is rejected. Enablement reuses 
 
 ## Build status
 
-**First management slice built.** `core/lsp.ts`, `GET /api/lsp`, and the LSP screen implement
+**Custom authoring slice built.** `core/lsp.ts`, `GET /api/lsp`, and the LSP screen implement
 scope-separated inventory, safe whole-plugin toggles, source provenance, missing-binary checks,
 case-insensitive conflict detection, strict-schema findings, and the recommendation latch. The UI
 routes update/uninstall and broader component management to Plugins instead of editing derived
-plugin cache files.
+plugin cache files. `core/custom-lsp.ts` and `POST /api/lsp/custom/{preview,apply}` add a reviewed
+creation flow:
+
+| Install scope | Editable source of truth | Claude install scope |
+|---|---|---|
+| Global · User | `<ConfigRoot>/ccstack/lsp/<plugin>` | `user` |
+| Project · shared | `<project>/.ccstack/lsp/<plugin>` | `project` |
+| Local · private | `<ConfigRoot>/ccstack/projects/<project-hash>/lsp/<plugin>` | `local` |
+
+Each custom LSP owns a unique local marketplace and plugin. This is intentional: Claude's
+enablement unit is the whole plugin, so one server per plugin makes the existing toggle equivalent
+to an individual custom-server toggle. The marketplace declaration and plugin installation use
+the same scope. Claude still materializes marketplace runtime state into its per-user store, so
+parallel projects share that cache; the review UI states this explicitly. Editing and deleting
+authored definitions are the next management slice.
 
 ## Source
 

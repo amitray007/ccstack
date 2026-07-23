@@ -53,6 +53,8 @@ export interface LspServerListItem {
   installPath: string;
   sourcePath: string;
   sourceKind: "marketplace" | "plugin-manifest" | "plugin-file";
+  authoredByCcstack: boolean;
+  authoredSourcePath?: string;
   configuredState: PluginListItem["configuredState"];
   effectiveEnabled: boolean;
   winningSource?: ProvenanceSource;
@@ -312,6 +314,12 @@ function toListItem(input: {
   pathEnv: string;
 }): LspServerListItem {
   const diagnostics: LspDiagnostic[] = [];
+  const manifest = readJSONObject(join(input.install.installPath, ".claude-plugin", "plugin.json"));
+  const ccstackMetadata = isRecord(manifest?.ccstack) ? manifest.ccstack : undefined;
+  const authoredByCcstack = ccstackMetadata?.kind === "custom-lsp";
+  const authoredSourcePath = authoredByCcstack && typeof ccstackMetadata?.sourceRoot === "string"
+    ? ccstackMetadata.sourceRoot
+    : undefined;
   const value = isRecord(input.definition.value) ? input.definition.value : {};
   if (!isRecord(input.definition.value)) {
     diagnostics.push({
@@ -420,6 +428,8 @@ function toListItem(input: {
     installPath: input.install.installPath,
     sourcePath: input.definition.sourcePath,
     sourceKind: input.definition.sourceKind,
+    authoredByCcstack,
+    authoredSourcePath,
     configuredState: input.plugin.configuredState,
     effectiveEnabled: input.plugin.effectiveEnabled,
     winningSource: input.plugin.winningSource,

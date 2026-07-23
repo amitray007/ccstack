@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AlertTriangle, Puzzle, ShieldAlert } from "lucide-react";
+import { AlertTriangle, Plus, Puzzle, ShieldAlert } from "lucide-react";
 import { useAppScope } from "../../contexts/ScopeContext";
 import { useLsp } from "../../hooks/useLsp";
 import { useLspEnablement } from "../../hooks/useLspEnablement";
@@ -11,6 +11,7 @@ import { ScopeSelector } from "../ScopeSelector";
 import type { UndoToastState } from "../skills/UndoToast";
 import { LspDetailPanel } from "./LspDetailPanel";
 import { LspRow } from "./LspRow";
+import { NewLspModal } from "./NewLspModal";
 
 interface LspSection {
   key: LspInstallScope;
@@ -44,6 +45,7 @@ export function LspScreen({ onSelectionChange, onToastRequest, panelCollapsed = 
   const { toggle } = useLspEnablement(onToastRequest);
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [newLspOpen, setNewLspOpen] = useState(false);
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -129,9 +131,9 @@ export function LspScreen({ onSelectionChange, onToastRequest, panelCollapsed = 
               className="w-full bg-transparent text-ui text-text placeholder:text-text-faint focus:outline-none" />
             <kbd className="ml-auto rounded border border-border border-b-2 bg-bg-raised px-1.5 font-mono text-[11px] text-text-muted">/</kbd>
           </div>
-          <button type="button" onClick={() => onNavigate("Plugins")}
+          <button type="button" onClick={() => setNewLspOpen(true)}
             className="touch-control flex h-8 shrink-0 items-center gap-1.5 rounded-control bg-primary px-3 text-ui font-medium text-primary-fg active:scale-[0.97]">
-            <Puzzle size={14} /><span>Manage plugins</span>
+            <Plus size={14} /><span>Add LSP</span>
           </button>
         </div>
       </div>
@@ -163,7 +165,8 @@ export function LspScreen({ onSelectionChange, onToastRequest, panelCollapsed = 
         : lsp.isError ? <Message danger>Could not load LSP configuration.</Message>
           : filtered.length === 0 ? query.trim()
             ? <Message>No LSP servers match your search.</Message>
-            : <EmptyLsp scopeKind={scope.kind} onManagePlugins={() => onNavigate("Plugins")} />
+            : <EmptyLsp scopeKind={scope.kind} onAdd={() => setNewLspOpen(true)}
+              onManagePlugins={() => onNavigate("Plugins")} />
             : <div className="space-y-4" aria-label="LSP server sources">{sections.map((section) =>
               <section key={section.key} aria-label={`${section.heading} LSP servers`}
                 className="overflow-clip rounded-panel border border-border-subtle bg-bg-raised">
@@ -194,6 +197,7 @@ export function LspScreen({ onSelectionChange, onToastRequest, panelCollapsed = 
         select(null);
         requestAnimationFrame(() => rowRefs.current.get(id)?.focus());
       }} /> : null}
+    <NewLspModal open={newLspOpen} onClose={() => setNewLspOpen(false)} />
   </>;
 }
 
@@ -201,18 +205,25 @@ function Message({ children, danger = false }: { children: ReactNode; danger?: b
   return <div className={`rounded-panel border border-border-subtle bg-bg-raised p-8 text-center ${danger ? "text-danger" : "text-text-faint"}`}>{children}</div>;
 }
 
-function EmptyLsp({ scopeKind, onManagePlugins }: {
+function EmptyLsp({ scopeKind, onAdd, onManagePlugins }: {
   scopeKind: "user" | "project";
+  onAdd: () => void;
   onManagePlugins: () => void;
 }) {
   return <div className="flex flex-col items-center gap-2 rounded-panel border border-border-subtle bg-bg-raised px-8 py-12 text-center">
     <p className="text-body text-text-muted">No LSP servers in this scope.</p>
     <p className="max-w-[520px] text-xs leading-5 text-text-faint">
-      LSP servers are provided only by plugins. Install one at {scopeKind === "user" ? "User scope for global availability" : "Project or Local scope for this folder"}.
+      Add a focused custom plugin at {scopeKind === "user" ? "User scope for global availability" : "Project or Local scope for this folder"}, or install an existing LSP plugin.
     </p>
-    <button type="button" onClick={onManagePlugins}
-      className="touch-control mt-2 flex h-9 items-center gap-2 rounded-control border border-border px-3 text-xs font-medium text-text hover:bg-bg-hover active:scale-[0.97]">
-      <Puzzle size={14} /> Manage plugins
-    </button>
+    <div className="mt-2 flex flex-wrap justify-center gap-2">
+      <button type="button" onClick={onAdd}
+        className="touch-control flex h-9 items-center gap-2 rounded-control bg-primary px-3 text-xs font-medium text-primary-fg active:scale-[0.97]">
+        <Plus size={14} /> Add custom LSP
+      </button>
+      <button type="button" onClick={onManagePlugins}
+        className="touch-control flex h-9 items-center gap-2 rounded-control border border-border px-3 text-xs font-medium text-text hover:bg-bg-hover active:scale-[0.97]">
+        <Puzzle size={14} /> Manage plugins
+      </button>
+    </div>
   </div>;
 }

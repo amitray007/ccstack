@@ -866,3 +866,154 @@ describe("W4 — content edit + skill CRUD over HTTP", () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe("custom LSP authoring over HTTP", () => {
+  test("preview is read-only and apply writes the reviewed plugin before invoking Claude", async () => {
+    const userDir = mkdtempSync(join(tmpdir(), "ccstack-custom-lsp-http-"));
+    try {
+      let observedSource = false;
+      const app = createApp({
+        port: 0,
+        claudeDirOverride: userDir,
+        serveWebAssets: false,
+        runCustomLspInstall: async (plan) => {
+          observedSource = plan.diff.files.every((file) => existsSync(file.path));
+          return { exitCode: 0, stdout: "installed", stderr: "", cleanupSucceeded: true };
+        },
+      });
+      const operation = {
+        scope: "user",
+        definition: {
+          name: "typescript",
+          command: "typescript-language-server",
+          args: ["--stdio"],
+          extensionToLanguage: { ".ts": "typescript" },
+          diagnostics: true,
+          restartOnCrash: true,
+        },
+      };
+      const previewRes = await app.request("/api/lsp/custom/preview", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ operation }),
+      });
+      expect(previewRes.status).toBe(200);
+      const preview = await previewRes.json() as {
+        operation: unknown;
+        fingerprint: string;
+        sourceRoot: string;
+        diff: { files: Array<{ path: string }> };
+      };
+      expect(preview.diff.files.every((file) => !existsSync(file.path))).toBe(true);
+
+      const applyRes = await app.request("/api/lsp/custom/apply", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          operation: preview.operation,
+          fingerprint: preview.fingerprint,
+        }),
+      });
+      expect(applyRes.status).toBe(200);
+      expect(observedSource).toBe(true);
+      expect(preview.diff.files.every((file) => existsSync(file.path))).toBe(true);
+      expect(readFileSync(preview.diff.files[2]!.path, "utf8")).toContain('"typescript-language-server"');
+    } finally {
+      rmSync(userDir, { recursive: true, force: true });
+    }
+  });
+
+  test("rejects a stale fingerprint before writing or invoking Claude", async () => {
+    const userDir = mkdtempSync(join(tmpdir(), "ccstack-custom-lsp-stale-"));
+    try {
+      let invoked = false;
+      const app = createApp({
+        port: 0,
+        claudeDirOverride: userDir,
+        serveWebAssets: false,
+        runCustomLspInstall: async () => {
+          invoked = true;
+          return { exitCode: 0, stdout: "", stderr: "", cleanupSucceeded: true };
+        },
+      });
+      const previewRes = await app.request("/api/lsp/custom/preview", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          operation: {
+            scope: "user",
+            definition: {
+              name: "rust",
+              command: "rust-analyzer",
+              args: [],
+              extensionToLanguage: { ".rs": "rust" },
+            },
+          },
+        }),
+      });
+      const preview = await previewRes.json() as {
+        operation: unknown;
+        sourceRoot: string;
+      };
+      const applyRes = await app.request("/api/lsp/custom/apply", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ operation: preview.operation, fingerprint: "stale" }),
+      });
+      expect(applyRes.status).toBe(409);
+      expect(invoked).toBe(false);
+      expect(existsSync(preview.sourceRoot)).toBe(false);
+    } finally {
+      rmSync(userDir, { recursive: true, force: true });
+    }
+  });
+
+  test("rolls authored files back when Claude fails and cleans up its registration", async () => {
+    const userDir = mkdtempSync(join(tmpdir(), "ccstack-custom-lsp-rollback-"));
+    try {
+      const app = createApp({
+        port: 0,
+        claudeDirOverride: userDir,
+        serveWebAssets: false,
+        runCustomLspInstall: async () => ({
+          exitCode: 1,
+          stdout: "",
+          stderr: "validation failed",
+          cleanupSucceeded: true,
+        }),
+      });
+      const previewRes = await app.request("/api/lsp/custom/preview", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          operation: {
+            scope: "user",
+            definition: {
+              name: "broken",
+              command: "broken-lsp",
+              args: [],
+              extensionToLanguage: { ".broken": "broken" },
+            },
+          },
+        }),
+      });
+      const preview = await previewRes.json() as {
+        operation: unknown;
+        fingerprint: string;
+        diff: { files: Array<{ path: string }> };
+      };
+      const applyRes = await app.request("/api/lsp/custom/apply", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          operation: preview.operation,
+          fingerprint: preview.fingerprint,
+        }),
+      });
+      expect(applyRes.status).toBe(502);
+      expect(preview.diff.files.every((file) => !existsSync(file.path))).toBe(true);
+    } finally {
+      rmSync(userDir, { recursive: true, force: true });
+    }
+  });
+});
