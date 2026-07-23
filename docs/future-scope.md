@@ -122,14 +122,14 @@ Rename remains deferred under FS-2 because agent names can be referenced by perm
 hooks, CLI flags, and runtime memory directories. Plugin agents remain whole-plugin owned.
 
 ### FS-16 · Agent-memory viewer
-**Deferred because** it is Claude-owned runtime state and therefore required a no-write design.
+**Completed 2026-07-24.** The Memory surface now discovers user, project-shared, and project-local
+agent-memory directories, including sibling files and configured-but-empty agents. It associates
+directories with discovered agents, reports orphan, ambiguous, scope-mismatch, and ccstack preview
+limit diagnostics, and renders model-authored Markdown inertly.
 
-Discover `.claude/agent-memory/<agent>/` at Global and Project scope, show the associated agent,
-file sizes, and Markdown content, and expose no mutation control.
-
-**Trigger:** completing the Memory surface's runtime inventory.
-**Acceptance:** the core type is `RuntimeClaudeWritten`; no write API can accept it; missing agent
-definitions and oversized memory are diagnostic states, not errors.
+The implementation has a separate read-only API. Every discovered file is typed
+`RuntimeClaudeWritten`; no preview/apply/delete route exists, symlinks are not followed, and large
+files return bounded display content without changing the source.
 
 ### FS-17 · Guided sandbox safety editor
 **Deferred because** the generic Settings editor can already write the `sandbox` object, but does

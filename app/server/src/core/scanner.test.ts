@@ -76,10 +76,13 @@ describe("scan — golden fixture tree (F3 acceptance)", () => {
   });
 
   test("finds agent-memory and tiers it RuntimeClaudeWritten", () => {
-    const mem = surfaces.find((s) => s.kind === "agent-memory");
-    expect(mem).toBeDefined();
-    expect(mem?.tier).toBe("RuntimeClaudeWritten");
-    expect(mem?.identity).toBe("some-agent");
+    const memory = surfaces.filter((surface) => surface.kind === "agent-memory");
+    expect(memory.map((surface) => `${surface.scope}:${surface.identity}`).sort()).toEqual([
+      "local:local-agent/notes.md",
+      "project:proj-agent/MEMORY.md",
+      "user:some-agent/MEMORY.md",
+    ]);
+    expect(memory.every((surface) => surface.tier === "RuntimeClaudeWritten")).toBe(true);
   });
 
   test("every discovered surface's tier matches SURFACE_TIER for its kind (R2 invariant)", () => {

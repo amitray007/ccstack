@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, BookOpen, Eye, FileText, Pencil, Plus, ToggleLeft, ToggleRight, Trash2, WrapText, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { scopeProjectDir, useAppScope } from "../../contexts/ScopeContext";
+import { useAgentMemory } from "../../hooks/useAgentMemory";
 import { useMemory, useMemoryContent } from "../../hooks/useMemory";
 import { shouldFullscreenPanel, shouldOverlayPanel, usePanelWidth } from "../../hooks/usePanelWidth";
 import {
@@ -17,6 +18,7 @@ import { SettingsReview } from "../settings/SettingsReview";
 import { CodeEditor } from "../skills/CodeEditor";
 import { MarkdownPreview } from "../skills/MarkdownPreview";
 import { PanelSash } from "../skills/PanelSash";
+import { AgentMemoryPanel, AgentMemorySection } from "./AgentMemorySection";
 import { MemoryEditorModal } from "./MemoryEditorModal";
 
 export function MemoryScreen({ onSelectionChange, panelCollapsed = false, onNavigate }: {
@@ -25,9 +27,11 @@ export function MemoryScreen({ onSelectionChange, panelCollapsed = false, onNavi
   const { scope } = useAppScope();
   const projectDir = scopeProjectDir(scope);
   const memory = useMemory();
+  const agentMemory = useAgentMemory();
   const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedAgentMemoryId, setSelectedAgentMemoryId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [preview, setPreview] = useState<SettingsMutationPreview<MemoryMutationOperation> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -37,8 +41,22 @@ export function MemoryScreen({ onSelectionChange, panelCollapsed = false, onNavi
     const needle = query.trim().toLowerCase();
     return needle ? all.filter((item) => `${item.name} ${item.path} ${item.sourceLabel} ${item.loadNote}`.toLowerCase().includes(needle)) : all;
   }, [all, query]);
+  const filteredAgentMemory = useMemo(() => {
+    if (!agentMemory.data) return undefined;
+    const needle = query.trim().toLowerCase();
+    return {
+      ...agentMemory.data,
+      records: needle
+        ? agentMemory.data.records.filter((record) =>
+          `${record.agentName} ${record.path} ${record.scope} ${record.diagnostics.join(" ")} ${record.files.map((file) => file.relativePath).join(" ")}`
+            .toLowerCase().includes(needle))
+        : agentMemory.data.records,
+    };
+  }, [agentMemory.data, query]);
   const selected = all.find((item) => item.id === selectedId) ?? null;
-  useEffect(() => onSelectionChange(selectedId !== null), [onSelectionChange, selectedId]);
+  const selectedAgentMemory = agentMemory.data?.records.find((item) => item.id === selectedAgentMemoryId) ?? null;
+  useEffect(() => onSelectionChange(selectedId !== null || selectedAgentMemoryId !== null),
+    [onSelectionChange, selectedAgentMemoryId, selectedId]);
   const groups = [
     { key: "instructions", label: "Human-authored instructions", items: filtered.filter((item) => !item.runtimeOwned) },
     { key: "runtime", label: "Claude-owned auto memory", items: filtered.filter((item) => item.runtimeOwned) },
@@ -95,17 +113,27 @@ export function MemoryScreen({ onSelectionChange, panelCollapsed = false, onNavi
             <span className="text-ui font-medium text-text">{group.label}</span><span className="text-xs text-text-faint">{group.items.length}</span></div>
           <div className="grid min-h-[30px] grid-cols-[28px_minmax(0,1.3fr)_minmax(120px,0.8fr)_96px] items-center border-b border-border-subtle bg-bg-app/30 px-3 text-xs text-text-faint max-[620px]:grid-cols-[28px_minmax(0,1fr)_82px]">
             <span /><span>File</span><span className="max-[620px]:hidden">Load</span><span>Size</span></div>
-          {group.items.map((item) => <button key={item.id} type="button" onClick={() => setSelectedId((current) => current === item.id ? null : item.id)}
+          {group.items.map((item) => <button key={item.id} type="button" onClick={() => {
+            setSelectedAgentMemoryId(null);
+            setSelectedId((current) => current === item.id ? null : item.id);
+          }}
             className={`grid min-h-12 w-full grid-cols-[28px_minmax(0,1.3fr)_minmax(120px,0.8fr)_96px] items-center border-b border-border-subtle px-3 text-left last:border-b-0 hover:bg-bg-hover active:scale-[0.998] max-[620px]:grid-cols-[28px_minmax(0,1fr)_82px] ${selectedId === item.id ? "bg-bg-active" : ""}`}>
             <span className={item.enabled ? "text-text-faint" : "text-warn"}><FileText size={14} /></span>
             <span className="min-w-0 overflow-hidden pr-3"><span className="block truncate text-ui font-medium text-text">{item.name}</span><span className="block truncate font-mono text-[11px] text-text-faint">{item.sourceLabel}</span></span>
             <span className="min-w-0 truncate pr-3 text-xs text-text-faint max-[620px]:hidden">{item.loadNote}</span>
             <span className="text-[11px] tabular-nums text-text-faint">{item.lines} lines</span>
           </button>)}
-        </section> : null)}</div>}
+        </section> : null)}
+          <AgentMemorySection inventory={filteredAgentMemory} selectedId={selectedAgentMemoryId}
+            loading={agentMemory.isLoading} error={agentMemory.isError}
+            onSelect={(id) => { setSelectedId(null); setSelectedAgentMemoryId(id); }} />
+        </div>}
     </main>
     {selected && !panelCollapsed ? <MemoryPanel item={selected} onClose={() => setSelectedId(null)}
       onReview={(operation) => void prepare(operation)} settingsScope={settingsScope} /> : null}
+    {selectedAgentMemory && !panelCollapsed
+      ? <AgentMemoryPanel record={selectedAgentMemory} onClose={() => setSelectedAgentMemoryId(null)} />
+      : null}
     <MemoryEditorModal open={createOpen} onClose={() => setCreateOpen(false)} />
     {preview ? <div className="fixed inset-0 z-[var(--z-dialog)] flex items-center justify-center bg-black/40 p-4"><div role="dialog" aria-modal="true"
       className="flex max-h-[min(800px,calc(100vh-32px))] w-[min(760px,calc(100vw-32px))] min-h-0 flex-col overflow-hidden rounded-modal border border-border bg-bg-raised shadow-[var(--shadow-high)]">

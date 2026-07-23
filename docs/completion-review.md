@@ -33,7 +33,7 @@ edit.
 | Channels | Inventory, MCP binding/policy diagnostics, enablement, reviewed authoring/editing | Lifecycle after authoring is managed through Plugins |
 | Hooks | Effective inventory plus reviewed settings-hook add/edit/remove and whole-scope disable | Plugin hooks remain plugin-owned and require reload |
 | Permissions | Rule, mode, and trust inventory with reviewed scoped changes | A focused implicit Bash-read band and fuller policy locks remain possible refinements |
-| Memory | Human-authored instruction inventory and CRUD, rendered Markdown, auto-memory viewer | Agent memory and recursive `@import` expansion are not implemented |
+| Memory | Human-authored instruction CRUD, rendered Markdown, auto-memory and read-only per-agent memory inventory | Recursive `@import` expansion and a fully assembled effective-memory preview remain |
 | Model | Effective configured values, provenance, and reviewed scoped changes | Running-session model cannot be inferred from settings alone |
 | Output styles | Scoped inventory, rendered Markdown, and reviewed CRUD | Plugin-owned files remain immutable |
 | Statusline | Main/subagent configuration inventory and reviewed scoped changes | ccstack does not execute untrusted statusline commands as a preview |
@@ -46,19 +46,17 @@ edit.
 
 These are the meaningful gaps discovered by the completion audit, in priority order:
 
-1. **Finish the remaining runtime-owned inventory gap.** Add a read-only agent-memory viewer.
-2. **Complete plugin ownership navigation.** Expand plugin component counts, route each component
+1. **Complete plugin ownership navigation.** Expand plugin component counts, route each component
    to its owning surface, then add reviewed ccstack-owned copies for plugin skills and commands.
    The prerequisites recorded in FS-12 and FS-13 now exist.
-3. **Give sandbox settings a safety-specific editor.** Generic JSON editing works, but it cannot
+2. **Give sandbox settings a safety-specific editor.** Generic JSON editing works, but it cannot
    explain permission-derived widening, resolved filesystem paths, unsandboxed escape hatches, or
    credential exposure as clearly as this security-sensitive object warrants.
-4. **Handle deeper scope and drift cases.** Walk nested ancestor scopes and add remediation
+3. **Handle deeper scope and drift cases.** Walk nested ancestor scopes and add remediation
    actions for stale plugin keys and name collisions. Detection already exists for the major
    collision/orphan cases.
-5. **Finish memory semantics.** Expand recursive `@import` references with cycle/depth handling and
-   expose agent memory as Claude-owned, display-only data.
-6. **Split the main web bundle when the next feature lands.** The production build succeeds, but
+4. **Finish memory semantics.** Expand recursive `@import` references with cycle/depth handling.
+5. **Split the main web bundle when the next feature lands.** The production build succeeds, but
    Vite currently warns about the 520.56 kB minified entry chunk. This is not a functional blocker;
    it is the next clear performance-maintenance task.
 

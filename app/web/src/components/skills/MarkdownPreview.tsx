@@ -6,7 +6,15 @@ import { ImageOff } from "lucide-react";
 import { parseMarkdownPreviewDocument } from "../../lib/markdown-preview-doc";
 import type { MarkdownPreviewFrontmatter } from "../../lib/markdown-preview-doc";
 
-export function MarkdownPreview({ content, documentName }: { content: string; documentName: string }) {
+export function MarkdownPreview({
+  content,
+  documentName,
+  inert = false,
+}: {
+  content: string;
+  documentName: string;
+  inert?: boolean;
+}) {
   const document = parseMarkdownPreviewDocument(content);
 
   return (
@@ -19,7 +27,7 @@ export function MarkdownPreview({ content, documentName }: { content: string; do
             rehypePlugins={[rehypeSanitize]}
             skipHtml
             components={{
-              a: PreviewLink,
+              a: inert ? InertPreviewLink : PreviewLink,
               img: PreviewImage,
               table: PreviewTable,
             }}
@@ -32,6 +40,12 @@ export function MarkdownPreview({ content, documentName }: { content: string; do
       )}
     </div>
   );
+}
+
+function InertPreviewLink({ href, children }: ComponentPropsWithoutRef<"a">) {
+  return <span className="text-text underline decoration-border-strong underline-offset-2" title={href}>
+    {children}
+  </span>;
 }
 
 function FrontmatterPreview({

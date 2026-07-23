@@ -160,6 +160,41 @@ function scanSettingsFiles(dir: string, scope: ScopeName): Surface[] {
   return surfaces;
 }
 
+function scanAgentMemory(memoryDir: string, scope: Extract<ScopeName, "user" | "project" | "local">) {
+  if (!isDir(memoryDir)) return [];
+  const surfaces: Surface[] = [];
+  for (const agentName of safeReaddir(memoryDir)) {
+    const agentDir = join(memoryDir, agentName);
+    try {
+      if (lstatSync(agentDir).isSymbolicLink() || !isDir(agentDir)) continue;
+    } catch {
+      continue;
+    }
+    const walk = (dir: string, relativeDir = "") => {
+      for (const entry of safeReaddir(dir)) {
+        const path = join(dir, entry);
+        try {
+          if (lstatSync(path).isSymbolicLink()) continue;
+        } catch {
+          continue;
+        }
+        const relativePath = relativeDir ? join(relativeDir, entry) : entry;
+        if (isDir(path)) walk(path, relativePath);
+        else if (isFile(path)) {
+          surfaces.push(makeFileSurface(
+            "agent-memory",
+            path,
+            scope,
+            `${agentName}/${relativePath}`,
+          ));
+        }
+      }
+    };
+    walk(agentDir);
+  }
+  return surfaces;
+}
+
 /** Full scan across the surfaces this unit covers. Later units add more SurfaceKinds. */
 export function scan(input: ScanInput): Surface[] {
   const surfaces: Surface[] = [];
@@ -185,15 +220,7 @@ export function scan(input: ScanInput): Surface[] {
 
   // Runtime surfaces — display-only, never written (R2). Still enumerated so the UI can
   // show them; F3 only needs their tier to be correct, not full parsing.
-  const agentMemoryDir = join(input.userDir, "agent-memory");
-  if (isDir(agentMemoryDir)) {
-    for (const agentName of safeReaddir(agentMemoryDir)) {
-      const memFile = join(agentMemoryDir, agentName, "MEMORY.md");
-      if (isFile(memFile)) {
-        surfaces.push(makeFileSurface("agent-memory", memFile, "user", agentName));
-      }
-    }
-  }
+  surfaces.push(...scanAgentMemory(join(input.userDir, "agent-memory"), "user"));
 
   // --- project scope ---
   if (input.projectDir) {
@@ -202,6 +229,8 @@ export function scan(input: ScanInput): Surface[] {
     surfaces.push(...scanAgents(join(projClaudeDir, "agents"), "project"));
     surfaces.push(...scanCommands(join(projClaudeDir, "commands"), "project"));
     surfaces.push(...scanSettingsFiles(projClaudeDir, "project"));
+    surfaces.push(...scanAgentMemory(join(projClaudeDir, "agent-memory"), "project"));
+    surfaces.push(...scanAgentMemory(join(projClaudeDir, "agent-memory-local"), "local"));
 
     const mcpProject = join(input.projectDir, ".mcp.json");
     if (isFile(mcpProject)) {

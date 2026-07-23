@@ -6,7 +6,7 @@
 
 ## What it is
 
-"Memory" is two independent systems that load together but have opposite ownership:
+"Memory" is three independent systems with two ownership models:
 
 1. **CLAUDE.md** — human-authored instruction files (`CLAUDE.md`, `CLAUDE.local.md`,
    `.claude/rules/*.md`), concatenated into context at launch. **The user writes these; ccstack owns
@@ -15,6 +15,10 @@
 2. **Auto memory** — `~/.claude/projects/<enc>/memory/`, which **Claude Code writes during a live
    session**. `MEMORY.md` is an index loaded into every session; topic files load on demand.
    **Claude owns these; ccstack displays and never authors them** (Runtime tier).
+3. **Per-agent memory** — `agent-memory/<agent>/` and project-local
+   `agent-memory-local/<agent>/`, written by Claude for subagents that opt into a `memory:` scope.
+   ccstack inventories every file, associates it with agent definitions, and exposes no mutation
+   route.
 
 The single most valuable thing memory hands ccstack is an **effective-memory preview**: nothing in
 the CLI shows the assembled instruction stack *before* a session starts (`/context` shows it only
@@ -150,7 +154,9 @@ it; the guarantee is structural, not a runtime check. CLAUDE.md files, by contra
 
 ### HTTP surface — `app/server/src/index.ts`
 
-`GET /api/memory` and the content route expose the scoped inventory and file bodies. Mutation
+`GET /api/memory` and the content route expose the scoped instruction/auto-memory inventory and
+file bodies. `GET /api/agent-memory` and its content route expose bounded per-agent runtime
+memory separately, so it cannot enter an editable operation by accident. Mutation
 preview/apply routes create, edit, remove, or exclude human-authored instruction files and change
 auto-memory enablement. Runtime-owned auto memory has no content write route.
 
@@ -220,6 +226,11 @@ global/project `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, recursive ru
 instructions, and project auto-memory files. Human-authored Markdown supports rendered view,
 syntax-highlighted editing, create/remove, and reviewed `claudeMdExcludes` toggles. Claude-owned
 auto memory is explicitly display-only, including the 200-line / 25KB startup meter.
+
+The same screen now inventories Global user memory, Project shared memory, and Project Local
+per-agent memory through a separate read-only API. It shows configured-empty, orphan, ambiguous,
+and scope-mismatch states; bounds file previews at 512 KB; skips symlinks; and renders Markdown
+without active links or image loading.
 
 Still pending: recursive `@import` expansion, external-import approval state, managed inline
 instructions, and a single assembled effective-memory preview.

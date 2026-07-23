@@ -150,6 +150,10 @@ import {
   readMemoryContent,
 } from "./core/memory";
 import {
+  listAgentMemory,
+  readAgentMemoryContent,
+} from "./core/agent-memory";
+import {
   applyModelMutation,
   listModelSettings,
   parseModelMutationOperation,
@@ -604,6 +608,53 @@ export function createApp(opts: ServerOptions) {
       ));
     } catch (error) {
       return c.json({ error: error instanceof Error ? error.message : "Could not read this memory file." }, 404);
+    }
+  });
+
+  const resolveAgentMemory = (projectDir: string | undefined, view: string | undefined) => {
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
+    const discovered = listAgents({
+      userDir: configRoot.path,
+      projectDir,
+      installedPlugins,
+      settingsSources,
+    });
+    const agents = view === "project"
+      ? discovered.filter((agent) => agent.source.kind === "project")
+      : discovered.filter((agent) => agent.source.kind !== "project");
+    return {
+      userDir: configRoot.path,
+      projectDir,
+      view,
+      agents,
+    };
+  };
+
+  app.get("/api/agent-memory", (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const view = c.req.query("view") || undefined;
+    if (view === "project" && !projectDir) {
+      return c.json({ error: 'view "project" requires ?projectDir=' }, 400);
+    }
+    return c.json(listAgentMemory(resolveAgentMemory(projectDir, view)));
+  });
+
+  app.get("/api/agent-memory/:id/content", (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const view = c.req.query("view") || undefined;
+    if (view === "project" && !projectDir) {
+      return c.json({ error: 'view "project" requires ?projectDir=' }, 400);
+    }
+    try {
+      return c.json(readAgentMemoryContent(
+        resolveAgentMemory(projectDir, view),
+        c.req.param("id"),
+      ));
+    } catch (error) {
+      return c.json({
+        error: error instanceof Error ? error.message : "Could not read this agent-memory file.",
+      }, 404);
     }
   });
 
