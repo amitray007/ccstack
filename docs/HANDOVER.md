@@ -51,7 +51,7 @@ The configuration-management product is complete, with these focused follow-ups:
 1. Reviewed owned copies for plugin skills/commands.
 2. A guided sandbox safety editor.
 3. Nested ancestor scopes and drift-remediation actions.
-4. Resolved memory-import viewing.
+4. External-import approval state and effective-memory assembly.
 5. Main-bundle splitting and a final responsive regression pass.
 
 Analytics, transcript mining, AI curation, light theme, sync, and a command palette are optional

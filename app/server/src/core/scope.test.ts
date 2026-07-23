@@ -2,7 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { resolveScopes } from "./scope";
 import type { ConfigRoot } from "./config-root";
 
-const fixtureRoot: ConfigRoot = { path: "/fixture/.claude", source: "cli-flag" };
+const fixtureRoot: ConfigRoot = {
+  path: "/fixture/.claude",
+  source: "cli-flag",
+  homeDir: "/fixture",
+};
 
 describe("resolveScopes — D2: scope list is a sequence", () => {
   test("returns an array (not a fixed pair) even with just one scope", () => {

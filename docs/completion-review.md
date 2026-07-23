@@ -33,7 +33,7 @@ edit.
 | Channels | Inventory, MCP binding/policy diagnostics, enablement, reviewed authoring/editing | Lifecycle after authoring is managed through Plugins |
 | Hooks | Effective inventory plus reviewed settings-hook add/edit/remove and whole-scope disable | Plugin hooks remain plugin-owned and require reload |
 | Permissions | Rule, mode, and trust inventory with reviewed scoped changes | A focused implicit Bash-read band and fuller policy locks remain possible refinements |
-| Memory | Human-authored instruction CRUD, rendered Markdown, auto-memory and read-only per-agent memory inventory | Recursive `@import` expansion and a fully assembled effective-memory preview remain |
+| Memory | Human-authored instruction CRUD, source/resolved recursive-import preview, rendered Markdown, auto-memory and read-only per-agent memory inventory | External-import approval state and a fully assembled directory-specific effective-memory preview remain |
 | Model | Effective configured values, provenance, and reviewed scoped changes | Running-session model cannot be inferred from settings alone |
 | Output styles | Scoped inventory, rendered Markdown, and reviewed CRUD | Plugin-owned files remain immutable |
 | Statusline | Main/subagent configuration inventory and reviewed scoped changes | ccstack does not execute untrusted statusline commands as a preview |
@@ -54,8 +54,8 @@ These are the meaningful gaps discovered by the completion audit, in priority or
 3. **Handle deeper scope and drift cases.** Walk nested ancestor scopes and add remediation
    actions for stale plugin keys and name collisions. Detection already exists for the major
    collision/orphan cases.
-4. **Finish memory semantics.** Surface the implemented recursive `@import` resolver with source
-   and resolved views while keeping the stored source byte-faithful.
+4. **Finish effective memory assembly.** Recursive `@import` source/resolved viewing now ships.
+   External-import approval state and ordered directory-specific assembly remain.
 5. **Split the main web bundle when the next feature lands.** The production build succeeds, but
    Vite currently warns about the 520.56 kB minified entry chunk. This is not a functional blocker;
    it is the next clear performance-maintenance task.

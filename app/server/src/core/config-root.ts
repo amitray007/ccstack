@@ -18,6 +18,8 @@ export interface ConfigRoot {
   readonly path: string;
   /** Which resolution rule won — surfaced in the UI whenever it is not "default". */
   readonly source: "cli-flag" | "ccstack-env" | "claude-config-dir-env" | "default";
+  /** Injected home used by path formats such as memory `@~/...` imports. */
+  readonly homeDir: string;
 }
 
 export interface ResolveConfigRootInput {
@@ -32,17 +34,18 @@ export interface ResolveConfigRootInput {
 export function resolveConfigRoot(input: ResolveConfigRootInput = {}): ConfigRoot {
   const env = input.env ?? process.env;
   const homedirFn = input.homedirFn ?? homedir;
+  const homeDir = homedirFn();
 
   if (input.cliFlag) {
-    return { path: input.cliFlag, source: "cli-flag" };
+    return { path: input.cliFlag, source: "cli-flag", homeDir };
   }
   if (env.CCSTACK_CLAUDE_DIR) {
-    return { path: env.CCSTACK_CLAUDE_DIR, source: "ccstack-env" };
+    return { path: env.CCSTACK_CLAUDE_DIR, source: "ccstack-env", homeDir };
   }
   if (env.CLAUDE_CONFIG_DIR) {
-    return { path: env.CLAUDE_CONFIG_DIR, source: "claude-config-dir-env" };
+    return { path: env.CLAUDE_CONFIG_DIR, source: "claude-config-dir-env", homeDir };
   }
-  return { path: join(homedirFn(), ".claude"), source: "default" };
+  return { path: join(homeDir, ".claude"), source: "default", homeDir };
 }
 
 /** True when the active root is not the machine default — the UI must never hide this. */

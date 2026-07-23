@@ -620,6 +620,7 @@ export function createApp(opts: ServerOptions) {
       return c.json(readMemoryContent(
         { userDir: configRoot.path, projectDir, view, settingsSources },
         c.req.param("id"),
+        configRoot.homeDir,
       ));
     } catch (error) {
       return c.json({ error: error instanceof Error ? error.message : "Could not read this memory file." }, 404);

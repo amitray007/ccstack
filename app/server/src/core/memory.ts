@@ -14,6 +14,7 @@ import {
   settingsPathFor,
   type EditableSettingsScope,
 } from "./settings-operations";
+import { resolveMemoryImports } from "./memory-imports";
 
 export type MemoryKind =
   | "claude"
@@ -179,10 +180,18 @@ export function listMemory(input: {
 export function readMemoryContent(
   input: Parameters<typeof listMemory>[0],
   id: string,
+  homeDir: string,
 ) {
   const item = listMemory(input).files.find((candidate) => candidate.id === id);
   if (!item || !existsSync(item.path)) throw new Error("That memory file no longer exists.");
-  return { item, content: readFileSync(item.path, "utf8") };
+  const content = readFileSync(item.path, "utf8");
+  return {
+    item,
+    content,
+    resolution: item.runtimeOwned
+      ? undefined
+      : resolveMemoryImports({ path: item.path, homeDir }),
+  };
 }
 
 export function parseMemoryMutationOperation(value: unknown): MemoryMutationOperation {

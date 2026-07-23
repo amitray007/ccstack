@@ -148,11 +148,15 @@ function MemoryPanel({ item, onClose, onReview, settingsScope }: {
 }) {
   const content = useMemoryContent(item.id);
   const [mode, setMode] = useState<"view" | "edit">("view");
+  const [contentView, setContentView] = useState<"source" | "resolved">("source");
   const [draft, setDraft] = useState("");
   const [wrap, setWrap] = useState(true);
   const toggleScope = item.kind === "local" ? "local" : settingsScope;
   useEffect(() => { if (content.data) setDraft(content.data.content); }, [content.data]);
-  useEffect(() => setMode("view"), [item.id]);
+  useEffect(() => {
+    setMode("view");
+    setContentView("source");
+  }, [item.id]);
   const panel = usePanelWidth();
   const overlay = shouldOverlayPanel(panel.viewportWidth, panel.width);
   const fullscreen = shouldFullscreenPanel(panel.viewportWidth);
@@ -164,6 +168,26 @@ function MemoryPanel({ item, onClose, onReview, settingsScope }: {
     <aside className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-l border-border-subtle" data-hairline-left>
       <div className="flex min-h-11 items-center gap-2 border-b border-border-subtle pl-4 pr-3">
         <FileText size={14} className="text-text-faint" /><span className="min-w-0 flex-1 truncate font-medium text-text">{item.name}</span>
+        {mode === "view" && content.data?.resolution?.imports.length ? (
+          <div className="flex h-7 items-center rounded-control border border-border-subtle bg-bg-raised p-0.5" aria-label="Memory content view">
+            <button
+              type="button"
+              aria-pressed={contentView === "source"}
+              onClick={() => setContentView("source")}
+              className={`h-6 rounded-[5px] px-2 text-[11px] ${contentView === "source" ? "bg-bg-active text-text" : "text-text-faint hover:text-text-muted"}`}
+            >
+              Source
+            </button>
+            <button
+              type="button"
+              aria-pressed={contentView === "resolved"}
+              onClick={() => setContentView("resolved")}
+              className={`h-6 rounded-[5px] px-2 text-[11px] ${contentView === "resolved" ? "bg-bg-active text-text" : "text-text-faint hover:text-text-muted"}`}
+            >
+              Resolved
+            </button>
+          </div>
+        ) : null}
         {item.editable ? <button type="button" onClick={() => setMode((current) => current === "view" ? "edit" : "view")} title={mode === "view" ? "Edit Markdown" : "View rendered Markdown"}
           className="touch-icon-target flex h-7 w-7 items-center justify-center rounded-control text-text-faint hover:bg-bg-hover active:scale-[0.97]">{mode === "view" ? <Pencil size={14} /> : <Eye size={14} />}</button> : null}
         {mode === "edit" ? <button type="button" onClick={() => setWrap((value) => !value)} title="Toggle text wrapping"
@@ -173,10 +197,26 @@ function MemoryPanel({ item, onClose, onReview, settingsScope }: {
       <div className="border-b border-border-subtle bg-bg-raised px-4 py-2.5">
         <div className="truncate font-mono text-[11px] text-text-faint" title={item.path}>{item.path}</div>
         <div className="mt-1 text-[11px] text-text-muted">{item.loadNote}</div>
+        {content.data?.resolution?.imports.length ? (
+          <div className="mt-1.5 text-[11px] leading-4 text-text-faint">
+            {content.data.resolution.imports.length} import{content.data.resolution.imports.length === 1 ? "" : "s"} found
+            {content.data.resolution.diagnostics.length
+              ? ` · ${content.data.resolution.diagnostics.length} unresolved`
+              : ""}
+            {contentView === "resolved"
+              ? " · Preview only; Claude’s external-import approvals are not evaluated here."
+              : ""}
+          </div>
+        ) : null}
       </div>
       <div className="min-h-0 flex-1 overflow-hidden">
         {content.isLoading ? <div className="p-6 text-xs text-text-faint">Loading Markdown…</div>
-          : mode === "view" ? <div className="h-full overflow-y-auto"><MarkdownPreview content={content.data?.content ?? ""} documentName={item.name} /></div>
+          : mode === "view" ? <div className="h-full overflow-y-auto"><MarkdownPreview
+            content={contentView === "resolved"
+              ? content.data?.resolution?.expanded ?? content.data?.content ?? ""
+              : content.data?.content ?? ""}
+            documentName={item.name}
+          /></div>
           : <CodeEditor value={draft} onChange={setDraft} mode="body" wrapLines={wrap} aria-label={`${item.name} Markdown editor`} />}
       </div>
       {item.meter ? <div className="border-t border-border-subtle px-4 py-2 text-[11px] text-text-faint">

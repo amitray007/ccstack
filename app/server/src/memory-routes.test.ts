@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { cpSync, mkdtempSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createApp } from "./index";
@@ -76,5 +76,49 @@ describe("Agent memory HTTP surface", () => {
       body: JSON.stringify({ action: "update", id, content: "# Changed\n" }),
     });
     expect(response.status).toBe(400);
+  });
+
+  test("returns source and a bounded recursive import preview without changing instructions", async () => {
+    const sourcePath = join(projectDir, "CLAUDE.md");
+    const original = "# Project instructions\n";
+    writeFileSync(sourcePath, original);
+    writeFileSync(join(projectDir, "shared.md"), "Imported guidance.\n");
+    writeFileSync(sourcePath, `${original}\n@shared.md\n`);
+    const before = readFileSync(sourcePath, "utf8");
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const query = `view=project&projectDir=${encodeURIComponent(projectDir)}`;
+    const inventory = await (await app.request(`/api/memory?${query}`)).json() as {
+      files: Array<{ id: string; path: string }>;
+    };
+    const item = inventory.files.find((file) => file.path === sourcePath)!;
+    const response = await app.request(`/api/memory/${encodeURIComponent(item.id)}/content?${query}`);
+    expect(response.status).toBe(200);
+    const body = await response.json() as {
+      content: string;
+      resolution: {
+        source: string;
+        expanded: string;
+        imports: Array<{
+          sourcePath: string;
+          raw: string;
+          requestedPath: string;
+          targetPath: string;
+          depth: number;
+          status: string;
+        }>;
+      };
+    };
+    expect(body.content).toBe(before);
+    expect(body.resolution.source).toBe(before);
+    expect(body.resolution.expanded).toContain("Imported guidance.");
+    expect(body.resolution.imports).toContainEqual({
+      sourcePath,
+      raw: "@shared.md",
+      requestedPath: "shared.md",
+      targetPath: join(projectDir, "shared.md"),
+      depth: 1,
+      status: "expanded",
+    });
+    expect(readFileSync(sourcePath, "utf8")).toBe(before);
   });
 });

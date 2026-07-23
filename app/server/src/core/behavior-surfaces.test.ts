@@ -89,7 +89,7 @@ describe("Permissions behavior surface", () => {
 
 describe("Memory behavior surface", () => {
   test("separates editable instructions from display-only auto memory and reviews edits", () => {
-    const { userDir, projectDir } = fixture();
+    const { root, userDir, projectDir } = fixture();
     writeFileSync(join(projectDir, "CLAUDE.md"), "# Project instructions\n");
     writeFileSync(join(projectDir, ".claude", "rules", "testing.md"), "---\npaths:\n  - src/**\n---\n# Tests\n");
     const autoDir = join(userDir, "projects", projectDir.replaceAll("/", "-"), "memory");
@@ -100,7 +100,11 @@ describe("Memory behavior surface", () => {
     expect(inventory.files.map((file) => file.kind)).toEqual(["claude", "rule", "auto-index"]);
     expect(inventory.files.find((file) => file.kind === "auto-index")?.editable).toBe(false);
     const projectMemory = inventory.files.find((file) => file.kind === "claude")!;
-    expect(readMemoryContent({ userDir, projectDir, view: "project", settingsSources: sources }, projectMemory.id).content)
+    expect(readMemoryContent(
+      { userDir, projectDir, view: "project", settingsSources: sources },
+      projectMemory.id,
+      root,
+    ).content)
       .toContain("Project instructions");
 
     const operation = { action: "update", id: projectMemory.id, content: "# Updated instructions\n" } as const;

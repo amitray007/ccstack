@@ -29,6 +29,29 @@ export interface MemoryInventory {
   autoMemorySource?: string;
   issues: string[];
 }
+export interface MemoryImportRecord {
+  sourcePath: string;
+  raw: string;
+  requestedPath: string;
+  targetPath: string;
+  depth: number;
+  status: "expanded" | "missing" | "unreadable" | "cycle" | "depth-limit";
+}
+export interface MemoryImportDiagnostic {
+  code: "missing" | "unreadable" | "cycle" | "depth-limit";
+  message: string;
+  sourcePath: string;
+  raw: string;
+  requestedPath: string;
+  targetPath: string;
+  depth: number;
+}
+export interface MemoryImportResolution {
+  source: string;
+  expanded: string;
+  imports: MemoryImportRecord[];
+  diagnostics: MemoryImportDiagnostic[];
+}
 export type MemoryMutationOperation =
   | { action: "create"; scope: EditableSettingsScope; kind: "claude" | "claude-config" | "local" | "rule"; relativePath?: string; content: string }
   | { action: "update"; id: string; content: string }
@@ -44,7 +67,11 @@ export async function fetchMemory(view: "user" | "project", projectDir?: string)
 export async function fetchMemoryContent(id: string, view: "user" | "project", projectDir?: string) {
   const response = await fetch(`/api/memory/${encodeURIComponent(id)}/content?${params(view, projectDir)}`);
   if (!response.ok) throw new Error("Could not read this memory file.");
-  return await response.json() as { item: MemoryListItem; content: string };
+  return await response.json() as {
+    item: MemoryListItem;
+    content: string;
+    resolution?: MemoryImportResolution;
+  };
 }
 export function previewMemoryOperation(operation: MemoryMutationOperation, view: "user" | "project", projectDir?: string) {
   return previewSettingsOperation<MemoryMutationOperation>(`/api/memory/operations/preview?view=${view}`, operation, projectDir);
