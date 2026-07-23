@@ -223,11 +223,14 @@ user-scope `deny` beats a managed-scope `allow`. Any UI that renders permissions
 
 ## Build status
 
-**Researched, not built.** The array-concat-dedupe merge, the mode-parameterized
-`computeEffectivePermissionsAllow`, `isWildcardedAllowRule`, and the provenance vocabulary are
-implemented in `effective-config.ts`. But there is **no permissions screen and no `/api/permissions`
-route**; the "must refuse" list (§9 of the format doc) is a spec for a UI not yet written. Nav shows
-Permissions as a row under Behaviour.
+**Built for rules, mode, trust, and scoped writes.** `/api/permissions` and the Permissions screen
+show Deny, Ask, and Allow as separate bands with provenance, active/inert state, workspace trust,
+the effective default mode, and rule-specific warnings. User, project, and local rules can be
+added, edited, or removed through a reviewed minimal JSON change; mode changes use the same
+preview/apply contract. Trust remains read-only and Auto mode is refused outside Global scope.
+
+Still pending: the implicit read-only Bash band, managed-only lock visualization, and a full
+per-tool resolution simulator.
 
 ## Source
 

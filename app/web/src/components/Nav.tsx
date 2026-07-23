@@ -4,6 +4,7 @@ import { Menu, X } from "lucide-react";
 import { NAV_GROUPS } from "../nav-config";
 import { useModalFocus } from "../hooks/useModalFocus";
 import { ScopeSelector } from "./ScopeSelector";
+import { useNavCounts } from "../contexts/NavCountsContext";
 
 /**
  * Left nav — 240px rail, 5 groups. Content/metrics from docs/render-nav.html; the CHROME
@@ -34,6 +35,8 @@ export function Nav({
   counts?: Record<string, number>;
   onSelect?: (label: string) => void;
 }) {
+  const sharedCounts = useNavCounts();
+  const resolvedCounts = { ...sharedCounts, ...counts };
   return (
     <nav
       data-testid="nav"
@@ -49,7 +52,7 @@ export function Nav({
 
       <ScopeSelector />
 
-      <NavGroups activeLabel={activeLabel} counts={counts} onSelect={onSelect} />
+      <NavGroups activeLabel={activeLabel} counts={resolvedCounts} onSelect={onSelect} />
     </nav>
   );
 }
@@ -69,6 +72,8 @@ export function CompactNav({
   counts?: Record<string, number>;
   onSelect?: (label: string) => void;
 }) {
+  const sharedCounts = useNavCounts();
+  const resolvedCounts = { ...sharedCounts, ...counts };
   const [open, setOpen] = useState(false);
   const [restoreFocusOnClose, setRestoreFocusOnClose] = useState(true);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -143,7 +148,7 @@ export function CompactNav({
                 <nav aria-label="Application" className="min-h-0 flex-1 overflow-y-auto p-3">
                   <NavGroups
                     activeLabel={activeLabel}
-                    counts={counts}
+                    counts={resolvedCounts}
                     onSelect={(label) => {
                       setOpen(false);
                       onSelect?.(label);
@@ -185,7 +190,7 @@ function NavGroups({
           </div>
           <div className="flex flex-col gap-px">
             {group.items.map((item) => {
-              const implemented = item.label === "Skills" || item.label === "Plugins" || item.label === "Commands" || item.label === "Agents" || item.label === "Workflows" || item.label === "MCP" || item.label === "LSP" || item.label === "Monitors" || item.label === "Channels";
+              const implemented = item.label === "Skills" || item.label === "Plugins" || item.label === "Commands" || item.label === "Agents" || item.label === "Workflows" || item.label === "MCP" || item.label === "LSP" || item.label === "Monitors" || item.label === "Channels" || item.label === "Hooks" || item.label === "Permissions" || item.label === "Memory" || item.label === "Model";
               const visuallyEmpty = counts[item.label] !== undefined
                 ? counts[item.label] === 0
                 : item.empty === true;

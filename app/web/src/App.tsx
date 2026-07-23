@@ -17,8 +17,13 @@ import { useMcp } from "./hooks/useMcp";
 import { useLsp } from "./hooks/useLsp";
 import { useMonitors } from "./hooks/useMonitors";
 import { useChannels } from "./hooks/useChannels";
+import { useHooks } from "./hooks/useHooks";
+import { usePermissions } from "./hooks/usePermissions";
+import { useMemory } from "./hooks/useMemory";
+import { useModel } from "./hooks/useModel";
+import { NavCountsProvider } from "./contexts/NavCountsContext";
 
-type ImplementedSurface = "Skills" | "Plugins" | "Commands" | "Agents" | "Workflows" | "MCP" | "LSP" | "Monitors" | "Channels";
+type ImplementedSurface = "Skills" | "Plugins" | "Commands" | "Agents" | "Workflows" | "MCP" | "LSP" | "Monitors" | "Channels" | "Hooks" | "Permissions" | "Memory" | "Model";
 
 const LspScreen = lazy(async () => {
   const module = await import("./components/lsp/LspScreen");
@@ -33,6 +38,26 @@ const MonitorsScreen = lazy(async () => {
 const ChannelsScreen = lazy(async () => {
   const module = await import("./components/channels/ChannelsScreen");
   return { default: module.ChannelsScreen };
+});
+
+const HooksScreen = lazy(async () => {
+  const module = await import("./components/hooks/HooksScreen");
+  return { default: module.HooksScreen };
+});
+
+const PermissionsScreen = lazy(async () => {
+  const module = await import("./components/permissions/PermissionsScreen");
+  return { default: module.PermissionsScreen };
+});
+
+const MemoryScreen = lazy(async () => {
+  const module = await import("./components/memory/MemoryScreen");
+  return { default: module.MemoryScreen };
+});
+
+const ModelScreen = lazy(async () => {
+  const module = await import("./components/model/ModelScreen");
+  return { default: module.ModelScreen };
 });
 
 /**
@@ -73,6 +98,10 @@ export function App() {
   const { data: lsp } = useLsp();
   const { data: monitors } = useMonitors();
   const { data: channels } = useChannels();
+  const { data: hooks } = useHooks();
+  const { data: permissions } = usePermissions();
+  const { data: memory } = useMemory();
+  useModel();
   const navCounts: Record<string, number> = {
     ...(skills ? { Skills: skills.length } : {}),
     ...(plugins ? { Plugins: plugins.filter((item) => item.installed).length } : {}),
@@ -83,10 +112,13 @@ export function App() {
     ...(lsp ? { LSP: lsp.servers.length } : {}),
     ...(monitors ? { Monitors: monitors.monitors.length } : {}),
     ...(channels ? { Channels: channels.channels.length } : {}),
+    ...(hooks ? { Hooks: hooks.hooks.length } : {}),
+    ...(permissions ? { Permissions: permissions.rules.length } : {}),
+    ...(memory ? { Memory: memory.files.length } : {}),
   };
 
   function navigate(label: string) {
-    if (label !== "Skills" && label !== "Plugins" && label !== "Commands" && label !== "Agents" && label !== "Workflows" && label !== "MCP" && label !== "LSP" && label !== "Monitors" && label !== "Channels") return;
+    if (label !== "Skills" && label !== "Plugins" && label !== "Commands" && label !== "Agents" && label !== "Workflows" && label !== "MCP" && label !== "LSP" && label !== "Monitors" && label !== "Channels" && label !== "Hooks" && label !== "Permissions" && label !== "Memory" && label !== "Model") return;
     setHasSelection(false);
     setPanelCollapsed(false);
     setToast(null);
@@ -109,6 +141,7 @@ export function App() {
   const showPanel = hasSelection && !panelCollapsed;
 
   return (
+    <NavCountsProvider counts={navCounts}>
     <div
       className={`grid h-screen grid-rows-[1fr_28px] ${
         showPanel
@@ -155,10 +188,30 @@ export function App() {
           <MonitorsScreen key={`monitors:${scopeKey}`} onSelectionChange={setHasSelection}
             onToastRequest={setToast} panelCollapsed={panelCollapsed} onNavigate={navigate} />
         </Suspense>
-      ) : (
+      ) : activeSurface === "Channels" ? (
         <Suspense fallback={<main className="col-start-2 row-start-1 px-8 py-6 text-xs text-text-faint max-[1100px]:col-start-1">Loading channel declarations…</main>}>
           <ChannelsScreen key={`channels:${scopeKey}`} onSelectionChange={setHasSelection}
             onToastRequest={setToast} panelCollapsed={panelCollapsed} onNavigate={navigate} />
+        </Suspense>
+      ) : activeSurface === "Hooks" ? (
+        <Suspense fallback={<main className="col-start-2 row-start-1 px-8 py-6 text-xs text-text-faint max-[1100px]:col-start-1">Loading hooks…</main>}>
+          <HooksScreen key={`hooks:${scopeKey}`} onSelectionChange={setHasSelection}
+            panelCollapsed={panelCollapsed} onNavigate={navigate} />
+        </Suspense>
+      ) : activeSurface === "Permissions" ? (
+        <Suspense fallback={<main className="col-start-2 row-start-1 px-8 py-6 text-xs text-text-faint max-[1100px]:col-start-1">Loading permissions…</main>}>
+          <PermissionsScreen key={`permissions:${scopeKey}`} onSelectionChange={setHasSelection}
+            panelCollapsed={panelCollapsed} onNavigate={navigate} />
+        </Suspense>
+      ) : activeSurface === "Memory" ? (
+        <Suspense fallback={<main className="col-start-2 row-start-1 px-8 py-6 text-xs text-text-faint max-[1100px]:col-start-1">Loading memory…</main>}>
+          <MemoryScreen key={`memory:${scopeKey}`} onSelectionChange={setHasSelection}
+            panelCollapsed={panelCollapsed} onNavigate={navigate} />
+        </Suspense>
+      ) : (
+        <Suspense fallback={<main className="col-start-2 row-start-1 px-8 py-6 text-xs text-text-faint max-[1100px]:col-start-1">Loading model configuration…</main>}>
+          <ModelScreen key={`model:${scopeKey}`} onSelectionChange={setHasSelection}
+            panelCollapsed={panelCollapsed} onNavigate={navigate} />
         </Suspense>
       )}
 
@@ -170,12 +223,12 @@ export function App() {
           {scope.kind === "user" ? "Global scope" : `${scope.label} · Project scope`}
         </span>
         <div className="ml-auto flex gap-3.5">
-          {activeSurface === "Skills" || activeSurface === "Commands" || activeSurface === "Agents" || activeSurface === "Workflows" || activeSurface === "MCP" || activeSurface === "LSP" || activeSurface === "Monitors" || activeSurface === "Channels" ? (
+          {activeSurface === "Skills" || activeSurface === "Commands" || activeSurface === "Agents" || activeSurface === "Workflows" || activeSurface === "MCP" || activeSurface === "LSP" || activeSurface === "Monitors" || activeSurface === "Channels" || activeSurface === "Hooks" || activeSurface === "Permissions" || activeSurface === "Memory" || activeSurface === "Model" ? (
             <span className="max-[700px]:hidden">
               <b className="font-mono text-[11px] font-normal text-text-muted">j/k</b> navigate
             </span>
           ) : null}
-          {activeSurface === "Workflows" || activeSurface === "Channels" ? null : <span className="max-[820px]:hidden">
+          {activeSurface === "Workflows" || activeSurface === "Channels" || activeSurface === "Hooks" || activeSurface === "Permissions" || activeSurface === "Memory" || activeSurface === "Model" ? null : <span className="max-[820px]:hidden">
             <b className="font-mono text-[11px] font-normal text-text-muted">space</b> toggle
           </span>}
           <span className="max-[620px]:hidden">
@@ -192,5 +245,6 @@ export function App() {
 
       <UndoToast toast={toast} onDismiss={() => setToast(null)} />
     </div>
+    </NavCountsProvider>
   );
 }

@@ -1,0 +1,59 @@
+import {
+  applySettingsOperation,
+  previewSettingsOperation,
+  type SettingsMutationPreview,
+} from "./settings-operations-api";
+import type { EditableSettingsScope } from "./hooks-api";
+
+export type MemoryKind = "claude" | "claude-config" | "local" | "rule" | "nested" | "auto-index" | "auto-topic";
+export interface MemoryListItem {
+  id: string;
+  name: string;
+  path: string;
+  kind: MemoryKind;
+  sourceLabel: string;
+  editable: boolean;
+  runtimeOwned: boolean;
+  enabled: boolean;
+  excludedBy?: string;
+  conditionalPaths: string[];
+  lines: number;
+  bytes: number;
+  startupLoaded: boolean;
+  loadNote: string;
+  meter?: { lines: number; maxLines: number; bytes: number; maxBytes: number; truncated: boolean };
+}
+export interface MemoryInventory {
+  files: MemoryListItem[];
+  autoMemoryEnabled: boolean;
+  autoMemorySource?: string;
+  issues: string[];
+}
+export type MemoryMutationOperation =
+  | { action: "create"; scope: EditableSettingsScope; kind: "claude" | "claude-config" | "local" | "rule"; relativePath?: string; content: string }
+  | { action: "update"; id: string; content: string }
+  | { action: "delete"; id: string }
+  | { action: "set-enabled"; id: string; scope: EditableSettingsScope; enabled: boolean }
+  | { action: "set-auto-memory"; scope: EditableSettingsScope; enabled?: boolean };
+
+export async function fetchMemory(view: "user" | "project", projectDir?: string) {
+  const response = await fetch(`/api/memory?${params(view, projectDir)}`);
+  if (!response.ok) throw new Error("Could not load memory files.");
+  return await response.json() as MemoryInventory;
+}
+export async function fetchMemoryContent(id: string, view: "user" | "project", projectDir?: string) {
+  const response = await fetch(`/api/memory/${encodeURIComponent(id)}/content?${params(view, projectDir)}`);
+  if (!response.ok) throw new Error("Could not read this memory file.");
+  return await response.json() as { item: MemoryListItem; content: string };
+}
+export function previewMemoryOperation(operation: MemoryMutationOperation, view: "user" | "project", projectDir?: string) {
+  return previewSettingsOperation<MemoryMutationOperation>(`/api/memory/operations/preview?view=${view}`, operation, projectDir);
+}
+export function applyMemoryOperation(preview: SettingsMutationPreview<MemoryMutationOperation>, view: "user" | "project", projectDir?: string) {
+  return applySettingsOperation(`/api/memory/operations/apply?view=${view}`, preview, projectDir);
+}
+function params(view: "user" | "project", projectDir?: string) {
+  const query = new URLSearchParams({ view });
+  if (projectDir) query.set("projectDir", projectDir);
+  return query.toString();
+}

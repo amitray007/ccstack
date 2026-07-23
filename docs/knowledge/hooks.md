@@ -293,10 +293,15 @@ free oracle for this engine, and the cheapest acceptance test ccstack has.
 
 ## Build status
 
-**Researched, not built.** The union+dedup engine (`computeEffectiveHooks`, `hookDedupKey`) and the
-provenance vocabulary are implemented in `effective-config.ts`; the 30-event inventory, handler
-schemas, and dedup arithmetic are pinned against the binary. But there is **no hooks screen and no
-`/api/hooks` route** — only Skills is built. Nav shows Hooks as a row under Behaviour.
+**Built for settings and plugin inventory.** `/api/hooks` and the Hooks screen enumerate all 30
+events and five file-configurable handler types with matcher, source, effect timing, and lint
+details. Project and local settings handlers can be added, edited, or removed through a reviewed
+minimal JSON change; `disableAllHooks` provides the non-destructive whole-scope switch. Plugin
+handlers remain read-only and are labelled as requiring `/reload-plugins`. HTTP header values and
+other hidden handler fields never leave the server.
+
+Still pending: frontmatter-scoped hooks, a fully deduplicated effective execution preview, and
+managed-policy lock visualization.
 
 ## Source
 

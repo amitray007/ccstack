@@ -223,11 +223,15 @@ are **not on disk** — a hard, permanent limit on the effective-config engine, 
 
 ## Build status
 
-**Researched, not built.** The merge classification for every model key (`availableModels` →
-array-concat-dedupe, `modelOverrides` → open-map-deep-merge, `fallbackModel` → non-merging) is
-implemented in `effective-config.ts` and is the mechanism that makes the `fallbackModel` trap
-correct. But there is **no model screen and no `/api/model` route** — only Skills is built. Nav shows
-Model as a row under Behaviour.
+**Built for configured values and scoped writes.** `/api/model` and the Model screen show the
+configured value, winning source, all contributing sources, and per-key effect timing. User,
+project, and local values can be set or removed through reviewed minimal JSON changes. Editors
+understand booleans, persisted effort values, model lists, provider mappings, and the non-merging
+fallback-chain warning; the default edit target follows the actual winning editable scope.
+
+The screen deliberately reports the running model as unknown. Still pending: transcript-backed
+runtime history, environment-variable precedence, organization restrictions, and a live `/model`
+bridge.
 
 ## Source
 

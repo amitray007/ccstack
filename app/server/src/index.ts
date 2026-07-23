@@ -111,6 +111,32 @@ import {
   type CustomConnectionOperation,
   type ReviewedCustomConnectionOperation,
 } from "./core/custom-connections";
+import {
+  applyHookMutation,
+  listHooks,
+  parseHookMutationOperation,
+  planHookMutation,
+} from "./core/hooks";
+import {
+  applyPermissionMutation,
+  listPermissions,
+  parsePermissionMutationOperation,
+  planPermissionMutation,
+} from "./core/permissions";
+import {
+  applyMemoryMutation,
+  listMemory,
+  parseMemoryMutationOperation,
+  planMemoryMutation,
+  readMemoryContent,
+} from "./core/memory";
+import {
+  applyModelMutation,
+  listModelSettings,
+  parseModelMutationOperation,
+  planModelMutation,
+} from "./core/model";
+import { sanitizeSettingsPlanForClient } from "./core/settings-operations";
 
 export interface ServerOptions {
   port: number;
@@ -216,6 +242,208 @@ export function createApp(opts: ServerOptions) {
     const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
     const plugins = listPlugins({ userDir: configRoot.path, projectDir, settingsSources });
     return c.json(listChannels({ plugins, settingsSources }));
+  });
+
+  app.get("/api/hooks", (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const view = c.req.query("view") || undefined;
+    if (view === "project" && !projectDir) {
+      return c.json({ error: 'view "project" requires ?projectDir=' }, 400);
+    }
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
+    return c.json(listHooks({
+      userDir: configRoot.path,
+      projectDir,
+      view,
+      settingsSources,
+      installedPlugins,
+    }));
+  });
+
+  app.post("/api/hooks/operations/preview", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    try {
+      const operation = parseHookMutationOperation(await c.req.json().catch(() => undefined));
+      const plan = planHookMutation(configRoot.path, projectDir, operation);
+      return c.json(sanitizeSettingsPlanForClient({ ...plan, operation }));
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Could not preview the hook change." }, 400);
+    }
+  });
+
+  app.post("/api/hooks/operations/apply", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const body = await c.req.json().catch(() => undefined);
+    if (typeof body !== "object" || body === null || !("operation" in body) || !("fingerprint" in body)
+      || typeof body.fingerprint !== "string") {
+      return c.json({ error: "operation and fingerprint are required" }, 400);
+    }
+    try {
+      const operation = parseHookMutationOperation(body.operation);
+      const result = applyHookMutation(configRoot.path, projectDir, operation, body.fingerprint);
+      if (result.status === "conflict") {
+        return c.json({ error: "The settings file changed after review. Review the hook change again.", result }, 409);
+      }
+      return c.json(result);
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Could not apply the hook change." }, 400);
+    }
+  });
+
+  app.get("/api/permissions", (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const view = c.req.query("view") || undefined;
+    if (view === "project" && !projectDir) {
+      return c.json({ error: 'view "project" requires ?projectDir=' }, 400);
+    }
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    return c.json(listPermissions({ userDir: configRoot.path, projectDir, settingsSources }));
+  });
+
+  app.post("/api/permissions/operations/preview", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    try {
+      const operation = parsePermissionMutationOperation(await c.req.json().catch(() => undefined));
+      const plan = planPermissionMutation(configRoot.path, projectDir, operation);
+      return c.json(sanitizeSettingsPlanForClient({ ...plan, operation }));
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Could not preview the permission change." }, 400);
+    }
+  });
+
+  app.post("/api/permissions/operations/apply", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const body = await c.req.json().catch(() => undefined);
+    if (typeof body !== "object" || body === null || !("operation" in body) || !("fingerprint" in body)
+      || typeof body.fingerprint !== "string") {
+      return c.json({ error: "operation and fingerprint are required" }, 400);
+    }
+    try {
+      const operation = parsePermissionMutationOperation(body.operation);
+      const result = applyPermissionMutation(configRoot.path, projectDir, operation, body.fingerprint);
+      if (result.status === "conflict") {
+        return c.json({ error: "The settings file changed after review. Review the permission change again.", result }, 409);
+      }
+      return c.json(result);
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Could not apply the permission change." }, 400);
+    }
+  });
+
+  app.get("/api/memory", (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const view = c.req.query("view") || undefined;
+    if (view === "project" && !projectDir) {
+      return c.json({ error: 'view "project" requires ?projectDir=' }, 400);
+    }
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    return c.json(listMemory({ userDir: configRoot.path, projectDir, view, settingsSources }));
+  });
+
+  app.get("/api/memory/:id/content", (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const view = c.req.query("view") || undefined;
+    if (view === "project" && !projectDir) {
+      return c.json({ error: 'view "project" requires ?projectDir=' }, 400);
+    }
+    try {
+      const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+      return c.json(readMemoryContent(
+        { userDir: configRoot.path, projectDir, view, settingsSources },
+        c.req.param("id"),
+      ));
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Could not read this memory file." }, 404);
+    }
+  });
+
+  app.post("/api/memory/operations/preview", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const view = c.req.query("view") || undefined;
+    try {
+      const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+      const operation = parseMemoryMutationOperation(await c.req.json().catch(() => undefined));
+      return c.json(sanitizeSettingsPlanForClient(planMemoryMutation(
+        configRoot.path,
+        projectDir,
+        view,
+        settingsSources,
+        operation,
+      )));
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Could not preview the memory change." }, 400);
+    }
+  });
+
+  app.post("/api/memory/operations/apply", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const view = c.req.query("view") || undefined;
+    const body = await c.req.json().catch(() => undefined);
+    if (typeof body !== "object" || body === null || !("operation" in body) || !("fingerprint" in body)
+      || typeof body.fingerprint !== "string") {
+      return c.json({ error: "operation and fingerprint are required" }, 400);
+    }
+    try {
+      const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+      const operation = parseMemoryMutationOperation(body.operation);
+      const result = applyMemoryMutation(
+        configRoot.path,
+        projectDir,
+        view,
+        settingsSources,
+        operation,
+        body.fingerprint,
+      );
+      if (result.status === "conflict") {
+        return c.json({ error: "The memory or settings file changed after review. Review the change again.", result }, 409);
+      }
+      return c.json(result);
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Could not apply the memory change." }, 400);
+    }
+  });
+
+  app.get("/api/model", (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const view = c.req.query("view") || undefined;
+    if (view === "project" && !projectDir) {
+      return c.json({ error: 'view "project" requires ?projectDir=' }, 400);
+    }
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    return c.json(listModelSettings({ userDir: configRoot.path, projectDir, settingsSources }));
+  });
+
+  app.post("/api/model/operations/preview", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    try {
+      const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+      const operation = parseModelMutationOperation(await c.req.json().catch(() => undefined));
+      const plan = planModelMutation(configRoot.path, projectDir, settingsSources, operation);
+      return c.json(sanitizeSettingsPlanForClient({ ...plan, operation }));
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Could not preview the model change." }, 400);
+    }
+  });
+
+  app.post("/api/model/operations/apply", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const body = await c.req.json().catch(() => undefined);
+    if (typeof body !== "object" || body === null || !("operation" in body) || !("fingerprint" in body)
+      || typeof body.fingerprint !== "string") {
+      return c.json({ error: "operation and fingerprint are required" }, 400);
+    }
+    try {
+      const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+      const operation = parseModelMutationOperation(body.operation);
+      const result = applyModelMutation(configRoot.path, projectDir, settingsSources, operation, body.fingerprint);
+      if (result.status === "conflict") {
+        return c.json({ error: "The settings file changed after review. Review the model change again.", result }, 409);
+      }
+      return c.json(result);
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Could not apply the model change." }, 400);
+    }
   });
 
   app.post("/api/connections/custom/preview", async (c) => {

@@ -211,10 +211,14 @@ effective-memory preview described below is specified but unbuilt.
 
 ## Build status
 
-**Researched, not built.** The tier split is enforced in `surface.ts`, and `claudeMdExcludes` merges
-through `effective-config.ts`. But there is **no memory screen, no `/api/memory` route**, and no
-effective-memory preview yet — the 7-step resolver and the MEMORY.md meter are specified, not
-implemented. Nav shows Memory as a row under Behaviour.
+**Built as an ownership-aware inventory and editor.** `/api/memory` and the Memory screen discover
+global/project `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, recursive rules, nested
+instructions, and project auto-memory files. Human-authored Markdown supports rendered view,
+syntax-highlighted editing, create/remove, and reviewed `claudeMdExcludes` toggles. Claude-owned
+auto memory is explicitly display-only, including the 200-line / 25KB startup meter.
+
+Still pending: recursive `@import` expansion, external-import approval state, managed inline
+instructions, and a single assembled effective-memory preview.
 
 ## Source
 
