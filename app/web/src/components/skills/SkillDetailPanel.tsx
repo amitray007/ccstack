@@ -23,6 +23,7 @@ export function SkillDetailPanel({
   item,
   onClose,
   onDirtyChange,
+  onOwnedCopyApplied,
 }: {
   item: SkillListItem;
   onClose: () => void;
@@ -30,6 +31,7 @@ export function SkillDetailPanel({
    * navigating away (row switch, j/k + Enter, Esc) — the single unsaved-changes guard, rather
    * than a second one duplicated at the panel level. */
   onDirtyChange: (dirty: boolean) => void;
+  onOwnedCopyApplied: (path: string) => void;
 }) {
   const {
     width,
@@ -101,8 +103,9 @@ export function SkillDetailPanel({
         contentError={contentError}
         onClose={onClose}
         onDirtyChange={onDirtyChange}
-        onRename={() => setRenameOpen(true)}
-        onDelete={() => void handleDeleteClick()}
+        onRename={item.isPluginSkill ? undefined : () => setRenameOpen(true)}
+        onDelete={item.isPluginSkill ? undefined : () => void handleDeleteClick()}
+        onOwnedCopyApplied={onOwnedCopyApplied}
       />
 
       <CascadeConfirmModal data={deleteConfirm} onClose={() => setDeleteConfirm(null)} />

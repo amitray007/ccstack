@@ -1,8 +1,16 @@
-import { AlertTriangle, Box, Braces, Cable, Check, ChevronDown, ChevronRight, Copy, FileCode2, LoaderCircle, Package, RefreshCw, ShieldAlert, Trash2, X } from "lucide-react";
+import { AlertTriangle, Box, Braces, Cable, Check, ChevronDown, ChevronRight, Copy, CopyPlus, FileCode2, LoaderCircle, Package, RefreshCw, ShieldAlert, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useAppScope } from "../../contexts/ScopeContext";
+import { useQueryClient } from "@tanstack/react-query";
+import { scopeProjectDir, useAppScope } from "../../contexts/ScopeContext";
 import { shouldFullscreenPanel, shouldOverlayPanel, usePanelWidth } from "../../hooks/usePanelWidth";
 import { usePluginComponents } from "../../hooks/usePluginComponents";
+import { usePluginOwnedCopies } from "../../hooks/usePluginOwnedCopies";
+import {
+  applyPluginOwnedCopy,
+  previewPluginOwnedCopy,
+  type PluginOwnedCopyPlan,
+  type PluginOwnedCopySelector,
+} from "../../lib/plugin-owned-copies-api";
 import {
   pluginOperationKey,
   provenanceLabel,
@@ -17,6 +25,7 @@ import type { NavigationTarget } from "../../navigation";
 import { FluidMiddleTruncate } from "../MiddleTruncate";
 import { Chip } from "../skills/Chip";
 import { PanelSash } from "../skills/PanelSash";
+import { PluginOwnedCopyModal } from "../skills/PluginOwnedCopyModal";
 import { PluginToggle } from "./PluginToggle";
 
 export function PluginDetailPanel({
@@ -37,16 +46,80 @@ export function PluginDetailPanel({
   onClose: () => void;
 }) {
   const { scope } = useAppScope();
+  const queryClient = useQueryClient();
   const panel = usePanelWidth();
   const overlay = shouldOverlayPanel(panel.viewportWidth, panel.width);
   const fullscreen = shouldFullscreenPanel(panel.viewportWidth);
   const targetSource = scope.kind === "user" ? "userSettings" : "projectSettings";
   const targetTier = item.perTier.find((tier) => tier.source === targetSource);
   const componentInventory = usePluginComponents(item.id);
+  const ownedCopies = usePluginOwnedCopies();
   const componentGroups = groupComponents(componentInventory.data?.components ?? []);
+  const [copyPlan, setCopyPlan] = useState<PluginOwnedCopyPlan | null>(null);
+  const [copyPendingKey, setCopyPendingKey] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
   const cannotToggle = item.orphanReason
     ? "This is a stale setting, not an installed plugin."
     : undefined;
+
+  function selectorFor(component: PluginComponentRef): PluginOwnedCopySelector | undefined {
+    if (component.kind !== "skills" && component.kind !== "commands") return undefined;
+    return {
+      pluginId: component.pluginId,
+      kind: component.kind,
+      label: component.label,
+      componentKey: component.key,
+    };
+  }
+
+  function recordFor(component: PluginComponentRef) {
+    return ownedCopies.data?.find((record) =>
+      record.pluginId === component.pluginId &&
+      record.kind === component.kind &&
+      record.label === component.label
+    );
+  }
+
+  async function beginOwnedCopy(component: PluginComponentRef) {
+    const selector = selectorFor(component);
+    if (!selector) return;
+    setCopyPendingKey(component.key);
+    setCopyError(null);
+    try {
+      setCopyPlan(await previewPluginOwnedCopy({
+        projectDir: scopeProjectDir(scope),
+        view: scope.kind,
+      }, "adopt", selector));
+    } catch (error) {
+      setCopyError(error instanceof Error ? error.message : "Could not review this owned copy.");
+    } finally {
+      setCopyPendingKey(null);
+    }
+  }
+
+  async function confirmOwnedCopy(plan: PluginOwnedCopyPlan) {
+    const component = componentInventory.data?.components.find((entry) =>
+      entry.key === plan.componentKey
+    );
+    const selector = component ? selectorFor(component) : undefined;
+    if (!component || !selector) {
+      throw new Error("That plugin component is no longer available.");
+    }
+    const result = await applyPluginOwnedCopy({
+      projectDir: scopeProjectDir(scope),
+      view: scope.kind,
+    }, plan.action, selector, plan.fingerprint);
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["plugin-owned-copies"] }),
+      queryClient.invalidateQueries({ queryKey: ["skills"] }),
+      queryClient.invalidateQueries({ queryKey: ["commands"] }),
+      queryClient.invalidateQueries({ queryKey: ["nav-counts"] }),
+    ]);
+    onNavigateComponent({
+      surface: component.kind === "skills" ? "Skills" : "Commands",
+      selectionId: result.newPath,
+    });
+  }
 
   return (
     <div
@@ -156,6 +229,9 @@ export function PluginDetailPanel({
           ) : null}
 
           <PanelSection title="Components">
+            {copyError ? (
+              <p role="alert" className="mb-2 text-xs leading-5 text-danger">{copyError}</p>
+            ) : null}
             {componentInventory.isLoading ? (
               <div className="flex items-center gap-2 text-xs text-text-faint">
                 <LoaderCircle aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
@@ -181,6 +257,60 @@ export function PluginDetailPanel({
                       <div className="border-t border-border-subtle">
                         {items.map((component) => {
                           const destination = component.destination;
+                          const selector = selectorFor(component);
+                          const ownedCopy = recordFor(component);
+                          if (selector) {
+                            return (
+                              <div
+                                key={component.key}
+                                className="flex min-h-10 items-center gap-2 border-b border-border-subtle px-2 py-1 last:border-b-0"
+                              >
+                                <button
+                                  type="button"
+                                  title={component.sourcePath}
+                                  disabled={!ownedCopy && destination.status !== "available"}
+                                  onClick={() => {
+                                    if (ownedCopy) {
+                                      onNavigateComponent({
+                                        surface: component.kind === "skills" ? "Skills" : "Commands",
+                                        selectionId: ownedCopy.newPath,
+                                      });
+                                    } else if (destination.status === "available") {
+                                      onNavigateComponent({
+                                        surface: componentSurfaceTarget(destination.surface),
+                                        selectionId: destination.selection.value,
+                                        pluginId: component.pluginId,
+                                      });
+                                    }
+                                  }}
+                                  className="flex min-w-0 flex-1 items-center gap-2 rounded-control px-1 py-1 text-left hover:bg-bg-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-default disabled:hover:bg-transparent"
+                                >
+                                  <span className="min-w-0 flex-1 truncate text-xs text-text">{component.label}</span>
+                                  <Chip>{component.install.scope}</Chip>
+                                  {ownedCopy || destination.status === "available" ? (
+                                    <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-text-faint" />
+                                  ) : null}
+                                </button>
+                                {ownedCopy ? (
+                                  <span className="shrink-0 text-[11px] text-text-faint">Owned</span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    aria-label={`Create owned copy of ${component.label}`}
+                                    title={`Create an editable copy of ${component.label}`}
+                                    disabled={copyPendingKey === component.key}
+                                    onClick={() => void beginOwnedCopy(component)}
+                                    className="touch-control flex h-7 shrink-0 items-center gap-1.5 rounded-control border border-border px-2 text-[11px] text-text-muted hover:border-border-strong hover:text-text disabled:opacity-60"
+                                  >
+                                    {copyPendingKey === component.key
+                                      ? <LoaderCircle aria-hidden="true" className="h-3 w-3 animate-spin" />
+                                      : <CopyPlus aria-hidden="true" className="h-3 w-3" />}
+                                    Create copy
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          }
                           return destination.status === "available" ? (
                             <button
                               key={component.key}
@@ -281,6 +411,11 @@ export function PluginDetailPanel({
           </PanelSection>
         </div>
       </aside>
+      <PluginOwnedCopyModal
+        plan={copyPlan}
+        onClose={() => setCopyPlan(null)}
+        onConfirm={confirmOwnedCopy}
+      />
     </div>
   );
 }

@@ -148,6 +148,10 @@ export function CommandsScreen({ onSelectionChange, onToastRequest, panelCollaps
             </div>}
       </main>
       {selected && !panelCollapsed ? <CommandDetailPanel item={selected}
+        onOwnedCopyApplied={(path) => {
+          setSelectedPath(path);
+          setFocusedPath(path);
+        }}
         onDirtyChange={(dirty) => { editorDirtyRef.current = dirty; }}
         onClose={() => { const path = selected.surface.path; select(null); requestAnimationFrame(() => rowRefs.current.get(path)?.focus()); }} /> : null}
       <NewCommandModal open={newCommandOpen} onClose={() => setNewCommandOpen(false)} />

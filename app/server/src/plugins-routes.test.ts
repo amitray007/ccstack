@@ -22,7 +22,19 @@ function fixture() {
     const id = `${name}@fixture`;
     const installPath = join(pluginRoot, name, "1.0.0");
     mkdirSync(join(installPath, ".claude-plugin"), { recursive: true });
-    writeFileSync(join(installPath, ".claude-plugin", "plugin.json"), JSON.stringify({ name, dependencies }));
+    writeFileSync(join(installPath, ".claude-plugin", "plugin.json"), JSON.stringify({
+      name,
+      dependencies,
+      ...(name === "core"
+        ? {
+            commands: [{
+              name: "inline-check",
+              content: "# Inline check\n",
+              description: "Check inline declarations",
+            }],
+          }
+        : {}),
+    }));
     records[id] = [{ scope: "user", installPath, version: "1.0.0" }];
   }
   const projectDir = join(root, "projects", "alpha");
@@ -149,6 +161,121 @@ describe("Plugins HTTP surface", () => {
       expect(listed[surface]?.some((item) =>
         item.surface.path === selected.destination.selection?.value)).toBe(true);
     }
+  });
+
+  test("adopts a project plugin skill through a reviewed, scope-native owned copy", async () => {
+    const { userDir, projectDir } = fixture();
+    const app = createApp({ port: 0, claudeDirOverride: userDir });
+    const query = `view=project&projectDir=${encodeURIComponent(projectDir)}`;
+    const source = join(
+      userDir,
+      "plugins",
+      "cache",
+      "fixture",
+      "project-tool",
+      "1.0.0",
+      "skills",
+      "project-skill",
+      "SKILL.md",
+    );
+    const sourceBefore = readFileSync(source, "utf8");
+    const operation = {
+      action: "adopt",
+      component: {
+        pluginId: "project-tool@fixture",
+        kind: "skills",
+        label: "project-tool:project-skill",
+      },
+    };
+    const previewResponse = await app.request(
+      `/api/plugin-owned-copies/operations/preview?${query}`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(operation),
+      },
+    );
+    expect(previewResponse.status).toBe(200);
+    const preview = await previewResponse.json() as {
+      fingerprint: string;
+      newPath: string;
+      changes: Array<{ area: string; action: string }>;
+    };
+    expect(preview.newPath).toBe(
+      join(projectDir, ".claude", "skills", "project-tool:project-skill"),
+    );
+    expect(preview.changes).toEqual(expect.arrayContaining([
+      expect.objectContaining({ area: "owned", action: "create" }),
+      expect.objectContaining({ area: "baseline", action: "create" }),
+      expect.objectContaining({ area: "metadata", action: "create" }),
+    ]));
+
+    const applyResponse = await app.request(
+      `/api/plugin-owned-copies/operations/apply?${query}`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...operation, fingerprint: preview.fingerprint }),
+      },
+    );
+    expect(applyResponse.status).toBe(200);
+    expect(await applyResponse.json()).toMatchObject({
+      status: "applied",
+      newPath: preview.newPath,
+    });
+    expect(readFileSync(join(preview.newPath, "SKILL.md"), "utf8"))
+      .toContain("name: project-tool:project-skill");
+    expect(readFileSync(source, "utf8")).toBe(sourceBefore);
+
+    const records = await (await app.request(`/api/plugin-owned-copies?${query}`)).json() as {
+      records: Array<{ pluginId: string; inspection: { state: string } }>;
+    };
+    expect(records.records).toEqual([
+      expect.objectContaining({
+        pluginId: "project-tool@fixture",
+        inspection: expect.objectContaining({ state: "clean" }),
+      }),
+    ]);
+  });
+
+  test("materializes an inline plugin command through the reviewed route", async () => {
+    const { userDir } = fixture();
+    const app = createApp({ port: 0, claudeDirOverride: userDir });
+    const operation = {
+      action: "adopt",
+      component: {
+        pluginId: "core@fixture",
+        kind: "commands",
+        label: "core:inline-check",
+      },
+    };
+    const previewResponse = await app.request(
+      "/api/plugin-owned-copies/operations/preview?view=user",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(operation),
+      },
+    );
+    expect(previewResponse.status).toBe(200);
+    const preview = await previewResponse.json() as {
+      fingerprint: string;
+      newPath: string;
+    };
+    expect(preview.newPath).toBe(join(userDir, "commands", "core", "inline-check.md"));
+    const applyResponse = await app.request(
+      "/api/plugin-owned-copies/operations/apply?view=user",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...operation, fingerprint: preview.fingerprint }),
+      },
+    );
+    expect(applyResponse.status).toBe(200);
+    expect(readFileSync(preview.newPath, "utf8")).toContain(
+      "description: Check inline declarations",
+    );
+    expect(readFileSync(preview.newPath, "utf8")).toContain("# Inline check");
   });
 
   test("a project plugin can be disabled with a project-level override", async () => {

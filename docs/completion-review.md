@@ -22,9 +22,9 @@ edit.
 
 | Surface | Current management level | Deliberate boundary or remaining gap |
 |---|---|---|
-| Skills | Full inventory, per-item and source state, create/edit/rename/delete, Markdown view | Plugin cache is immutable; managed-copy editing remains future work |
-| Plugins | Scoped enablement, dependency closure, install/update/uninstall, ownership summary | Component counts do not yet drill through to owning pages |
-| Commands | Full inventory, per-item and source state, create/edit/delete, Markdown view | Plugin commands follow whole-plugin state and are read-only |
+| Skills | Full inventory, per-item and source state, create/edit/rename/delete, Markdown view, reviewed plugin-owned copies | Plugin caches remain immutable; owned copies deliberately diverge until reset |
+| Plugins | Scoped enablement, dependency closure, install/update/uninstall, exact component drill-through, owned-copy creation | Plugin caches and running sessions remain Claude-owned |
+| Commands | Full inventory, per-item and source state, create/edit/delete, Markdown view, file-backed and inline plugin-owned copies | Plugin commands still follow whole-plugin enablement until copied |
 | Agents | Inventory, collision diagnostics, state controls, reviewed create/edit/delete | Rename needs reference analysis; plugin agents follow whole-plugin state |
 | Workflows | Recursive inventory, metadata parsing, JavaScript highlighting, reviewed create/edit/delete | Plugin, nested, near-miss, symlink, and runtime sources remain read-only; changes need a new session |
 | MCP | Global/project inventory and reviewed add/edit/remove/state management | Connection checks are never started automatically; changes require a new session |
@@ -46,19 +46,17 @@ edit.
 
 These are the meaningful gaps discovered by the completion audit, in priority order:
 
-1. **Complete plugin ownership editing.** Exact component inventory and drill-through now ship.
-   Add reviewed ccstack-owned copies for plugin skills and commands without mutating plugin caches.
-2. **Give sandbox settings a safety-specific editor.** Generic JSON editing works, but it cannot
+1. **Give sandbox settings a safety-specific editor.** Generic JSON editing works, but it cannot
    explain permission-derived widening, resolved filesystem paths, unsandboxed escape hatches, or
    credential exposure as clearly as this security-sensitive object warrants.
-3. **Handle deeper scope and drift cases.** Walk nested ancestor scopes and add remediation
+2. **Handle deeper scope and drift cases.** Walk nested ancestor scopes and add remediation
    actions for stale plugin keys and name collisions. Detection already exists for the major
    collision/orphan cases.
-4. **Finish effective memory assembly.** Recursive `@import` source/resolved viewing now ships.
+3. **Finish effective memory assembly.** Recursive `@import` source/resolved viewing now ships.
    External-import approval state and ordered directory-specific assembly remain.
-5. **Split the main web bundle when the next feature lands.** The production build succeeds, but
-   Vite currently warns about the 520.56 kB minified entry chunk. This is not a functional blocker;
-   it is the next clear performance-maintenance task.
+4. **Run the final responsive regression pass.** Every screen now loads as a separate production
+   chunk and the shell uses one scoped count summary; the remaining work is visual regression
+   across the complete surface set.
 
 Analytics, transcript mining, AI curation, light theme, multi-machine sync, and a command palette
 remain optional product expansion rather than completion blockers.

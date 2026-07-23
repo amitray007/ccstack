@@ -341,6 +341,10 @@ export function SkillsScreen({
       {selected && !panelCollapsed ? (
         <SkillDetailPanel
           item={selected}
+          onOwnedCopyApplied={(path) => {
+            setSelectedId(path);
+            setFocusedPath(path);
+          }}
           onDirtyChange={(dirty) => {
             editorDirtyRef.current = dirty;
           }}

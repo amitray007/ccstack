@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { Eye, PencilLine, WrapText } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { CopyPlus, Eye, PencilLine, RefreshCcw, WrapText } from "lucide-react";
 import type { SkillListItem } from "../../lib/skills-api";
 import type { CommandListItem } from "../../lib/commands-api";
 import type { AgentListItem } from "../../lib/agents-api";
@@ -10,6 +11,17 @@ import { OverflowMenu, type OverflowMenuItem } from "./OverflowMenu";
 import { Popover } from "./Popover";
 import { useCapabilityEditor, type EditorStatus } from "../../hooks/useSkillEditor";
 import { analyzeFrontmatter, frontmatterLineCount } from "../../lib/skill-editor-doc";
+import { scopeProjectDir, useAppScope } from "../../contexts/ScopeContext";
+import { usePluginOwnedCopies } from "../../hooks/usePluginOwnedCopies";
+import {
+  applyPluginOwnedCopy,
+  previewPluginOwnedCopy,
+  type PluginOwnedCopyAction,
+  type PluginOwnedCopyPlan,
+  type PluginOwnedCopySelector,
+  type PluginOwnedCopyState,
+} from "../../lib/plugin-owned-copies-api";
+import { PluginOwnedCopyModal } from "./PluginOwnedCopyModal";
 
 type DocumentMode = "preview" | "edit";
 
@@ -37,6 +49,7 @@ export function SkillEditorPanel({
   onDirtyChange,
   onRename,
   onDelete,
+  onOwnedCopyApplied,
 }: {
   item: SkillListItem | CommandListItem | AgentListItem;
   content: string | undefined;
@@ -49,7 +62,11 @@ export function SkillEditorPanel({
   onDirtyChange: (dirty: boolean) => void;
   onRename?: () => void;
   onDelete?: () => void;
+  onOwnedCopyApplied?: (path: string) => void;
 }) {
+  const { scope } = useAppScope();
+  const queryClient = useQueryClient();
+  const { data: ownedCopies } = usePluginOwnedCopies();
   const kind = item.surface.kind;
   const pluginOwned = "isPluginSkill" in item
     ? item.isPluginSkill
@@ -61,6 +78,30 @@ export function SkillEditorPanel({
   const [caretLine, setCaretLine] = useState(1);
   const [wrapLines, setWrapLines] = useState(readWrapPreference);
   const [mode, setMode] = useState<DocumentMode>(readModePreference);
+  const [copyPlan, setCopyPlan] = useState<PluginOwnedCopyPlan | null>(null);
+  const [copyPending, setCopyPending] = useState(false);
+  const [copyError, setCopyError] = useState<string | null>(null);
+
+  const copyKind = kind === "skill" ? "skills" : kind === "command" ? "commands" : undefined;
+  const pluginSource = item.source.kind === "plugin" ? item.source : undefined;
+  const copyRecord = copyKind
+    ? ownedCopies?.find((record) =>
+        record.newPath === item.surface.path ||
+        (pluginSource &&
+          record.pluginId === pluginSource.pluginId &&
+          record.kind === copyKind &&
+          record.label === item.invocationName)
+      )
+    : undefined;
+  const ownedCopyRow = copyRecord?.newPath === item.surface.path;
+  const copySelector: PluginOwnedCopySelector | undefined = copyKind && (pluginSource || copyRecord)
+    ? {
+        pluginId: pluginSource?.pluginId ?? copyRecord!.pluginId,
+        kind: copyKind,
+        label: copyRecord?.label ?? item.invocationName,
+        componentKey: copyRecord?.componentKey,
+      }
+    : undefined;
 
   const extent = useMemo(() => analyzeFrontmatter(editor.content), [editor.content]);
 
@@ -140,11 +181,58 @@ export function SkillEditorPanel({
 
   const menuItems: OverflowMenuItem[] = [
     ...(onRename ? [{ key: "rename", label: "Rename", onSelect: onRename }] : []),
+    ...(ownedCopyRow && copyRecord?.inspection.upstream !== "missing"
+      ? [{
+          key: "reset-plugin-copy",
+          label: "Reset to plugin version",
+          onSelect: () => void beginCopyAction("reset"),
+        }]
+      : []),
+    ...(ownedCopyRow
+      ? [{
+          key: "remove-plugin-copy",
+          label: "Remove owned copy",
+          onSelect: () => void beginCopyAction("remove"),
+          destructive: true,
+        }]
+      : []),
     { key: "copy-path", label: "Copy path", onSelect: () => void navigator.clipboard?.writeText(item.surface.path) },
     ...(onDelete ? [{ key: "delete", label: "Delete", onSelect: onDelete, destructive: true }] : []),
   ];
 
   const statusText = statusLineText(editor.status, editor.changedLineCount, editor.errorMessage);
+
+  async function beginCopyAction(action: PluginOwnedCopyAction) {
+    if (!copySelector) return;
+    setCopyPending(true);
+    setCopyError(null);
+    try {
+      setCopyPlan(await previewPluginOwnedCopy({
+        projectDir: scopeProjectDir(scope),
+        view: scope.kind,
+      }, action, copySelector));
+    } catch (error) {
+      setCopyError(error instanceof Error ? error.message : "Could not review this plugin copy.");
+    } finally {
+      setCopyPending(false);
+    }
+  }
+
+  async function confirmCopyAction(plan: PluginOwnedCopyPlan) {
+    if (!copySelector) return;
+    const result = await applyPluginOwnedCopy({
+      projectDir: scopeProjectDir(scope),
+      view: scope.kind,
+    }, plan.action, copySelector, plan.fingerprint);
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["plugin-owned-copies"] }),
+      queryClient.invalidateQueries({ queryKey: ["skills"] }),
+      queryClient.invalidateQueries({ queryKey: ["commands"] }),
+      queryClient.invalidateQueries({ queryKey: ["nav-counts"] }),
+    ]);
+    if (plan.action === "adopt") onOwnedCopyApplied?.(result.newPath);
+    if (plan.action === "remove") onClose();
+  }
 
   return (
     <aside
@@ -201,6 +289,57 @@ export function SkillEditorPanel({
           </span>
         </button>
       </div>
+
+      {copySelector ? (
+        <div className="flex min-h-10 flex-none items-center gap-3 border-b border-border-subtle bg-bg-raised px-4 py-2">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs font-medium text-text">
+              {ownedCopyRow
+                ? `Owned copy · ${ownedCopyStateLabel(copyRecord!.inspection.state)}`
+                : copyRecord
+                  ? "An editable owned copy already exists"
+                  : "Plugin-managed source is read-only"}
+            </p>
+            <p className={`mt-0.5 truncate text-[11px] ${copyError ? "text-danger" : "text-text-faint"}`} title={copyError ?? copyRecord?.newPath}>
+              {copyError ??
+                (ownedCopyRow
+                  ? ownedCopyDescription(copyRecord!.inspection.state)
+                  : copyRecord?.newPath ?? "Create a scope-native copy without changing the plugin cache.")}
+            </p>
+          </div>
+          {pluginOwned && copyRecord ? (
+            <button
+              type="button"
+              onClick={() => onOwnedCopyApplied?.(copyRecord.newPath)}
+              className="touch-control h-8 shrink-0 rounded-control border border-border px-3 text-ui text-text-muted hover:border-border-strong hover:text-text"
+            >
+              Open owned copy
+            </button>
+          ) : ownedCopyRow ? (
+            copyRecord.inspection.upstream === "missing" ? null : (
+              <button
+                type="button"
+                disabled={copyPending}
+                onClick={() => void beginCopyAction("reset")}
+                className="touch-control flex h-8 shrink-0 items-center gap-1.5 rounded-control border border-border px-3 text-ui text-text-muted hover:border-border-strong hover:text-text disabled:opacity-60"
+              >
+                <RefreshCcw aria-hidden="true" className="h-3.5 w-3.5" />
+                {copyRecord.inspection.upstream === "changed" ? "Review upstream" : "Reset from plugin"}
+              </button>
+            )
+          ) : (
+            <button
+              type="button"
+              disabled={copyPending}
+              onClick={() => void beginCopyAction("adopt")}
+              className="touch-control flex h-8 shrink-0 items-center gap-1.5 rounded-control bg-text px-3 text-ui font-medium text-bg-app hover:opacity-90 disabled:opacity-60"
+            >
+              <CopyPlus aria-hidden="true" className="h-3.5 w-3.5" />
+              {copyPending ? "Reviewing…" : "Create owned copy"}
+            </button>
+          )}
+        </div>
+      ) : null}
 
       {/* frontmatter fold — collapsed by default; the frontmatter stays part of the document
           either way (see skill-editor-doc.ts), this only controls whether it's mounted for
@@ -301,8 +440,51 @@ export function SkillEditorPanel({
           )}
         </span>
       </div>
+      <PluginOwnedCopyModal
+        plan={copyPlan}
+        onClose={() => setCopyPlan(null)}
+        onConfirm={confirmCopyAction}
+      />
     </aside>
   );
+}
+
+function ownedCopyStateLabel(state: PluginOwnedCopyState): string {
+  switch (state) {
+    case "clean":
+      return "matches plugin baseline";
+    case "owned-modified":
+      return "locally edited";
+    case "upstream-changed":
+      return "plugin update available";
+    case "diverged":
+      return "local and plugin changes";
+    case "owned-missing":
+      return "owned file missing";
+    case "upstream-missing":
+      return "plugin source unavailable";
+    case "unadopted":
+      return "not adopted";
+  }
+}
+
+function ownedCopyDescription(state: PluginOwnedCopyState): string {
+  switch (state) {
+    case "clean":
+      return "This editable file still matches its recorded plugin version.";
+    case "owned-modified":
+      return "Local edits are independent; reset is available from the actions menu.";
+    case "upstream-changed":
+      return "The plugin changed since this copy was created. Review before replacing it.";
+    case "diverged":
+      return "Both this copy and the plugin changed. Reset will replace local edits.";
+    case "owned-missing":
+      return "The managed destination is missing; remove or reset the record.";
+    case "upstream-missing":
+      return "The plugin source cannot be resolved. The owned file remains editable.";
+    case "unadopted":
+      return "No ccstack ownership record exists.";
+  }
 }
 
 function readOnlyReason(kind: "skill" | "command" | "agent") {

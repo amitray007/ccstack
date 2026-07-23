@@ -80,11 +80,10 @@ data-loss bug.
 
 ## 4. Coverage gaps that still matter
 
-1. Owned copies for plugin skills/commands.
-2. A guided sandbox safety editor beyond generic JSON.
-3. Nested ancestor-scope resolution and remediation actions for detected drift.
-4. External-import approval state and effective-memory assembly.
-5. Main-bundle splitting and a final responsive regression pass.
+1. A guided sandbox safety editor beyond generic JSON.
+2. Nested ancestor-scope resolution and remediation actions for detected drift.
+3. External-import approval state and effective-memory assembly.
+4. A final responsive regression pass.
 
 Everything else in [`future-scope.md`](future-scope.md) is optional expansion or deliberately
 blocked by Claude Code behavior.

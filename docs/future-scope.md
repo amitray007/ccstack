@@ -82,8 +82,9 @@ keys include the exact install identity, and contained paths are checked lexical
 realpaths so a plugin cannot make an outside file appear owned through a symlink.
 
 ### FS-13 · Editable copies for plugin-managed skills and commands
-**Implementation-ready.** The exact ownership and component drill-through prerequisite is now
-complete. The remaining work is the reviewed ownership/adoption model described below.
+**Completed 2026-07-24.** File-backed plugin skills and commands can now be adopted from their
+owning editor or the Plugins component inventory. Manifest-inline commands are materialized into
+scope-native Markdown while preserving their declaration metadata and invocation identity.
 
 Every file-backed skill and command should be editable from its owning surface, including content
 that currently comes from an installed plugin. ccstack must not edit the marketplace cache in
@@ -99,12 +100,12 @@ silently overwrite the managed copy during a plugin update. Inline plugin comman
 file need a source view plus a materialization flow that preserves their invocation identity; they
 are part of this scope, not a permanent read-only exception.
 
-**Trigger to pull forward:** Skills and Commands both have stable editor routes and FS-12 can
-resolve a component back to its exact plugin owner.
-**Acceptance:** editing any plugin skill or command—including manifest-inline commands—creates a
-reviewed, reversible owned copy; the marketplace cache remains byte-identical; later plugin updates
-produce a visible three-way decision (keep copy, accept upstream, or merge); removing the copy
-restores the plugin version without uninstalling the plugin.
+Adoption, reset, and removal are fingerprinted reviewed operations. Skills copy their complete
+resource tree and executable modes; commands retain nested colon identity. ccstack stores a private
+upstream baseline under `.ccstack/plugin-owned-copies`, reports clean/local/upstream/diverged and
+missing states, and never mutates marketplace-cache bytes. An owned file opens through the ordinary
+Skills or Commands editor; reset and removal remain explicit rather than following plugin updates
+silently.
 
 ### FS-15 · Agent create and delete
 **Completed 2026-07-24.** User/project agents now have reviewed create and delete flows. Creation

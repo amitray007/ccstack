@@ -11,10 +11,12 @@ export function CommandDetailPanel({
   item,
   onClose,
   onDirtyChange,
+  onOwnedCopyApplied,
 }: {
   item: CommandListItem;
   onClose: () => void;
   onDirtyChange: (dirty: boolean) => void;
+  onOwnedCopyApplied: (path: string) => void;
 }) {
   const panel = usePanelWidth();
   const deleteCommand = useDeleteCommand();
@@ -51,6 +53,7 @@ export function CommandDetailPanel({
         contentError={isError}
         onClose={onClose}
         onDirtyChange={onDirtyChange}
+        onOwnedCopyApplied={onOwnedCopyApplied}
         onDelete={item.isPluginCommand ? undefined : () => {
           void deleteCommand.dryRun(item.surface.path).then((diff) => {
             setDeleteConfirm({

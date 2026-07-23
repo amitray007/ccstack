@@ -209,8 +209,10 @@ useful distinctions even though they share `skillOverrides` with skills.
 discovery, namespaced invocation identities, source grouping, per-command and source controls,
 create/edit/delete, rendered Markdown, frontmatter presentation, and syntax-highlighted editing.
 
-Plugin commands are visible but follow whole-plugin state and remain read-only. Reviewed owned
-copies for plugin-managed commands are tracked as future scope (FS-13).
+Plugin commands remain tied to whole-plugin enablement, but their content can be materialized as a
+reviewed Global/Project owned copy and then edited like an ordinary command. Both file-backed and
+manifest-inline declarations preserve their namespaced invocation identity; the plugin cache stays
+read-only and later upstream drift remains visible.
 
 ## Source
 

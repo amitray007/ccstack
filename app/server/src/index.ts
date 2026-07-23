@@ -16,6 +16,13 @@ import {
   type PluginComponentSummary,
 } from "./core/plugins";
 import { listPluginComponents } from "./core/plugin-components";
+import {
+  applyPluginOwnedCopy,
+  listPluginOwnedCopies,
+  planPluginOwnedCopy,
+  type PluginOwnedCopyAction,
+  type PluginOwnedCopyScope,
+} from "./core/plugin-owned-copies";
 import { listSkills } from "./core/skills";
 import type { SkillListItem, SkillOverrideState } from "./core/skills";
 import { listCommands } from "./core/commands";
@@ -250,6 +257,69 @@ export function createApp(opts: ServerOptions) {
       ? inventory.servers.filter((server) => server.source.kind === "local" || server.source.kind === "project" || server.source.kind === "plugin")
       : inventory.servers.filter((server) => server.source.kind === "user" || server.source.kind === "plugin" || server.source.kind === "connector" || server.source.kind === "managed");
     return { ...inventory, servers };
+  };
+
+  const resolvePluginOwnedCopyComponent = (
+    projectDir: string | undefined,
+    selector: unknown,
+  ) => {
+    if (typeof selector !== "object" || selector === null) {
+      throw new Error("A plugin component selector is required.");
+    }
+    const raw = selector as Record<string, unknown>;
+    const pluginId = typeof raw.pluginId === "string" ? raw.pluginId : undefined;
+    const kind = raw.kind === "skills" || raw.kind === "commands" ? raw.kind : undefined;
+    const label = typeof raw.label === "string" ? raw.label : undefined;
+    const componentKey = typeof raw.componentKey === "string" ? raw.componentKey : undefined;
+    if (!pluginId || !kind || (!label && !componentKey)) {
+      throw new Error("Plugin id, component kind, and component identity are required.");
+    }
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const plugin = listPlugins({ userDir: configRoot.path, projectDir, settingsSources })
+      .find((candidate) => candidate.id === pluginId);
+    if (!plugin) throw new Error("That plugin is no longer installed in this scope.");
+    const candidates = listPluginComponents({
+      userDir: configRoot.path,
+      projectDir,
+      settingsSources,
+      plugin,
+    }).components.filter((component) =>
+      component.kind === kind &&
+      (componentKey ? component.key === componentKey : component.label === label)
+    );
+    if (candidates.length !== 1) {
+      throw new Error(candidates.length === 0
+        ? "That file-backed plugin component is no longer available."
+        : "This plugin component is ambiguous across installs; open it from the plugin inventory.");
+    }
+    return candidates[0]!;
+  };
+
+  const listCurrentPluginComponents = (projectDir: string | undefined) => {
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    return listPlugins({ userDir: configRoot.path, projectDir, settingsSources })
+      .flatMap((plugin) => listPluginComponents({
+        userDir: configRoot.path,
+        projectDir,
+        settingsSources,
+        plugin,
+      }).components);
+  };
+
+  const parsePluginOwnedCopyScope = (
+    view: string | undefined,
+    projectDir: string | undefined,
+  ): PluginOwnedCopyScope => {
+    if (view === "project") {
+      if (!projectDir) throw new Error('view "project" requires ?projectDir=');
+      return "project";
+    }
+    return "user";
+  };
+
+  const parsePluginOwnedCopyAction = (value: unknown): PluginOwnedCopyAction => {
+    if (value === "adopt" || value === "reset" || value === "remove") return value;
+    throw new Error("Plugin owned-copy action must be adopt, reset, or remove.");
   };
 
   app.get("/api/config-root", (c) => {
@@ -602,6 +672,80 @@ export function createApp(opts: ServerOptions) {
       settingsSources,
       plugin,
     }));
+  });
+
+  app.get("/api/plugin-owned-copies", (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    try {
+      const scope = parsePluginOwnedCopyScope(c.req.query("view"), projectDir);
+      return c.json({
+        records: listPluginOwnedCopies({
+          userDir: configRoot.path,
+          projectDir,
+          scope,
+          components: listCurrentPluginComponents(projectDir),
+        }),
+      });
+    } catch (error) {
+      return c.json({
+        error: error instanceof Error ? error.message : "Could not inspect plugin-owned copies.",
+      }, 400);
+    }
+  });
+
+  app.post("/api/plugin-owned-copies/operations/preview", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    try {
+      const scope = parsePluginOwnedCopyScope(c.req.query("view"), projectDir);
+      const body = await c.req.json().catch(() => undefined);
+      if (typeof body !== "object" || body === null) {
+        throw new Error("A plugin owned-copy operation is required.");
+      }
+      const record = body as Record<string, unknown>;
+      const action = parsePluginOwnedCopyAction(record.action);
+      const component = resolvePluginOwnedCopyComponent(projectDir, record.component);
+      return c.json(planPluginOwnedCopy({
+        userDir: configRoot.path,
+        projectDir,
+        scope,
+        component,
+      }, action));
+    } catch (error) {
+      return c.json({
+        error: error instanceof Error ? error.message : "Could not preview the plugin copy.",
+      }, 400);
+    }
+  });
+
+  app.post("/api/plugin-owned-copies/operations/apply", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    try {
+      const scope = parsePluginOwnedCopyScope(c.req.query("view"), projectDir);
+      const body = await c.req.json().catch(() => undefined);
+      if (typeof body !== "object" || body === null) {
+        throw new Error("A reviewed plugin owned-copy operation is required.");
+      }
+      const record = body as Record<string, unknown>;
+      const action = parsePluginOwnedCopyAction(record.action);
+      if (typeof record.fingerprint !== "string") {
+        throw new Error("A reviewed operation fingerprint is required.");
+      }
+      const component = resolvePluginOwnedCopyComponent(projectDir, record.component);
+      const result = applyPluginOwnedCopy({
+        userDir: configRoot.path,
+        projectDir,
+        scope,
+        component,
+      }, action, record.fingerprint);
+      if (result.status === "conflict") {
+        return c.json({ error: result.message, result }, 409);
+      }
+      return c.json(result);
+    } catch (error) {
+      return c.json({
+        error: error instanceof Error ? error.message : "Could not apply the plugin copy.",
+      }, 400);
+    }
   });
 
   app.get("/api/lsp", (c) => {

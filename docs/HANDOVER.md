@@ -48,11 +48,14 @@ are historical records, not current build status.
 
 The configuration-management product is complete, with these focused follow-ups:
 
-1. Reviewed owned copies for plugin skills/commands.
-2. A guided sandbox safety editor.
-3. Nested ancestor scopes and drift-remediation actions.
-4. External-import approval state and effective-memory assembly.
-5. Main-bundle splitting and a final responsive regression pass.
+1. A guided sandbox safety editor.
+2. Nested ancestor scopes and drift-remediation actions.
+3. External-import approval state and effective-memory assembly.
+4. A final responsive regression pass.
+
+Reviewed owned copies now cover file-backed plugin skills, file-backed commands, and manifest-inline
+commands. Every screen is production-lazy-loaded; the minified entry chunk is 275.42 kB rather than
+the previous 531.74 kB.
 
 Analytics, transcript mining, AI curation, light theme, sync, and a command palette are optional
 expansion. Policy UI, direct `~/.claude.json` writes, live-session dashboards, cloud routines,

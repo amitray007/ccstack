@@ -339,8 +339,9 @@ install, update, and uninstall operations. Component groups drill through to the
 with scope and selection preserved; unsupported theme/output-style destinations stay visibly
 unavailable instead of linking to an empty surface.
 
-Still pending: reviewed owned copies for plugin skills and commands (FS-13). Those copies must
-never mutate the marketplace cache in place.
+Plugin skills and commands can create reviewed Global/Project owned copies without mutating the
+marketplace cache. This includes manifest-inline commands. ccstack records an upstream baseline,
+surfaces later upstream/local divergence, and offers explicit reset and removal.
 
 ## Source
 
