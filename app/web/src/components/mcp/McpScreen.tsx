@@ -11,23 +11,26 @@ import { NewMcpModal } from "./NewMcpModal";
 import { McpRow } from "./McpRow";
 import type { UndoToastState } from "../skills/UndoToast";
 import { useMcpEnablement } from "../../hooks/useMcpEnablement";
+import { useAppScope, type ActiveScope } from "../../contexts/ScopeContext";
 
 interface McpSection { key: string; heading: string; items: McpServerListItem[] }
 
-function sectionHeading(item: McpServerListItem) {
-  if (item.source.kind === "connector") return "Claude.ai connectors";
-  if (item.source.kind === "plugin") return `Plugin · ${item.source.label}`;
+function sectionHeading(item: McpServerListItem, scopeKind: ActiveScope["kind"]) {
+  if (item.source.kind === "connector") return "Global · Claude.ai connectors";
+  if (item.source.kind === "plugin") return `${scopeKind === "user" ? "Global" : "Project"} plugin · ${item.source.label}`;
   if (item.source.kind === "local") return "Local · private to this project";
   if (item.source.kind === "project") return `${item.source.label} · shared project config`;
+  if (item.source.kind === "user") return "Global · User";
+  if (item.source.kind === "managed") return "Global · Managed";
   return item.source.label;
 }
 
-function sectionsFor(items: McpServerListItem[]): McpSection[] {
+function sectionsFor(items: McpServerListItem[], scopeKind: ActiveScope["kind"]): McpSection[] {
   const groups = new Map<string, McpSection>();
   for (const item of items) {
     const group = groups.get(item.source.key);
     if (group) group.items.push(item);
-    else groups.set(item.source.key, { key: item.source.key, heading: sectionHeading(item), items: [item] });
+    else groups.set(item.source.key, { key: item.source.key, heading: sectionHeading(item, scopeKind), items: [item] });
   }
   return [...groups.values()];
 }
@@ -39,6 +42,7 @@ export function McpScreen({ onSelectionChange, onToastRequest, panelCollapsed = 
   onNavigate: (label: string) => void;
 }) {
   const mcp = useMcp();
+  const { scope } = useAppScope();
   const { toggle } = useMcpEnablement(onToastRequest);
   const [query, setQuery] = useState("");
   const [newMcpOpen, setNewMcpOpen] = useState(false);
@@ -55,7 +59,7 @@ export function McpScreen({ onSelectionChange, onToastRequest, panelCollapsed = 
       || item.source.label.toLowerCase().includes(needle)
       || item.diagnostics.some((diagnostic) => diagnostic.message.toLowerCase().includes(needle)));
   }, [all, query]);
-  const sections = useMemo(() => sectionsFor(filtered), [filtered]);
+  const sections = useMemo(() => sectionsFor(filtered, scope.kind), [filtered, scope.kind]);
   const rovingId = rovingSkillPath(focusedId, filtered.map((item) => item.id));
   const selected = filtered.find((item) => item.id === selectedId) ?? null;
   const select = useCallback((id: string | null) => setSelectedId((current) => current === id ? null : id), []);
@@ -103,7 +107,12 @@ export function McpScreen({ onSelectionChange, onToastRequest, panelCollapsed = 
           </button>
         </div>
       </div>
-      <p className="mb-4 mt-0.5 text-xs text-text-faint">Static configuration inventory. Connection checks never run automatically; configuration changes require a <b className="font-medium text-text">new Claude session</b>.</p>
+      <p className="mb-4 mt-0.5 text-xs text-text-faint">
+        {scope.kind === "user"
+          ? "Global scope manages User definitions, global plugins, connectors, and managed policy."
+          : "Project scope manages shared and private project definitions plus project plugins."}{" "}
+        Connection checks never run automatically; configuration changes require a <b className="font-medium text-text">new Claude session</b>.
+      </p>
 
       {mcp.data?.managedExclusive ? <div className="mb-4 flex items-start gap-2.5 rounded-panel border border-border bg-bg-raised px-3 py-2.5 text-xs leading-5 text-text-muted">
         <LockKeyhole size={15} className="mt-0.5 shrink-0 text-text-faint" /><span><b className="font-medium text-text">Managed configuration has exclusive control.</b> Other MCP definitions are suppressed.</span>

@@ -59,6 +59,11 @@ export interface McpServerListItem {
     mechanism: "project-access" | "settings-deny" | null;
     reason?: string;
   };
+  definitionEditability: {
+    canEdit: boolean;
+    method: "project-file" | "claude-replace" | null;
+    reason?: string;
+  };
   diagnostics: McpDiagnostic[];
   hardcodedSecretFields: string[];
   missingEnvironmentVariables: string[];
@@ -92,6 +97,7 @@ export type McpProjectOperation =
 export type McpCliScope = "user" | "local";
 export type McpCliOperation =
   | { action: "create"; scope: McpCliScope; name: string; definition: EditableMcpDefinition }
+  | { action: "replace"; scope: McpCliScope; name: string; definition: EditableMcpDefinition }
   | { action: "delete"; scope: McpCliScope; name: string };
 
 export interface McpOperationPreview {

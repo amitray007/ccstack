@@ -259,6 +259,93 @@ describe("MCP Claude CLI operation routes", () => {
     expect(received).toMatchObject({ scope: "local", projectDir });
   });
 
+  test("reviews and applies a Global User definition replacement with an exact rollback baseline", async () => {
+    const path = join(root, ".claude.json");
+    const initial = JSON.parse(readFileSync(path, "utf8"));
+    initial.mcpServers.editable = { command: "old-server", args: ["one"] };
+    writeJSON(path, initial);
+    let received: McpCliOperationRequest | undefined;
+    const app = createApp({
+      port: 0,
+      claudeDirOverride: userDir,
+      serveWebAssets: false,
+      runMcpOperation: async (request) => {
+        received = request;
+        const file = JSON.parse(readFileSync(path, "utf8"));
+        file.mcpServers.editable = { command: "new-server", args: ["two"] };
+        writeJSON(path, file);
+        return { exitCode: 0, stdout: "Updated", stderr: "" };
+      },
+    });
+    const operation = {
+      action: "replace",
+      scope: "user",
+      name: "editable",
+      definition: { type: "stdio", command: "new-server", args: ["two"] },
+    };
+    const previewResponse = await app.request("/api/mcp/cli/operations/preview", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(operation),
+    });
+    expect(previewResponse.status).toBe(200);
+    const preview = await previewResponse.json() as { fingerprint: string; summary: string };
+    expect(preview.summary).toContain("Update user");
+
+    const applyResponse = await app.request("/api/mcp/cli/operations/apply", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ operation, fingerprint: preview.fingerprint }),
+    });
+    expect(applyResponse.status).toBe(200);
+    expect(received).toMatchObject({
+      action: "replace",
+      scope: "user",
+      originalDefinition: { type: "stdio", command: "old-server", args: ["one"] },
+    });
+  });
+
+  test("applies the same reviewed replacement flow to a project-private Local definition", async () => {
+    const path = join(root, ".claude.json");
+    let received: McpCliOperationRequest | undefined;
+    const app = createApp({
+      port: 0,
+      claudeDirOverride: userDir,
+      serveWebAssets: false,
+      runMcpOperation: async (request) => {
+        received = request;
+        const file = JSON.parse(readFileSync(path, "utf8"));
+        file.projects[projectDir].mcpServers.private = { command: "new-private" };
+        writeJSON(path, file);
+        return { exitCode: 0, stdout: "Updated", stderr: "" };
+      },
+    });
+    const operation = {
+      action: "replace",
+      scope: "local",
+      name: "private",
+      definition: { type: "stdio", command: "new-private" },
+    };
+    const query = `projectDir=${encodeURIComponent(projectDir)}`;
+    const preview = await (await app.request(`/api/mcp/cli/operations/preview?${query}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(operation),
+    })).json() as { fingerprint: string };
+    const response = await app.request(`/api/mcp/cli/operations/apply?${query}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ operation, fingerprint: preview.fingerprint }),
+    });
+    expect(response.status).toBe(200);
+    expect(received).toMatchObject({
+      action: "replace",
+      scope: "local",
+      projectDir,
+      originalDefinition: { type: "stdio", command: "private" },
+    });
+  });
+
   test("rejects stale confirmations and does not claim success without a registry change", async () => {
     let calls = 0;
     const app = createApp({

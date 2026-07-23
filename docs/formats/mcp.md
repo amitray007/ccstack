@@ -314,6 +314,7 @@ Read it, never write it. Every MCP mutation ccstack needs has a safer equivalent
 |--------|-------|-----|
 | Approve/reject a project `.mcp.json` server | edit `projects[p].enabledMcpjsonServers` | write `enabledMcpjsonServers` / `disabledMcpjsonServers` into `~/.claude/settings.json` or the project's gitignored `.claude/settings.local.json` — both are honored, small, and ccstack-owned |
 | Add/remove a user- or local-scope server | edit `mcpServers` | shell out to `claude mcp add --scope user\|local` / `claude mcp remove`; the CLI owns the file and serializes its own writes |
+| Update a simple user- or local-scope server | rewrite `mcpServers` | review a Claude CLI remove-and-add replacement and attempt to restore the previous representable definition if the add fails; refuse when hidden or unsupported fields could be lost |
 | Add/remove a project server | — | write `<project>/.mcp.json` directly. It is small, single-purpose, git-tracked, and ccstack-owned. **This is the one MCP file ccstack should freely write.** |
 | Disable/enable a configured server without removing it | edit undocumented project state | add/remove an exact `deniedMcpServers` name rule in user `settings.json` or project-private `settings.local.json`; use the `*McpjsonServers` access arrays for shared project definitions |
 | Reset approvals | hand-clear arrays | `claude mcp reset-project-choices` |

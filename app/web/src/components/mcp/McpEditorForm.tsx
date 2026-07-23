@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import type {
   EditableMcpDefinition,
-  McpProjectOperation,
   McpServerListItem,
 } from "../../lib/mcp-api";
 
@@ -31,12 +30,14 @@ export function McpEditorForm({
   onCancel,
   onReview,
   busy,
+  supportsAdvancedFields = true,
 }: {
   item: McpServerListItem;
   draft?: EditableMcpDefinition;
   onCancel: () => void;
-  onReview: (operation: McpProjectOperation) => void;
+  onReview: (definition: EditableMcpDefinition) => void;
   busy: boolean;
+  supportsAdvancedFields?: boolean;
 }) {
   const initial = useMemo(() => draft ?? initialDefinition(item), [draft, item]);
   const [command, setCommand] = useState(initial?.command ?? "");
@@ -68,23 +69,23 @@ export function McpEditorForm({
     }
     setValidation(null);
     onReview({
-      action: "edit",
-      name: item.name,
-      definition: {
-        type: initial.type,
-        command: initial.type === "stdio" ? command : undefined,
-        args: initial.type === "stdio" ? args.split("\n").map((entry) => entry.trim()).filter(Boolean) : undefined,
-        url: initial.type === "stdio" ? undefined : url,
-        timeout: parsedTimeout,
-        alwaysLoad: alwaysLoad === "default" ? null : alwaysLoad === "true",
-      },
+      type: initial.type,
+      command: initial.type === "stdio" ? command : undefined,
+      args: initial.type === "stdio" ? args.split("\n").map((entry) => entry.trim()).filter(Boolean) : undefined,
+      url: initial.type === "stdio" ? undefined : url,
+      timeout: supportsAdvancedFields ? parsedTimeout : undefined,
+      alwaysLoad: supportsAdvancedFields
+        ? alwaysLoad === "default" ? null : alwaysLoad === "true"
+        : undefined,
     });
   };
 
   return <div className="min-h-0 flex-1 overflow-y-auto">
     <div className="border-b border-border-subtle bg-bg-raised px-5 py-4">
       <div className="text-ui font-medium text-text">Edit configuration</div>
-      <p className="mt-1.5 text-xs leading-5 text-text-faint">Hidden environment, header, OAuth, and unknown fields are preserved without being sent to this editor.</p>
+      <p className="mt-1.5 text-xs leading-5 text-text-faint">{supportsAdvancedFields
+        ? "Hidden environment, header, OAuth, and unknown fields are preserved without being sent to this editor."
+        : "Claude CLI will replace this simple definition after you review it. Definitions with hidden or unsupported fields remain read-only."}</p>
     </div>
     <div className="space-y-5 px-5 py-5">
       <label className="block">
@@ -110,16 +111,16 @@ export function McpEditorForm({
         <input value={url} onChange={(event) => setUrl(event.target.value)} className={`${inputClass} font-mono text-[11px]`} spellCheck={false} />
       </label>}
 
-      <label className="block">
+      {supportsAdvancedFields ? <label className="block">
         <FieldLabel>Tool timeout</FieldLabel>
         <div className="relative">
           <input value={timeout} onChange={(event) => setTimeoutValue(event.target.value.replace(/[^\d]/g, ""))}
             inputMode="numeric" placeholder="Default" className={`${inputClass} pr-10`} />
           <span className="pointer-events-none absolute right-3 top-2.5 text-[11px] text-text-faint">ms</span>
         </div>
-      </label>
+      </label> : null}
 
-      <label className="block">
+      {supportsAdvancedFields ? <label className="block">
         <FieldLabel>Always load tools</FieldLabel>
         <select value={alwaysLoad} onChange={(event) => setAlwaysLoad(event.target.value)}
           className={`${inputClass} appearance-none`}>
@@ -127,7 +128,7 @@ export function McpEditorForm({
           <option value="true">Yes</option>
           <option value="false">No</option>
         </select>
-      </label>
+      </label> : null}
 
       <div className="flex items-start gap-2.5 rounded-control border border-warn/30 bg-warn/5 px-3 py-2.5 text-xs leading-5 text-warn">
         <AlertTriangle size={14} className="mt-0.5 shrink-0" />

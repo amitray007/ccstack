@@ -88,10 +88,10 @@ import {
 } from "./core/mcp-enablement";
 import {
   mcpCliDefinitionSignature,
+  mcpCliEditableDefinition,
   parseMcpCliOperation,
   planMcpCliOperation,
   runClaudeMcpOperation,
-  type McpCliOperation,
   type McpCliOperationRunner,
 } from "./core/mcp-cli-operations";
 
@@ -368,7 +368,10 @@ export function createApp(opts: ServerOptions) {
       operation.name,
       projectDir,
     );
-    return planMcpCliOperation(operation, signature);
+    const originalDefinition = operation.action === "replace"
+      ? mcpCliEditableDefinition(configRoot.path, operation.scope, operation.name, projectDir)
+      : undefined;
+    return planMcpCliOperation(operation, signature, originalDefinition);
   };
 
   app.post("/api/mcp/cli/operations/preview", async (c) => {
@@ -392,10 +395,9 @@ export function createApp(opts: ServerOptions) {
       return c.json({ error: "operation and fingerprint are required" }, 400);
     }
 
-    let operation: McpCliOperation;
+    let plan: ReturnType<typeof resolveMcpCliPlan>;
     try {
-      const plan = resolveMcpCliPlan(body.operation, projectDir);
-      operation = plan.operation;
+      plan = resolveMcpCliPlan(body.operation, projectDir);
       if (body.fingerprint !== plan.preview.fingerprint) {
         return c.json({ error: "This MCP definition changed after review. Review it again." }, 409);
       }
@@ -405,11 +407,19 @@ export function createApp(opts: ServerOptions) {
 
     mcpOperationInProgress = true;
     try {
-      const result = await runMcpOperation({
-        ...operation,
-        userDir: configRoot.path,
-        projectDir,
-      });
+      const operation = plan.operation;
+      const result = operation.action === "replace"
+        ? await runMcpOperation({
+            ...operation,
+            userDir: configRoot.path,
+            projectDir,
+            originalDefinition: plan.originalDefinition!,
+          })
+        : await runMcpOperation({
+            ...operation,
+            userDir: configRoot.path,
+            projectDir,
+          });
       if (result.exitCode !== 0) {
         return c.json({
           error: result.stderr || result.stdout || `Claude exited with status ${result.exitCode}.`,
@@ -422,7 +432,11 @@ export function createApp(opts: ServerOptions) {
         operation.name,
         projectDir,
       );
-      const confirmed = operation.action === "create" ? Boolean(signature) : !signature;
+      const confirmed = operation.action === "create"
+        ? Boolean(signature)
+        : operation.action === "replace"
+          ? Boolean(signature) && signature !== plan.currentSignature
+          : !signature;
       if (!confirmed) {
         return c.json({
           error: `Claude completed the operation, but its ${operation.scope} MCP registry did not confirm the change.`,

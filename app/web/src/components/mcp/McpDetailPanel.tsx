@@ -85,13 +85,13 @@ export function McpDetailPanel({ item, onToggle, onClose }: {
     owner: "claude";
     operation: McpCliOperation;
     preview: McpOperationPreview;
-    returnMode: "details";
+    returnMode: "details" | "edit";
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; danger?: boolean } | null>(null);
   const projectOwned = item.source.kind === "project" && Boolean(projectDir);
   const cliOwned = item.source.kind === "user" || item.source.kind === "local";
-  const canEditDefinition = projectOwned && definition.type !== "unknown" && definition.type !== "connector";
+  const canEditDefinition = item.definitionEditability.canEdit;
   const isStdio = definition.type === "stdio";
   const isRemote = definition.type === "http" || definition.type === "sse" || definition.type === "ws";
   const environmentSecretFields = item.hardcodedSecretFields.filter((field) => field.startsWith("env."));
@@ -118,12 +118,12 @@ export function McpDetailPanel({ item, onToggle, onClose }: {
     }
   };
 
-  const beginCliReview = async (operation: McpCliOperation) => {
+  const beginCliReview = async (operation: McpCliOperation, returnMode: "details" | "edit" = "details") => {
     setBusy(true);
     setMessage(null);
     try {
       const preview = await previewMcpCliOperation(operation, projectDir);
-      setReview({ owner: "claude", operation, preview, returnMode: "details" });
+      setReview({ owner: "claude", operation, preview, returnMode });
       setMode("review");
     } catch (error) {
       setMessage({ text: error instanceof Error ? error.message : "Could not review this MCP change.", danger: true });
@@ -181,9 +181,23 @@ export function McpDetailPanel({ item, onToggle, onClose }: {
         {message.text}
       </div> : null}
       {mode === "edit" ? <McpEditorForm item={item}
-        draft={review?.operation.action === "edit" ? review.operation.definition : undefined}
-        busy={busy} onCancel={() => { setReview(null); setMode("details"); }}
-        onReview={(operation) => void beginReview(operation, "edit")} />
+        draft={review?.operation.action === "edit" || review?.operation.action === "replace"
+          ? review.operation.definition
+          : undefined}
+        busy={busy} supportsAdvancedFields={projectOwned}
+        onCancel={() => { setReview(null); setMode("details"); }}
+        onReview={(nextDefinition) => {
+          if (projectOwned) {
+            void beginReview({ action: "edit", name: item.name, definition: nextDefinition }, "edit");
+          } else if (cliOwned) {
+            void beginCliReview({
+              action: "replace",
+              scope: item.source.kind as "user" | "local",
+              name: item.name,
+              definition: nextDefinition,
+            }, "edit");
+          }
+        }} />
         : mode === "review" && review ? <McpOperationReview preview={review.preview} busy={busy}
           owner={review.owner} onBack={() => setMode(review.returnMode)} onApply={() => void applyReview()} />
           : <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
@@ -249,7 +263,7 @@ export function McpDetailPanel({ item, onToggle, onClose }: {
               className="touch-control flex min-h-12 w-full items-center gap-3 rounded-control border border-border px-3.5 py-2 text-left text-xs text-text-muted transition-transform duration-150 hover:bg-bg-hover active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40">
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-bg-active text-text-muted"><PencilLine size={14} /></span>
               <span className="min-w-0 flex-1"><span className="block font-medium text-text">Edit configuration</span>
-                <span className="mt-0.5 block text-[11px] leading-4 text-text-faint">Command, endpoint, timeout, and load behavior</span></span>
+                <span className="mt-0.5 block text-[11px] leading-4 text-text-faint">{item.definitionEditability.reason ?? "Command, endpoint, timeout, and load behavior"}</span></span>
               <ChevronRight size={14} className="shrink-0 text-text-faint" />
             </button>
             <button type="button" disabled={busy}
@@ -261,6 +275,13 @@ export function McpDetailPanel({ item, onToggle, onClose }: {
               <ChevronRight size={14} className="shrink-0 opacity-60" />
             </button>
           </div> : cliOwned ? <div className="space-y-2">
+            <button type="button" disabled={!canEditDefinition || busy} onClick={() => setMode("edit")}
+              className="touch-control flex min-h-12 w-full items-center gap-3 rounded-control border border-border px-3.5 py-2 text-left text-xs text-text-muted transition-transform duration-150 hover:bg-bg-hover active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-bg-active text-text-muted"><PencilLine size={14} /></span>
+              <span className="min-w-0 flex-1"><span className="block font-medium text-text">Edit configuration</span>
+                <span className="mt-0.5 block text-[11px] leading-4 text-text-faint">{item.definitionEditability.reason ?? "Command, arguments, or endpoint through Claude CLI"}</span></span>
+              <ChevronRight size={14} className="shrink-0 text-text-faint" />
+            </button>
             <button type="button" disabled={busy}
               onClick={() => void beginCliReview({
                 action: "delete",
@@ -273,7 +294,7 @@ export function McpDetailPanel({ item, onToggle, onClose }: {
                 <span className="mt-0.5 block text-[11px] leading-4 text-danger/70">Claude CLI owns and applies this removal</span></span>
               <ChevronRight size={14} className="shrink-0 opacity-60" />
             </button>
-            <p className="text-[11px] leading-4 text-text-faint">Enablement is managed separately above, so removing the server is only necessary when you no longer want its definition.</p>
+            <p className="text-[11px] leading-4 text-text-faint">Enablement is managed separately above. Editing replaces simple definitions through Claude CLI; complex hidden fields are never reconstructed.</p>
           </div> : <p className="text-xs leading-5 text-text-faint">{sourceActionCopy(item)}</p>}
         </Section>
 
@@ -316,7 +337,11 @@ export function McpDetailPanel({ item, onToggle, onClose }: {
 
         <Section title="Source">
           <KeyValue label="Scope" value={item.source.kind} />
-          <KeyValue label="Writable" value={cliOwned ? "Through Claude CLI" : item.source.readOnly ? "No · managed by Claude or its owner" : "Project .mcp.json only"} />
+          <KeyValue label="Writable" value={cliOwned
+            ? "Definition through Claude CLI · enablement through scoped settings"
+            : item.source.readOnly
+              ? "No · managed by Claude or its owner"
+              : "Project .mcp.json and project-private access settings"} />
           {item.source.path ? <div className="mt-2 flex items-start gap-2 rounded-control border border-border-subtle px-2.5 py-2">
             <span className="min-w-0 flex-1 break-all font-mono text-[11px] leading-4 text-text-faint">{item.source.path}</span>
             <button type="button" aria-label="Copy source path" onClick={() => void navigator.clipboard?.writeText(item.source.path!)} className="touch-overlay-target shrink-0 text-text-faint hover:text-text"><Copy size={13} /></button>
@@ -325,7 +350,13 @@ export function McpDetailPanel({ item, onToggle, onClose }: {
       </div>}
       <div className="flex h-[30px] flex-none items-center gap-2.5 border-t border-border-subtle px-4 text-xs text-text-faint">
         <span className={`h-1.5 w-1.5 rounded-full ${item.resolution === "invalid" ? "bg-danger" : item.resolution === "effective" ? "bg-ok" : "bg-warn"}`} />
-        <span className="shrink-0 whitespace-nowrap">{projectOwned ? mode === "review" ? "reviewing change" : "project configuration" : "read-only inventory"}</span>
+        <span className="shrink-0 whitespace-nowrap">{mode === "review"
+          ? "reviewing change"
+          : projectOwned
+            ? "project configuration"
+            : cliOwned
+              ? `${item.source.kind} configuration`
+              : "read-only inventory"}</span>
         <span className="ml-auto truncate">{item.effectTiming === "reload-plugins" ? "/reload-plugins" : "new session"}</span>
       </div>
     </aside>

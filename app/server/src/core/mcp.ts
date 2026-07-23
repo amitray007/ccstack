@@ -41,6 +41,12 @@ export interface McpEnablement {
   reason?: string;
 }
 
+export interface McpDefinitionEditability {
+  canEdit: boolean;
+  method: "project-file" | "claude-replace" | null;
+  reason?: string;
+}
+
 export interface RedactedEntry {
   key: string;
   valueKind: "environment-reference" | "configured" | "empty";
@@ -75,6 +81,7 @@ export interface McpServerListItem {
   approvalOpinions: McpApprovalOpinion[];
   restrictionOpinions: McpRestrictionOpinion[];
   enablement: McpEnablement;
+  definitionEditability: McpDefinitionEditability;
   diagnostics: McpDiagnostic[];
   hardcodedSecretFields: string[];
   missingEnvironmentVariables: string[];
@@ -337,6 +344,31 @@ function makeCandidate(name: string, rawValue: unknown, source: McpSourceRef, ne
     ? diagnosticsFor(raw, transport, secrets, missing)
     : [{ severity: "error", code: "invalid-definition", message: "A server definition must be a JSON object." } satisfies McpDiagnostic];
   const invalid = diagnostics.some((entry) => entry.severity === "error");
+  const cliOwned = source.kind === "user" || source.kind === "local";
+  const cliUnsupportedFields = ["env", "headers", "headersHelper", "oauth", "timeout", "alwaysLoad"]
+    .filter((field) => raw[field] !== undefined);
+  const unknownFields = Object.keys(raw).filter((key) => !KNOWN_FIELDS.has(key));
+  const definitionEditability: McpDefinitionEditability = source.kind === "project" && !invalid
+    ? { canEdit: true, method: "project-file" }
+    : cliOwned && !invalid && transport !== "ws" && cliUnsupportedFields.length === 0 && unknownFields.length === 0
+      ? { canEdit: true, method: "claude-replace" }
+      : {
+          canEdit: false,
+          method: null,
+          reason: invalid
+            ? "Fix this definition before editing it."
+            : cliOwned && (cliUnsupportedFields.length > 0 || unknownFields.length > 0)
+              ? "This definition contains hidden or CLI-unsupported fields that a replacement could lose."
+              : cliOwned && transport === "ws"
+                ? "Claude CLI cannot replace WebSocket MCP definitions."
+                : source.kind === "plugin"
+                  ? "This definition belongs to a plugin installation."
+                  : source.kind === "connector"
+                    ? "Claude.ai owns this connector definition."
+                    : source.kind === "managed"
+                      ? "Organization policy owns this definition."
+                      : "This definition is read-only in the current scope.",
+        };
   return {
     raw,
     endpointKey: endpointKey(raw, transport),
@@ -359,6 +391,7 @@ function makeCandidate(name: string, rawValue: unknown, source: McpSourceRef, ne
         mechanism: null,
         reason: "This definition has not been resolved yet.",
       },
+      definitionEditability,
       diagnostics,
       hardcodedSecretFields: secrets,
       missingEnvironmentVariables: missing,

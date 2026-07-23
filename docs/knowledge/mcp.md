@@ -198,6 +198,9 @@ preview/apply pairs:
 - `/api/mcp/project/operations/preview|apply` for project `.mcp.json` create, edit, and remove,
   plus project trust states (approve, reject, or return to pending).
 - `/api/mcp/cli/operations/preview|apply` for User and Local add/remove through `claude mcp`.
+  Simple User and Local definitions can also be updated through a reviewed replacement operation:
+  Claude removes the old definition, adds the new one, and ccstack attempts to restore the exact
+  representable baseline if the add fails.
 - `/api/mcp/enablement/preview|apply` for binary enable/disable controls. Shared project
   definitions use their access arrays; every other writable source uses a scoped
   `deniedMcpServers` name rule.
@@ -208,9 +211,9 @@ success when the scoped registry actually changed.
 
 ## How ccstack handles it
 
-- **Tier:** Project definitions are editable config. User/local (`claude-json`) and managed
-  servers remain read-only through the filesystem type model; User and Local add/remove route
-  through the Claude CLI instead.
+- **Tier:** Project definitions are editable config. User/local (`claude-json`) remain read-only
+  through the filesystem type model, but supported definition changes route through the Claude
+  CLI instead; managed servers remain read-only.
 - **Effect timing:** **new session.** ccstack cannot change a running Claude session's MCP
   context — every `.mcp.json` edit,
   `~/.claude.json` `mcpServers` edit, approval-flag change, and `claude mcp add/remove` affects the
@@ -228,10 +231,13 @@ success when the scoped registry actually changed.
   files above through the same conflict-aware, minimal JSON mutation path. Add/
   remove a user- or local-scope server by **shelling out to `claude mcp add|remove`**, which owns
   and serializes its own writes.
-- **Update / disable:** project definitions have an in-place editor and a 4-state access control.
-  All eligible rows also expose a binary toggle; managed, invalid, shadowed, suppressed, or
-  externally policy-blocked rows remain inert and name the blocking reason. User/Local definitions
-  still require remove-and-add for an in-place content update.
+- **Update / disable:** Project, User, and Local definitions expose the same high-level actions in
+  their respective scope views: add, edit, enable/disable, and remove. Project edits use the
+  lossless JSON writer. Simple User/Local edits use a reviewed Claude CLI replacement with a
+  rollback attempt. Definitions containing hidden environment, headers, OAuth, timeout,
+  always-load, WebSocket, or unknown fields remain non-editable because the CLI cannot reconstruct
+  them without possible data loss. Managed, plugin, connector, invalid, shadowed, suppressed, or
+  externally policy-blocked rows name the unavailable action's reason.
 - **No `.ccstack/` state:** Claude's own settings already represent the choice with the right
   scope and precedence. A second registry would drift from the actual runtime configuration.
 

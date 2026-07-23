@@ -155,6 +155,32 @@ describe("MCP read model", () => {
     });
   });
 
+  test("offers structured editing for simple User and Local definitions but not hidden fields", () => {
+    writeJSON(claudeJsonPath, {
+      mcpServers: {
+        simple: { command: "simple" },
+        complex: { command: "complex", env: { TOKEN: "hidden" } },
+      },
+      projects: {
+        [projectDir]: { mcpServers: { private: { type: "http", url: "https://example.test" } } },
+      },
+    });
+    const byName = Object.fromEntries(inventory().servers.map((server) => [server.name, server]));
+    expect(byName.simple!.definitionEditability).toMatchObject({
+      canEdit: true,
+      method: "claude-replace",
+    });
+    expect(byName.private!.definitionEditability).toMatchObject({
+      canEdit: true,
+      method: "claude-replace",
+    });
+    expect(byName.complex!.definitionEditability).toMatchObject({
+      canEdit: false,
+      method: null,
+      reason: expect.stringContaining("hidden"),
+    });
+  });
+
   test("managed configuration is exclusive even when its server map is empty", () => {
     writeJSON(claudeJsonPath, { mcpServers: { user: { command: "user" } }, claudeAiMcpEverConnected: ["Notion"] });
     writeJSON(managedPath, { mcpServers: {} });

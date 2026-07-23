@@ -151,7 +151,7 @@ export function NewMcpModal({ open, onClose }: { open: boolean; onClose: () => v
 
           <div className="mt-4">
             <div className="mb-1.5 text-xs text-text-faint">Install scope</div>
-            {scope.kind === "user" ? <ScopeSummary label="User" detail="Available across projects · managed through Claude CLI" />
+            {scope.kind === "user" ? <ScopeSummary label="Global · User" detail="Available across projects · managed through Claude CLI" />
               : <div className="grid grid-cols-2 rounded-control border border-border bg-bg-app p-0.5">
                 {(["project", "local"] as const).map((option) => <button key={option} type="button"
                   aria-pressed={target === option}

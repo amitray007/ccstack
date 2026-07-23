@@ -1,9 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import {
+  mcpCliEditableDefinition,
   mcpCliOperationArgs,
   parseMcpCliOperation,
   planMcpCliOperation,
+  runMcpReplacement,
+  type McpCliOperationRequest,
 } from "./mcp-cli-operations";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 
 describe("MCP Claude CLI operations", () => {
   test("constructs stdio add commands as an argv array with an explicit separator", () => {
@@ -70,5 +76,71 @@ describe("MCP Claude CLI operations", () => {
       scope: "user",
       name: "missing",
     })).toThrow("no longer exists");
+  });
+
+  test("previews a simple replacement but refuses missing or unchanged baselines", () => {
+    const original = { type: "stdio" as const, command: "old-server" };
+    const operation = {
+      action: "replace" as const,
+      scope: "user" as const,
+      name: "server",
+      definition: { type: "stdio" as const, command: "new-server" },
+    };
+    const plan = planMcpCliOperation(operation, "current", original);
+    expect(plan.preview.summary).toContain("Update user");
+    expect(plan.preview.warnings[0]).toContain("remove-and-add");
+    expect(() => planMcpCliOperation(operation)).toThrow("cannot be safely replaced");
+    expect(() => planMcpCliOperation({ ...operation, definition: original }, "current", original))
+      .toThrow("No editable MCP fields changed");
+  });
+
+  test("only reconstructs CLI-owned definitions with fully representable fields", () => {
+    const root = mkdtempSync(join(tmpdir(), "ccstack-mcp-cli-edit-"));
+    const userDir = join(root, ".claude");
+    mkdirSync(userDir, { recursive: true });
+    writeFileSync(join(root, ".claude.json"), JSON.stringify({
+      mcpServers: {
+        simple: { command: "npx", args: ["server"] },
+        complex: { command: "npx", args: ["server"], env: { TOKEN: "hidden" } },
+      },
+    }));
+    try {
+      expect(mcpCliEditableDefinition(userDir, "user", "simple")).toEqual({
+        type: "stdio",
+        command: "npx",
+        args: ["server"],
+        url: undefined,
+        timeout: undefined,
+        alwaysLoad: undefined,
+      });
+      expect(mcpCliEditableDefinition(userDir, "user", "complex")).toBeUndefined();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("restores the original definition when adding a replacement fails", async () => {
+    const calls: McpCliOperationRequest[] = [];
+    const request: Extract<McpCliOperationRequest, { action: "replace" }> = {
+      action: "replace",
+      scope: "user",
+      name: "server",
+      definition: { type: "stdio", command: "new-server" },
+      originalDefinition: { type: "stdio", command: "old-server" },
+      userDir: "/config",
+    };
+    const result = await runMcpReplacement(request, async (operation) => {
+      calls.push(operation);
+      if (operation.action === "delete") return { exitCode: 0, stdout: "Removed", stderr: "" };
+      if (operation.definition.command === "new-server") {
+        return { exitCode: 1, stdout: "", stderr: "Add failed" };
+      }
+      return { exitCode: 0, stdout: "Restored", stderr: "" };
+    });
+    expect(calls.map((operation) => operation.action)).toEqual(["delete", "create", "create"]);
+    expect(result).toMatchObject({
+      exitCode: 1,
+      stderr: expect.stringContaining("previous definition was restored"),
+    });
   });
 });
