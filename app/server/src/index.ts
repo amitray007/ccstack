@@ -157,6 +157,12 @@ import {
   readThemeContent,
 } from "./core/theme-keys";
 import { sanitizeSettingsPlanForClient } from "./core/settings-operations";
+import {
+  applySettingsMutation,
+  listSettings,
+  parseSettingsMutationOperation,
+  planSettingsMutation,
+} from "./core/settings-inventory";
 
 export interface ServerOptions {
   port: number;
@@ -212,6 +218,69 @@ export function createApp(opts: ServerOptions) {
 
   app.get("/api/config-root", (c) => {
     return c.json({ path: configRoot.path, source: configRoot.source });
+  });
+
+  app.get("/api/settings", (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const view = c.req.query("view") === "project" ? "project" : "user";
+    if (view === "project" && !projectDir) {
+      return c.json({ error: 'view "project" requires ?projectDir=' }, 400);
+    }
+    try {
+      const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+      return c.json(listSettings({
+        userDir: configRoot.path,
+        projectDir,
+        view,
+        settingsSources,
+      }));
+    } catch (error) {
+      return c.json({
+        error: error instanceof Error ? error.message : "Could not load settings.",
+      }, 400);
+    }
+  });
+
+  app.post("/api/settings/operations/preview", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    try {
+      const operation = parseSettingsMutationOperation(await c.req.json().catch(() => undefined));
+      const plan = planSettingsMutation(configRoot.path, projectDir, operation);
+      return c.json(sanitizeSettingsPlanForClient({ ...plan, operation }));
+    } catch (error) {
+      return c.json({
+        error: error instanceof Error ? error.message : "Could not preview the settings change.",
+      }, 400);
+    }
+  });
+
+  app.post("/api/settings/operations/apply", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const body = await c.req.json().catch(() => undefined);
+    if (typeof body !== "object" || body === null || !("operation" in body)
+      || !("fingerprint" in body) || typeof body.fingerprint !== "string") {
+      return c.json({ error: "operation and fingerprint are required" }, 400);
+    }
+    try {
+      const operation = parseSettingsMutationOperation(body.operation);
+      const result = applySettingsMutation(
+        configRoot.path,
+        projectDir,
+        operation,
+        body.fingerprint,
+      );
+      if (result.status === "conflict") {
+        return c.json({
+          error: "The settings file changed after review. Review the change again.",
+          result,
+        }, 409);
+      }
+      return c.json(result);
+    } catch (error) {
+      return c.json({
+        error: error instanceof Error ? error.message : "Could not apply the settings change.",
+      }, 400);
+    }
   });
 
   app.get("/api/project-context", (c) => {

@@ -24,9 +24,10 @@ import { useModel } from "./hooks/useModel";
 import { useOutputStyles } from "./hooks/useOutputStyles";
 import { useStatusline } from "./hooks/useStatusline";
 import { useThemeKeys } from "./hooks/useThemeKeys";
+import { useSettings } from "./hooks/useSettings";
 import { NavCountsProvider } from "./contexts/NavCountsContext";
 
-type ImplementedSurface = "Skills" | "Plugins" | "Commands" | "Agents" | "Workflows" | "MCP" | "LSP" | "Monitors" | "Channels" | "Hooks" | "Permissions" | "Memory" | "Model" | "Output styles" | "Statusline" | "Theme & keys";
+type ImplementedSurface = "Skills" | "Plugins" | "Commands" | "Agents" | "Workflows" | "MCP" | "LSP" | "Monitors" | "Channels" | "Hooks" | "Permissions" | "Memory" | "Model" | "Output styles" | "Statusline" | "Theme & keys" | "Settings";
 
 const LspScreen = lazy(async () => {
   const module = await import("./components/lsp/LspScreen");
@@ -78,6 +79,11 @@ const ThemeKeysScreen = lazy(async () => {
   return { default: module.ThemeKeysScreen };
 });
 
+const SettingsScreen = lazy(async () => {
+  const module = await import("./components/settings/SettingsScreen");
+  return { default: module.SettingsScreen };
+});
+
 /**
  * App frame — a full-viewport grid, matching docs/render-skills.html on wide screens:
  *   grid-template-columns: 240px minmax(0, 1fr) auto  ·  grid-template-rows: 1fr 28px
@@ -120,6 +126,7 @@ export function App() {
   const { data: permissions } = usePermissions();
   const { data: memory } = useMemory();
   const { data: outputStyles } = useOutputStyles();
+  const { data: settings } = useSettings();
   useStatusline();
   useThemeKeys();
   useModel();
@@ -137,10 +144,11 @@ export function App() {
     ...(permissions ? { Permissions: permissions.rules.length } : {}),
     ...(memory ? { Memory: memory.files.length } : {}),
     ...(outputStyles ? { "Output styles": outputStyles.styles.length } : {}),
+    ...(settings ? { Settings: settings.configuredCount } : {}),
   };
 
   function navigate(label: string) {
-    if (label !== "Skills" && label !== "Plugins" && label !== "Commands" && label !== "Agents" && label !== "Workflows" && label !== "MCP" && label !== "LSP" && label !== "Monitors" && label !== "Channels" && label !== "Hooks" && label !== "Permissions" && label !== "Memory" && label !== "Model" && label !== "Output styles" && label !== "Statusline" && label !== "Theme & keys") return;
+    if (label !== "Skills" && label !== "Plugins" && label !== "Commands" && label !== "Agents" && label !== "Workflows" && label !== "MCP" && label !== "LSP" && label !== "Monitors" && label !== "Channels" && label !== "Hooks" && label !== "Permissions" && label !== "Memory" && label !== "Model" && label !== "Output styles" && label !== "Statusline" && label !== "Theme & keys" && label !== "Settings") return;
     setHasSelection(false);
     setPanelCollapsed(false);
     setToast(null);
@@ -245,9 +253,14 @@ export function App() {
           <StatuslineScreen key={`statusline:${scopeKey}`} onSelectionChange={setHasSelection}
             panelCollapsed={panelCollapsed} onNavigate={navigate} />
         </Suspense>
-      ) : (
+      ) : activeSurface === "Theme & keys" ? (
         <Suspense fallback={<main className="col-start-2 row-start-1 px-8 py-6 text-xs text-text-faint max-[1100px]:col-start-1">Loading themes and keybindings…</main>}>
           <ThemeKeysScreen key={`theme-keys:${scopeKey}`} onSelectionChange={setHasSelection}
+            panelCollapsed={panelCollapsed} onNavigate={navigate} />
+        </Suspense>
+      ) : (
+        <Suspense fallback={<main className="col-start-2 row-start-1 px-8 py-6 text-xs text-text-faint max-[1100px]:col-start-1">Loading settings…</main>}>
+          <SettingsScreen key={`settings:${scopeKey}`} onSelectionChange={setHasSelection}
             panelCollapsed={panelCollapsed} onNavigate={navigate} />
         </Suspense>
       )}
@@ -260,12 +273,12 @@ export function App() {
           {scope.kind === "user" ? "Global scope" : `${scope.label} · Project scope`}
         </span>
         <div className="ml-auto flex gap-3.5">
-          {activeSurface === "Skills" || activeSurface === "Commands" || activeSurface === "Agents" || activeSurface === "Workflows" || activeSurface === "MCP" || activeSurface === "LSP" || activeSurface === "Monitors" || activeSurface === "Channels" || activeSurface === "Hooks" || activeSurface === "Permissions" || activeSurface === "Memory" || activeSurface === "Model" || activeSurface === "Output styles" ? (
+          {activeSurface === "Skills" || activeSurface === "Commands" || activeSurface === "Agents" || activeSurface === "Workflows" || activeSurface === "MCP" || activeSurface === "LSP" || activeSurface === "Monitors" || activeSurface === "Channels" || activeSurface === "Hooks" || activeSurface === "Permissions" || activeSurface === "Memory" || activeSurface === "Model" || activeSurface === "Output styles" || activeSurface === "Settings" ? (
             <span className="max-[700px]:hidden">
               <b className="font-mono text-[11px] font-normal text-text-muted">j/k</b> navigate
             </span>
           ) : null}
-          {activeSurface === "Workflows" || activeSurface === "Channels" || activeSurface === "Hooks" || activeSurface === "Permissions" || activeSurface === "Memory" || activeSurface === "Model" || activeSurface === "Output styles" || activeSurface === "Statusline" || activeSurface === "Theme & keys" ? null : <span className="max-[820px]:hidden">
+          {activeSurface === "Workflows" || activeSurface === "Channels" || activeSurface === "Hooks" || activeSurface === "Permissions" || activeSurface === "Memory" || activeSurface === "Model" || activeSurface === "Output styles" || activeSurface === "Statusline" || activeSurface === "Theme & keys" || activeSurface === "Settings" ? null : <span className="max-[820px]:hidden">
             <b className="font-mono text-[11px] font-normal text-text-muted">space</b> toggle
           </span>}
           <span className="max-[620px]:hidden">
