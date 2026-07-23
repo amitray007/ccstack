@@ -15,12 +15,24 @@ import { useWorkflows } from "./hooks/useWorkflows";
 import { McpScreen } from "./components/mcp/McpScreen";
 import { useMcp } from "./hooks/useMcp";
 import { useLsp } from "./hooks/useLsp";
+import { useMonitors } from "./hooks/useMonitors";
+import { useChannels } from "./hooks/useChannels";
 
-type ImplementedSurface = "Skills" | "Plugins" | "Commands" | "Agents" | "Workflows" | "MCP" | "LSP";
+type ImplementedSurface = "Skills" | "Plugins" | "Commands" | "Agents" | "Workflows" | "MCP" | "LSP" | "Monitors" | "Channels";
 
 const LspScreen = lazy(async () => {
   const module = await import("./components/lsp/LspScreen");
   return { default: module.LspScreen };
+});
+
+const MonitorsScreen = lazy(async () => {
+  const module = await import("./components/monitors/MonitorsScreen");
+  return { default: module.MonitorsScreen };
+});
+
+const ChannelsScreen = lazy(async () => {
+  const module = await import("./components/channels/ChannelsScreen");
+  return { default: module.ChannelsScreen };
 });
 
 /**
@@ -59,6 +71,8 @@ export function App() {
   const { data: workflows } = useWorkflows();
   const { data: mcp } = useMcp();
   const { data: lsp } = useLsp();
+  const { data: monitors } = useMonitors();
+  const { data: channels } = useChannels();
   const navCounts: Record<string, number> = {
     ...(skills ? { Skills: skills.length } : {}),
     ...(plugins ? { Plugins: plugins.filter((item) => item.installed).length } : {}),
@@ -67,10 +81,12 @@ export function App() {
     ...(workflows ? { Workflows: workflows.length } : {}),
     ...(mcp ? { MCP: mcp.servers.length } : {}),
     ...(lsp ? { LSP: lsp.servers.length } : {}),
+    ...(monitors ? { Monitors: monitors.monitors.length } : {}),
+    ...(channels ? { Channels: channels.channels.length } : {}),
   };
 
   function navigate(label: string) {
-    if (label !== "Skills" && label !== "Plugins" && label !== "Commands" && label !== "Agents" && label !== "Workflows" && label !== "MCP" && label !== "LSP") return;
+    if (label !== "Skills" && label !== "Plugins" && label !== "Commands" && label !== "Agents" && label !== "Workflows" && label !== "MCP" && label !== "LSP" && label !== "Monitors" && label !== "Channels") return;
     setHasSelection(false);
     setPanelCollapsed(false);
     setToast(null);
@@ -129,9 +145,19 @@ export function App() {
       ) : activeSurface === "MCP" ? (
         <McpScreen key={`mcp:${scopeKey}`} onSelectionChange={setHasSelection}
           onToastRequest={setToast} panelCollapsed={panelCollapsed} onNavigate={navigate} />
-      ) : (
+      ) : activeSurface === "LSP" ? (
         <Suspense fallback={<main className="col-start-2 row-start-1 px-8 py-6 text-xs text-text-faint max-[1100px]:col-start-1">Loading LSP configuration…</main>}>
           <LspScreen key={`lsp:${scopeKey}`} onSelectionChange={setHasSelection}
+            onToastRequest={setToast} panelCollapsed={panelCollapsed} onNavigate={navigate} />
+        </Suspense>
+      ) : activeSurface === "Monitors" ? (
+        <Suspense fallback={<main className="col-start-2 row-start-1 px-8 py-6 text-xs text-text-faint max-[1100px]:col-start-1">Loading monitor configuration…</main>}>
+          <MonitorsScreen key={`monitors:${scopeKey}`} onSelectionChange={setHasSelection}
+            onToastRequest={setToast} panelCollapsed={panelCollapsed} onNavigate={navigate} />
+        </Suspense>
+      ) : (
+        <Suspense fallback={<main className="col-start-2 row-start-1 px-8 py-6 text-xs text-text-faint max-[1100px]:col-start-1">Loading channel declarations…</main>}>
+          <ChannelsScreen key={`channels:${scopeKey}`} onSelectionChange={setHasSelection}
             onToastRequest={setToast} panelCollapsed={panelCollapsed} onNavigate={navigate} />
         </Suspense>
       )}
@@ -144,12 +170,12 @@ export function App() {
           {scope.kind === "user" ? "Global scope" : `${scope.label} · Project scope`}
         </span>
         <div className="ml-auto flex gap-3.5">
-          {activeSurface === "Skills" || activeSurface === "Commands" || activeSurface === "Agents" || activeSurface === "Workflows" || activeSurface === "MCP" || activeSurface === "LSP" ? (
+          {activeSurface === "Skills" || activeSurface === "Commands" || activeSurface === "Agents" || activeSurface === "Workflows" || activeSurface === "MCP" || activeSurface === "LSP" || activeSurface === "Monitors" || activeSurface === "Channels" ? (
             <span className="max-[700px]:hidden">
               <b className="font-mono text-[11px] font-normal text-text-muted">j/k</b> navigate
             </span>
           ) : null}
-          {activeSurface === "Workflows" ? null : <span className="max-[820px]:hidden">
+          {activeSurface === "Workflows" || activeSurface === "Channels" ? null : <span className="max-[820px]:hidden">
             <b className="font-mono text-[11px] font-normal text-text-muted">space</b> toggle
           </span>}
           <span className="max-[620px]:hidden">

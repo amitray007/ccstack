@@ -1,7 +1,8 @@
 # Monitors
 
-> Persistent plugin shell scripts that stream lines into Claude's context · **Read-only inventory**
-> (plugin-only, no per-monitor toggle) · **new session** (a plugin update needs a full restart)
+> Persistent plugin shell scripts that stream lines into Claude's context · **inventory +
+> ccstack-owned authoring** (plugin-only, no per-monitor toggle) · **new session** (a plugin
+> update needs a full restart)
 
 > **This is the least-documented surface in Claude Code.** There is no published page for
 > monitors. Every schema claim below comes from the 2.1.215 binary's own zod definition; confidence
@@ -146,7 +147,9 @@ under a `Monitors` header.
 
 ### HTTP surface
 
-**None.** `index.ts` has no `/api/monitors` route; the model above is proposed, not built.
+`GET /api/monitors` returns the scoped, validated inventory. The shared
+`POST /api/connections/custom/{preview,apply}` flow creates or updates a reviewed ccstack-owned
+monitor plugin; it never edits a third-party installation cache.
 
 ## How ccstack handles it
 
@@ -194,10 +197,15 @@ under a `Monitors` header.
 
 ## Build status
 
-**Researched, not built.** No monitor exists on this machine to scan; no `core/monitors.ts`, no
-`/api/monitors` route, no screen. The value ccstack adds here is **visibility, not editing**: a risk
-badge, the shadowed-folder drift check, honest effect-timing copy on plugin toggles, and flagging
-`@skills-dir` plugins whose monitors silently never load.
+**Built.** `core/monitors.ts` scans manifest and file declarations, validates the strict schema,
+reports shadowed folders and session-relative commands, and keeps Global versus Project/Local
+installations separate. `/api/monitors` exposes that inventory without starting any process.
+
+The Monitors screen supports search, detail inspection, source/plugin provenance, whole-plugin
+enable/disable, and reviewed authoring or editing of a focused ccstack-owned monitor plugin.
+Third-party installation caches stay read-only and route to Plugins for update or uninstall.
+There is deliberately no per-monitor toggle: Claude exposes none, and the UI states that a
+running monitor survives plugin disablement until its current session ends.
 
 ## Source
 

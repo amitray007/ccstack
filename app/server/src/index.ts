@@ -102,6 +102,15 @@ import {
   type CustomLspOperation,
   type ReviewedCustomLspOperation,
 } from "./core/custom-lsp";
+import { listMonitors } from "./core/monitors";
+import { listChannels } from "./core/channels";
+import {
+  planCustomConnection,
+  runClaudeCustomConnectionInstall,
+  type CustomConnectionInstallRunner,
+  type CustomConnectionOperation,
+  type ReviewedCustomConnectionOperation,
+} from "./core/custom-connections";
 
 export interface ServerOptions {
   port: number;
@@ -116,6 +125,8 @@ export interface ServerOptions {
   runMcpOperation?: McpCliOperationRunner;
   /** Test seam for validating, registering, and installing a ccstack-authored LSP plugin. */
   runCustomLspInstall?: CustomLspInstallRunner;
+  /** Test seam for validating and installing ccstack-authored monitor/channel plugins. */
+  runCustomConnectionInstall?: CustomConnectionInstallRunner;
 }
 
 /**
@@ -128,6 +139,8 @@ export function createApp(opts: ServerOptions) {
   const runPluginOperation = opts.runPluginOperation ?? runClaudePluginOperation;
   const runMcpOperation = opts.runMcpOperation ?? runClaudeMcpOperation;
   const runCustomLspInstall = opts.runCustomLspInstall ?? runClaudeCustomLspInstall;
+  const runCustomConnectionInstall =
+    opts.runCustomConnectionInstall ?? runClaudeCustomConnectionInstall;
   let pluginOperationInProgress = false;
   let mcpOperationInProgress = false;
 
@@ -181,6 +194,130 @@ export function createApp(opts: ServerOptions) {
     const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
     const plugins = listPlugins({ userDir: configRoot.path, projectDir, settingsSources });
     return c.json(listLspServers({ userDir: configRoot.path, projectDir, plugins }));
+  });
+
+  app.get("/api/monitors", (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const view = c.req.query("view") || undefined;
+    if (view === "project" && !projectDir) {
+      return c.json({ error: 'view "project" requires ?projectDir=' }, 400);
+    }
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const plugins = listPlugins({ userDir: configRoot.path, projectDir, settingsSources });
+    return c.json(listMonitors({ plugins }));
+  });
+
+  app.get("/api/channels", (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const view = c.req.query("view") || undefined;
+    if (view === "project" && !projectDir) {
+      return c.json({ error: 'view "project" requires ?projectDir=' }, 400);
+    }
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const plugins = listPlugins({ userDir: configRoot.path, projectDir, settingsSources });
+    return c.json(listChannels({ plugins, settingsSources }));
+  });
+
+  app.post("/api/connections/custom/preview", async (c) => {
+    try {
+      const body = (await c.req.json()) as { operation?: CustomConnectionOperation };
+      if (!body.operation) return c.json({ error: "operation is required" }, 400);
+      const projectDir = body.operation.projectDir
+        ? resolveProjectContext(body.operation.projectDir).dir
+        : undefined;
+      return c.json(planCustomConnection(configRoot.path, {
+        ...body.operation,
+        projectDir,
+      }));
+    } catch (error) {
+      if (error instanceof ProjectContextError) return c.json({ error: error.message }, 400);
+      return c.json({
+        error: error instanceof Error ? error.message : "Could not prepare this connection plugin.",
+      }, 400);
+    }
+  });
+
+  app.post("/api/connections/custom/apply", async (c) => {
+    if (pluginOperationInProgress) {
+      return c.json({ error: "Another plugin operation is still running. Try again when it finishes." }, 409);
+    }
+    try {
+      const body = (await c.req.json()) as {
+        operation?: ReviewedCustomConnectionOperation;
+        fingerprint?: string;
+      };
+      if (!body.operation || !body.fingerprint) {
+        return c.json({ error: "reviewed operation and fingerprint are required" }, 400);
+      }
+      const projectDir = body.operation.projectDir
+        ? resolveProjectContext(body.operation.projectDir).dir
+        : undefined;
+      const plan = planCustomConnection(configRoot.path, {
+        ...body.operation,
+        projectDir,
+      });
+      if (plan.fingerprint !== body.fingerprint) {
+        return c.json({
+          error: "The authored connection source changed after review. Review the operation again.",
+        }, 409);
+      }
+      const writeResult = applyDiff(plan.diff);
+      if (writeResult.status === "conflict") {
+        return c.json({
+          error: "The authored connection source changed after review. Review the operation again.",
+          result: writeResult,
+        }, 409);
+      }
+
+      pluginOperationInProgress = true;
+      try {
+        let result;
+        try {
+          result = await runCustomConnectionInstall(plan, configRoot.path);
+        } catch (error) {
+          if (writeResult.status === "applied") {
+            const changed = new Set(writeResult.changedFiles);
+            applyDiff({
+              summary: `Roll back failed custom ${plan.operation.kind} operation`,
+              files: plan.diff.files
+                .filter((file) => changed.has(file.path))
+                .map((file) => ({ path: file.path, before: file.after, after: file.before })),
+            });
+          }
+          return c.json({
+            error: error instanceof Error ? error.message : "Could not run the Claude plugin commands.",
+          }, 502);
+        }
+        if (result.exitCode !== 0) {
+          if (result.cleanupSucceeded && writeResult.status === "applied") {
+            const changed = new Set(writeResult.changedFiles);
+            applyDiff({
+              summary: `Roll back failed custom ${plan.operation.kind} operation`,
+              files: plan.diff.files
+                .filter((file) => changed.has(file.path))
+                .map((file) => ({ path: file.path, before: file.after, after: file.before })),
+            });
+          }
+          return c.json({
+            error: result.stderr || result.stdout || `Claude exited with status ${result.exitCode}.`,
+            output: result.stdout,
+          }, 502);
+        }
+        return c.json({
+          pluginId: plan.pluginId,
+          sourceRoot: plan.sourceRoot,
+          output: result.stdout,
+          effect: "new-session",
+        });
+      } finally {
+        pluginOperationInProgress = false;
+      }
+    } catch (error) {
+      if (error instanceof ProjectContextError) return c.json({ error: error.message }, 400);
+      return c.json({
+        error: error instanceof Error ? error.message : "Could not apply this connection plugin.",
+      }, 400);
+    }
   });
 
   app.post("/api/lsp/custom/preview", async (c) => {

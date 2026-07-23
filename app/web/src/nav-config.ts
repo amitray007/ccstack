@@ -35,8 +35,8 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: "MCP" },
       { label: "LSP", empty: true },
-      { label: "Monitors", empty: true },
-      { label: "Channels", empty: true },
+      { label: "Monitors" },
+      { label: "Channels" },
     ],
   },
   {

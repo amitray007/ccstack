@@ -1,8 +1,8 @@
 # Channels
 
-> MCP servers that push external events *into* a running session · **Read-only inventory + launch-
-> command generator** (org gates are policy-tier; enablement is a launch flag, not config) ·
-> **new session / launch flag**
+> MCP servers that push external events *into* a running session · **inventory + launch-command
+> generator + ccstack-owned wrappers** (org gates are policy-tier; enablement is a launch flag,
+> not config) · **new session / launch flag**
 
 > Channels are a **research preview** — the `--channels` syntax and protocol contract may change.
 > Version-gate everything. **No channel is installed or enabled on this machine** (no
@@ -196,7 +196,9 @@ a full-screen confirmation) — **ccstack never generates that**, nor `--dangero
 
 ### HTTP surface
 
-**None.** `index.ts` has no `/api/channels` route; the model above is proposed, not built.
+`GET /api/channels` returns the scoped composed inventory and read-only policy view. The shared
+`POST /api/connections/custom/{preview,apply}` flow creates or updates a reviewed ccstack-owned
+channel wrapper; it never edits policy, credentials, or a third-party installation cache.
 
 ## How ccstack handles it
 
@@ -211,9 +213,9 @@ a full-screen confirmation) — **ccstack never generates that**, nor `--dangero
 - **Reads:** join `channels[].server` against `mcpServers`; reconcile declared plugins against the
   effective allowlist (matching on **both** `plugin` and `marketplace`); read the org gates from
   policy settings only.
-- **Writes:** **none.** Never write `channelsEnabled` or `allowedChannelPlugins` (managed,
-  admin-owned), never write channel credentials, and author a `channels` block only inside a
-  ccstack-authored plugin.
+- **Writes:** only inside a reviewed ccstack-authored wrapper plugin. Never write
+  `channelsEnabled` or `allowedChannelPlugins` (managed, admin-owned), never write channel
+  credentials, and never mutate a third-party installation cache.
 
 ## Honest constraints
 
@@ -245,11 +247,17 @@ a full-screen confirmation) — **ccstack never generates that**, nor `--dangero
 
 ## Build status
 
-**Researched, not built.** No channel is installed or enabled here; the surface renders as
-"supported but empty". No `core/channels.ts`, no `/api/channels` route, no screen. The specified
-value is a **read-only capability inventory with a launch-command generator**: a "declares channels"
-badge (louder for `claude/channel/permission`), the org-gate drift banner, broken-join validation,
-allowlist reconciliation on `plugin`+`marketplace`, and a research-preview badge.
+**Built.** `core/channels.ts` composes installed plugin declarations with their MCP bindings and
+managed-policy gates. `/api/channels` keeps Global versus Project/Local installations separate,
+reports inert lower-tier policy keys, validates the `server` join, reconciles the explicit
+allowlist, and returns only sanitized transport fields plus credential field metadata.
+
+The Channels screen supports search, detail inspection, plugin-level enable/disable, policy and
+readiness diagnostics, a copyable next-session launch command, and reviewed authoring or editing
+of a focused ccstack-owned channel wrapper. It never reads credential values or generates bypass
+flags. A normal MCP server is not presented as a channel: the authoring flow explicitly requires
+the server itself to implement the experimental protocol. No channel is installed on this
+machine, so the live surface correctly renders the supported empty state.
 
 ## Source
 
