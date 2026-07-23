@@ -81,7 +81,7 @@ export interface ProjectContextResponse {
 }
 
 type ProjectRequestOptions = { projectDir?: string };
-type SkillsRequestOptions = ProjectRequestOptions & { view?: "project" };
+type SkillsRequestOptions = ProjectRequestOptions & { view?: "project"; includePluginId?: string };
 
 function withQuery(path: string, params: Record<string, string | undefined>): string {
   const query = new URLSearchParams();
@@ -112,6 +112,7 @@ export async function fetchSkills(opts: SkillsRequestOptions = {}): Promise<Skil
   const res = await fetch(withQuery("/api/skills", {
     projectDir: opts.projectDir,
     view: opts.view,
+    includePluginId: opts.includePluginId,
   }));
   if (!res.ok) throw new Error(`GET /api/skills failed: ${res.status}`);
   const body = (await res.json()) as SkillsResponse;

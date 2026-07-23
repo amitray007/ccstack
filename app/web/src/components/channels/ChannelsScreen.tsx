@@ -21,17 +21,18 @@ function heading(scope: ChannelInstallScope) {
   return "Local · private plugins";
 }
 
-export function ChannelsScreen({ onSelectionChange, onToastRequest, panelCollapsed = false, onNavigate }: {
+export function ChannelsScreen({ onSelectionChange, onToastRequest, panelCollapsed = false, onNavigate, requestedSelectionId }: {
   onSelectionChange: (selected: boolean) => void;
   onToastRequest: (toast: UndoToastState | null) => void;
   panelCollapsed?: boolean;
   onNavigate: (label: string) => void;
+  requestedSelectionId?: string;
 }) {
   const channels = useChannels();
   const { scope } = useAppScope();
   const { toggle } = useConnectionEnablement("channel", onToastRequest);
   const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(requestedSelectionId ?? null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<ChannelListItem | undefined>();
   const [focusedId, setFocusedId] = useState<string | null>(null);

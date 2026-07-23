@@ -29,9 +29,24 @@ function fixture() {
   mkdirSync(projectDir, { recursive: true });
   const projectInstallPath = join(pluginRoot, "project-tool", "1.0.0");
   mkdirSync(join(projectInstallPath, ".claude-plugin"), { recursive: true });
+  mkdirSync(join(projectInstallPath, "skills", "project-skill"), { recursive: true });
+  mkdirSync(join(projectInstallPath, "commands"), { recursive: true });
+  mkdirSync(join(projectInstallPath, "agents"), { recursive: true });
   writeFileSync(
     join(projectInstallPath, ".claude-plugin", "plugin.json"),
     JSON.stringify({ name: "project-tool", description: "Alpha tools" }),
+  );
+  writeFileSync(
+    join(projectInstallPath, "skills", "project-skill", "SKILL.md"),
+    "---\nname: project-skill\ndescription: Project plugin skill\n---\n# Project skill\n",
+  );
+  writeFileSync(
+    join(projectInstallPath, "commands", "project-command.md"),
+    "---\ndescription: Project plugin command\n---\n# Project command\n",
+  );
+  writeFileSync(
+    join(projectInstallPath, "agents", "project-agent.md"),
+    "---\nname: project-agent\ndescription: Project plugin agent\n---\n# Project agent\n",
   );
   records["project-tool@fixture"] = [{
     scope: "project",
@@ -101,6 +116,39 @@ describe("Plugins HTTP surface", () => {
     expect(body.plugins).toEqual([
       expect.objectContaining({ id: "project-tool@fixture", winningSource: "userSettings" }),
     ]);
+  });
+
+  test("lists exact plugin components and keeps a selected project component reachable", async () => {
+    const { userDir, projectDir } = fixture();
+    const app = createApp({ port: 0, claudeDirOverride: userDir });
+    const id = encodeURIComponent("project-tool@fixture");
+    const projectQuery = `projectDir=${encodeURIComponent(projectDir)}`;
+
+    const response = await app.request(`/api/plugins/${id}/components?${projectQuery}`);
+    expect(response.status).toBe(200);
+    const inventory = await response.json() as {
+      counts: { skills: number; commands: number; agents: number };
+      components: Array<{
+        kind: string;
+        label: string;
+        destination: { status: string; selection?: { value: string } };
+      }>;
+    };
+    expect(inventory.counts).toMatchObject({ skills: 1, commands: 1, agents: 1 });
+    expect(inventory.components.map((component) => [component.kind, component.label])).toEqual([
+      ["skills", "project-tool:project-skill"],
+      ["commands", "project-tool:project-command"],
+      ["agents", "project-tool:project-agent"],
+    ]);
+
+    for (const [surface, kind] of [["skills", "skills"], ["commands", "commands"], ["agents", "agents"]] as const) {
+      const selected = inventory.components.find((component) => component.kind === kind)!;
+      const listed = await (await app.request(
+        `/api/${surface}?view=project&includePluginId=${id}&${projectQuery}`,
+      )).json() as Record<string, Array<{ surface: { path: string } }>>;
+      expect(listed[surface]?.some((item) =>
+        item.surface.path === selected.destination.selection?.value)).toBe(true);
+    }
   });
 
   test("a project plugin can be disabled with a project-level override", async () => {

@@ -34,17 +34,18 @@ function sectionsFor(items: LspServerListItem[]): LspSection[] {
   });
 }
 
-export function LspScreen({ onSelectionChange, onToastRequest, panelCollapsed = false, onNavigate }: {
+export function LspScreen({ onSelectionChange, onToastRequest, panelCollapsed = false, onNavigate, requestedSelectionId }: {
   onSelectionChange: (selected: boolean) => void;
   onToastRequest: (toast: UndoToastState | null) => void;
   panelCollapsed?: boolean;
   onNavigate: (label: string) => void;
+  requestedSelectionId?: string;
 }) {
   const lsp = useLsp();
   const { scope } = useAppScope();
   const { toggle } = useLspEnablement(onToastRequest);
   const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(requestedSelectionId ?? null);
   const [newLspOpen, setNewLspOpen] = useState(false);
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);

@@ -80,11 +80,11 @@ data-loss bug.
 
 ## 4. Coverage gaps that still matter
 
-1. Agent create/delete.
-2. Display-only agent-memory inventory.
-3. Plugin component drill-through and owned copies for plugin skills/commands.
-4. A guided sandbox safety editor beyond generic JSON.
-5. Nested ancestor-scope resolution and remediation actions for detected drift.
+1. Owned copies for plugin skills/commands.
+2. A guided sandbox safety editor beyond generic JSON.
+3. Nested ancestor-scope resolution and remediation actions for detected drift.
+4. Resolved memory-import viewing.
+5. Main-bundle splitting and a final responsive regression pass.
 
 Everything else in [`future-scope.md`](future-scope.md) is optional expansion or deliberately
 blocked by Claude Code behavior.

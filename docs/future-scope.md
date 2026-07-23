@@ -22,8 +22,8 @@
 ## Completion-audit update — 2026-07-23
 
 The original "first build" prerequisites now exist. FS-1 and FS-2 are implementation-ready, and
-FS-12's destination-page trigger is met. FS-13 remains sequenced behind FS-12. The completion
-review also identified four concrete gaps that were not explicit in the original file. Workflow
+FS-12 is complete. FS-13 is now unblocked. The completion review also identified four concrete
+gaps that were not explicit in the original file. Workflow
 authoring (FS-14) was completed on 2026-07-23 and agent create/delete (FS-15) on 2026-07-24; the
 remaining additions are:
 
@@ -71,25 +71,19 @@ breaks absolute-path references (gstack's own preamble references
 move is invisible to `/skills`. Label it destructive and make it reversible in one click.
 
 ### FS-12 · Plugin component inventory and drill-through
-**Implementation-ready.** Every destination surface now has a stable read page; selection-aware
-cross-surface routing is the remaining prerequisite to design and build.
+**Completed 2026-07-24.** The Plugins detail panel now expands exact, install-specific components
+from the same readers that own their destination identities. Skills, Commands, Agents, Hooks, MCP,
+LSP, Monitors, and Channels open with the active user/project scope preserved and the component
+selected. Project drill-through admits only the requested plugin alongside project-owned rows.
 
-The Plugins detail panel currently reports component counts. Once the Skills, Commands, Agents,
-Hooks, MCP, LSP, Monitors, Channels, Themes, and Output styles pages exist, expand those counts
-into the plugin's exact contributed components. Each component should open its owning page with
-the current user/project scope preserved and that component selected. The destination surface
-owns viewing, editing, and controls; Plugins remains the ownership and dependency overview rather
-than duplicating every management UI inline.
-
-**Trigger to pull forward:** all component destination pages needed by an installed plugin have
-stable routes and selection state.
-**Acceptance:** every non-zero component count can be expanded, every listed component resolves
-to the correct scoped destination, and unavailable component types remain clearly identified
-rather than linking to an empty placeholder.
+Plugin themes and output styles remain visible but explicitly unavailable when their destination
+reader cannot represent plugin-owned files; they never link to an empty placeholder. Component
+keys include the exact install identity, and contained paths are checked lexically and through
+realpaths so a plugin cannot make an outside file appear owned through a symlink.
 
 ### FS-13 · Editable copies for plugin-managed skills and commands
-**Deferred by sequencing, not intent. Blocked on** a complete ownership/adoption model and the
-plugin component drill-through in FS-12.
+**Implementation-ready.** The exact ownership and component drill-through prerequisite is now
+complete. The remaining work is the reviewed ownership/adoption model described below.
 
 Every file-backed skill and command should be editable from its owning surface, including content
 that currently comes from an installed plugin. ccstack must not edit the marketplace cache in

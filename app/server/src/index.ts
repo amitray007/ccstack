@@ -15,6 +15,7 @@ import {
   pluginEnableClosure,
   type PluginComponentSummary,
 } from "./core/plugins";
+import { listPluginComponents } from "./core/plugin-components";
 import { listSkills } from "./core/skills";
 import type { SkillListItem, SkillOverrideState } from "./core/skills";
 import { listCommands } from "./core/commands";
@@ -462,6 +463,20 @@ export function createApp(opts: ServerOptions) {
     return c.json({
       plugins: listPlugins({ userDir: configRoot.path, projectDir, settingsSources }),
     });
+  });
+
+  app.get("/api/plugins/:id/components", (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const plugin = listPlugins({ userDir: configRoot.path, projectDir, settingsSources })
+      .find((candidate) => candidate.id === c.req.param("id"));
+    if (!plugin) return c.json({ error: "Plugin not found in this scope." }, 404);
+    return c.json(listPluginComponents({
+      userDir: configRoot.path,
+      projectDir,
+      settingsSources,
+      plugin,
+    }));
   });
 
   app.get("/api/lsp", (c) => {
@@ -1143,6 +1158,7 @@ export function createApp(opts: ServerOptions) {
   app.get("/api/skills", (c) => {
     const projectDir = c.req.query("projectDir") || undefined;
     const view = c.req.query("view") || undefined;
+    const includePluginId = c.req.query("includePluginId") || undefined;
     if (view === "project" && !projectDir) {
       return c.json({ error: 'view "project" requires ?projectDir=' }, 400);
     }
@@ -1160,7 +1176,9 @@ export function createApp(opts: ServerOptions) {
     // sources from that response. Other routes intentionally retain the complete discovery
     // set so project-level overrides can still resolve their target safely.
     const skills = view === "project"
-      ? discoveredSkills.filter((skill) => skill.source.kind === "project")
+      ? discoveredSkills.filter((skill) =>
+        skill.source.kind === "project"
+        || (skill.source.kind === "plugin" && skill.source.pluginId === includePluginId))
       : discoveredSkills;
     return c.json({ skills });
   });
@@ -1168,6 +1186,7 @@ export function createApp(opts: ServerOptions) {
   app.get("/api/commands", (c) => {
     const projectDir = c.req.query("projectDir") || undefined;
     const view = c.req.query("view") || undefined;
+    const includePluginId = c.req.query("includePluginId") || undefined;
     if (view === "project" && !projectDir) {
       return c.json({ error: 'view "project" requires ?projectDir=' }, 400);
     }
@@ -1180,7 +1199,9 @@ export function createApp(opts: ServerOptions) {
       settingsSources,
     });
     const commands = view === "project"
-      ? discoveredCommands.filter((command) => command.source.kind === "project")
+      ? discoveredCommands.filter((command) =>
+        command.source.kind === "project"
+        || (command.source.kind === "plugin" && command.source.pluginId === includePluginId))
       : discoveredCommands.filter((command) => command.source.kind !== "project");
     return c.json({ commands });
   });
@@ -1188,12 +1209,15 @@ export function createApp(opts: ServerOptions) {
   app.get("/api/agents", (c) => {
     const projectDir = c.req.query("projectDir") || undefined;
     const view = c.req.query("view") || undefined;
+    const includePluginId = c.req.query("includePluginId") || undefined;
     if (view === "project" && !projectDir) return c.json({ error: 'view "project" requires ?projectDir=' }, 400);
     const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
     const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
     const discovered = listAgents({ userDir: configRoot.path, projectDir, installedPlugins, settingsSources });
     const agents = view === "project"
-      ? discovered.filter((agent) => agent.source.kind === "project")
+      ? discovered.filter((agent) =>
+        agent.source.kind === "project"
+        || (agent.source.kind === "plugin" && agent.source.pluginId === includePluginId))
       : discovered.filter((agent) => agent.source.kind !== "project");
     return c.json({ agents });
   });

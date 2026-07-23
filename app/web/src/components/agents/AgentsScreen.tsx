@@ -26,18 +26,20 @@ function sectionsFor(agents: AgentListItem[]) {
   return [...groups.values()].sort((a, b) => a.key === "personal" ? -1 : b.key === "personal" ? 1 : b.items.length - a.items.length);
 }
 
-export function AgentsScreen({ onSelectionChange, onToastRequest, panelCollapsed = false, onNavigate }: {
+export function AgentsScreen({ onSelectionChange, onToastRequest, panelCollapsed = false, onNavigate, requestedSelectionId, requestedPluginId }: {
   onSelectionChange: (selected: boolean) => void;
   onToastRequest: (toast: UndoToastState | null) => void;
   panelCollapsed?: boolean;
   onNavigate: (label: string) => void;
+  requestedSelectionId?: string;
+  requestedPluginId?: string;
 }) {
   const { scope } = useAppScope();
   const targetSource = scopeWriteTarget(scope) === "project" ? "projectSettings" : "userSettings";
-  const agents = useAgents();
+  const agents = useAgents(requestedPluginId);
   const { toggle, setSourceEnabled } = useAgentControls(onToastRequest);
   const [query, setQuery] = useState("");
-  const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  const [selectedPath, setSelectedPath] = useState<string | null>(requestedSelectionId ?? null);
   const [focusedPath, setFocusedPath] = useState<string | null>(null);
   const [newAgentOpen, setNewAgentOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);

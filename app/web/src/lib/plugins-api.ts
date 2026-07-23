@@ -56,6 +56,55 @@ export interface PluginListItem {
   risks: Array<"hooks" | "mcp" | "monitors" | "channels">;
 }
 
+export type PluginComponentKind = keyof PluginComponentSummary;
+export type PluginComponentSurface =
+  | "skills"
+  | "commands"
+  | "agents"
+  | "hooks"
+  | "mcp"
+  | "lsp"
+  | "monitors"
+  | "channels"
+  | "theme-keys"
+  | "output-styles";
+
+export interface PluginComponentInstallRef {
+  key: string;
+  scope: string;
+  installPath: string;
+  projectPath?: string;
+  version: string;
+}
+
+export type PluginComponentDestination =
+  | {
+      status: "available";
+      surface: PluginComponentSurface;
+      selection: { kind: "id" | "path"; value: string };
+    }
+  | {
+      status: "unavailable";
+      surface: PluginComponentSurface;
+      reason: string;
+    };
+
+export interface PluginComponentRef {
+  key: string;
+  kind: PluginComponentKind;
+  label: string;
+  pluginId: string;
+  install: PluginComponentInstallRef;
+  sourcePath?: string;
+  destination: PluginComponentDestination;
+}
+
+export interface PluginComponentInventory {
+  pluginId: string;
+  components: PluginComponentRef[];
+  counts: PluginComponentSummary;
+}
+
 export type PluginWriteState = "enabled" | "disabled" | "inherit";
 export type PluginOperationAction = "update" | "uninstall";
 export type PluginOperationScope = "user" | "project" | "local" | "managed";
@@ -153,6 +202,18 @@ export async function fetchPlugins(opts: { projectDir?: string } = {}): Promise<
   if (!res.ok) throw new Error(`GET /api/plugins failed: ${res.status}`);
   const body = (await res.json()) as { plugins: PluginListItem[] };
   return body.plugins;
+}
+
+export async function fetchPluginComponents(
+  pluginId: string,
+  opts: { projectDir?: string } = {},
+): Promise<PluginComponentInventory> {
+  const res = await fetch(withQuery(
+    `/api/plugins/${encodeURIComponent(pluginId)}/components`,
+    { projectDir: opts.projectDir },
+  ));
+  if (!res.ok) throw new Error(`GET /api/plugins/:id/components failed: ${res.status}`);
+  return await res.json() as PluginComponentInventory;
 }
 
 export async function fetchPluginCatalog(): Promise<CatalogPluginItem[]> {

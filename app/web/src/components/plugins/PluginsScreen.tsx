@@ -15,6 +15,7 @@ import {
   type PluginWriteState,
 } from "../../lib/plugins-api";
 import type { UndoToastState } from "../skills/UndoToast";
+import { isImplementedSurface, type NavigationInput, type NavigationTarget } from "../../navigation";
 import { Chip } from "../skills/Chip";
 import { CompactNav } from "../Nav";
 import { ScopeSelector } from "../ScopeSelector";
@@ -31,7 +32,7 @@ export function PluginsScreen({
 }: {
   onSelectionChange: (hasSelection: boolean) => void;
   onToastRequest: (toast: UndoToastState | null) => void;
-  onNavigate: (label: string) => void;
+  onNavigate: (target: NavigationInput) => void;
 }) {
   const { scope } = useAppScope();
   const { data: plugins, isLoading, isError } = usePlugins();
@@ -135,7 +136,13 @@ export function PluginsScreen({
       <main className="plugins-main col-start-2 row-start-1 min-w-0 overflow-y-auto px-8 pb-6 pt-5 max-[1100px]:col-start-1 max-[700px]:px-4">
         <div className="plugins-page-header mb-1 flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
-            <CompactNav activeLabel="Plugins" counts={{ Plugins: all.length }} onSelect={onNavigate} />
+            <CompactNav
+              activeLabel="Plugins"
+              counts={{ Plugins: all.length }}
+              onSelect={(label) => {
+                if (isImplementedSurface(label)) onNavigate(label);
+              }}
+            />
             <h1 className="shrink-0 text-page font-semibold tracking-tight text-text">Plugins</h1>
             {plugins ? (
               <span className="mt-0.5 min-w-0 whitespace-nowrap text-ui tabular-nums text-text-faint">
@@ -221,6 +228,7 @@ export function PluginsScreen({
           operationPendingKey={operationPendingKey}
           onSetState={(state) => void setState(selected, state)}
           onOperation={(install, action) => void openOperation(selected, install, action)}
+          onNavigateComponent={(target: NavigationTarget) => onNavigate(target)}
           onClose={() => setSelectedId(null)}
         />
       ) : null}

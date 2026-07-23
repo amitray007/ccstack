@@ -333,12 +333,14 @@ and verify the resulting registry rather than editing its cache.
 ## Build status
 
 **Built as a scoped plugin manager.** The Plugins screen joins installed records, declarations,
-enablement sources, version/commit metadata, component counts, and orphan diagnostics. It supports
-reviewed scope-aware enable/disable with dependency closures, plus Claude CLI-backed install,
-update, and uninstall operations.
+enablement sources, version/commit metadata, exact component inventory, and orphan diagnostics. It
+supports reviewed scope-aware enable/disable with dependency closures, plus Claude CLI-backed
+install, update, and uninstall operations. Component groups drill through to their owning page
+with scope and selection preserved; unsupported theme/output-style destinations stay visibly
+unavailable instead of linking to an empty surface.
 
-Still pending: expand component counts into exact components with drill-through to their owning
-pages (FS-12), then support reviewed owned copies for plugin skills and commands (FS-13).
+Still pending: reviewed owned copies for plugin skills and commands (FS-13). Those copies must
+never mutate the marketplace cache in place.
 
 ## Source
 

@@ -378,7 +378,7 @@ function readComponents(
   const definition = { ...marketplaceEntry, ...manifest };
   return {
     skills: countMarkdownComponent(root, definition.skills, "skills", "SKILL.md"),
-    commands: countMarkdownComponent(root, definition.commands, "commands"),
+    commands: countCommandComponents(root, definition.commands),
     agents: countMarkdownComponent(root, definition.agents, "agents"),
     hooks: countObjectEntries(root, definition.hooks, join("hooks", "hooks.json"), countHookHandlers),
     mcpServers: countObjectEntries(root, definition.mcpServers, ".mcp.json", countMapKeys),
@@ -393,6 +393,27 @@ function readComponents(
     themes: countMarkdownComponent(root, definition.themes, "themes", undefined, ".json"),
     outputStyles: countMarkdownComponent(root, definition.outputStyles, "output-styles"),
   };
+}
+
+function countCommandComponents(root: string, declaration: unknown): number {
+  if (declaration === undefined) return countMarkdownComponent(root, undefined, "commands");
+  const entries = Array.isArray(declaration) ? declaration : [declaration];
+  let total = 0;
+  for (const entry of entries) {
+    if (typeof entry === "string") {
+      total += countMarkdownComponent(root, entry, "commands");
+      continue;
+    }
+    if (!isRecord(entry)) continue;
+    if (typeof entry.content === "string") {
+      total += 1;
+      continue;
+    }
+    if (typeof entry.source === "string") {
+      total += countMarkdownComponent(root, entry.source, "commands");
+    }
+  }
+  return total;
 }
 
 function countMarkdownComponent(

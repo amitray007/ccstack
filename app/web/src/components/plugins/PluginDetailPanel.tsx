@@ -1,15 +1,19 @@
-import { AlertTriangle, Box, Braces, Cable, Check, Copy, FileCode2, LoaderCircle, Package, RefreshCw, ShieldAlert, Trash2, X } from "lucide-react";
+import { AlertTriangle, Box, Braces, Cable, Check, ChevronDown, ChevronRight, Copy, FileCode2, LoaderCircle, Package, RefreshCw, ShieldAlert, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAppScope } from "../../contexts/ScopeContext";
 import { shouldFullscreenPanel, shouldOverlayPanel, usePanelWidth } from "../../hooks/usePanelWidth";
+import { usePluginComponents } from "../../hooks/usePluginComponents";
 import {
   pluginOperationKey,
   provenanceLabel,
+  type PluginComponentKind,
+  type PluginComponentRef,
   type PluginInstallRecord,
   type PluginListItem,
   type PluginOperationAction,
   type PluginWriteState,
 } from "../../lib/plugins-api";
+import type { NavigationTarget } from "../../navigation";
 import { FluidMiddleTruncate } from "../MiddleTruncate";
 import { Chip } from "../skills/Chip";
 import { PanelSash } from "../skills/PanelSash";
@@ -21,6 +25,7 @@ export function PluginDetailPanel({
   operationPendingKey,
   onSetState,
   onOperation,
+  onNavigateComponent,
   onClose,
 }: {
   item: PluginListItem;
@@ -28,6 +33,7 @@ export function PluginDetailPanel({
   operationPendingKey: string | null;
   onSetState: (state: PluginWriteState) => void;
   onOperation: (install: PluginInstallRecord, action: PluginOperationAction) => void;
+  onNavigateComponent: (target: NavigationTarget) => void;
   onClose: () => void;
 }) {
   const { scope } = useAppScope();
@@ -36,7 +42,8 @@ export function PluginDetailPanel({
   const fullscreen = shouldFullscreenPanel(panel.viewportWidth);
   const targetSource = scope.kind === "user" ? "userSettings" : "projectSettings";
   const targetTier = item.perTier.find((tier) => tier.source === targetSource);
-  const componentRows = componentLabels(item);
+  const componentInventory = usePluginComponents(item.id);
+  const componentGroups = groupComponents(componentInventory.data?.components ?? []);
   const cannotToggle = item.orphanReason
     ? "This is a stale setting, not an installed plugin."
     : undefined;
@@ -149,17 +156,63 @@ export function PluginDetailPanel({
           ) : null}
 
           <PanelSection title="Components">
-            {componentRows.length === 0 ? (
+            {componentInventory.isLoading ? (
+              <div className="flex items-center gap-2 text-xs text-text-faint">
+                <LoaderCircle aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+                Inspecting installed components…
+              </div>
+            ) : componentInventory.isError ? (
+              <p className="text-xs text-danger">Could not inspect this plugin’s installed components.</p>
+            ) : componentGroups.length === 0 ? (
               <p className="text-xs text-text-faint">No conventional components were found in the installed copy.</p>
             ) : (
-              <div className="grid grid-cols-2 gap-2">
-                {componentRows.map(({ label, count, icon: Icon }) => (
-                  <div key={label} className="flex min-h-9 items-center gap-2 rounded-control border border-border-subtle bg-bg-raised px-2.5">
-                    <Icon aria-hidden="true" className="h-3.5 w-3.5 text-text-faint" />
-                    <span className="min-w-0 flex-1 truncate text-xs text-text-muted">{label}</span>
-                    <span className="text-xs tabular-nums text-text-faint">{count}</span>
-                  </div>
-                ))}
+              <div className="space-y-2">
+                {componentGroups.map(({ kind, items }) => {
+                  const meta = componentMeta(kind);
+                  const Icon = meta.icon;
+                  return (
+                    <details key={kind} open className="group overflow-hidden rounded-control border border-border-subtle bg-bg-raised">
+                      <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 px-2.5 text-xs hover:bg-bg-active/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus">
+                        <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-text-faint transition-transform group-[&:not([open])]:-rotate-90" />
+                        <Icon aria-hidden="true" className="h-3.5 w-3.5 text-text-faint" />
+                        <span className="min-w-0 flex-1 font-medium text-text-muted">{meta.label}</span>
+                        <span className="tabular-nums text-text-faint">{items.length}</span>
+                      </summary>
+                      <div className="border-t border-border-subtle">
+                        {items.map((component) => {
+                          const destination = component.destination;
+                          return destination.status === "available" ? (
+                            <button
+                              key={component.key}
+                              type="button"
+                              title={component.sourcePath}
+                              onClick={() => onNavigateComponent({
+                                surface: componentSurfaceTarget(destination.surface),
+                                selectionId: destination.selection.value,
+                                pluginId: component.pluginId,
+                              })}
+                              className="flex min-h-9 w-full items-center gap-2 border-b border-border-subtle px-3 py-1.5 text-left last:border-b-0 hover:bg-bg-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+                            >
+                              <span className="min-w-0 flex-1 truncate text-xs text-text">{component.label}</span>
+                              <Chip>{component.install.scope}</Chip>
+                              <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-text-faint" />
+                            </button>
+                          ) : (
+                            <div
+                              key={component.key}
+                              title={destination.reason}
+                              className="flex min-h-9 items-center gap-2 border-b border-border-subtle px-3 py-1.5 last:border-b-0"
+                            >
+                              <span className="min-w-0 flex-1 truncate text-xs text-text-muted">{component.label}</span>
+                              <Chip>{component.install.scope}</Chip>
+                              <span className="text-[11px] text-text-faint">Viewer unavailable</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </details>
+                  );
+                })}
               </div>
             )}
           </PanelSection>
@@ -294,18 +347,44 @@ function DependencyList({ label, items }: { label: string; items: string[] }) {
   );
 }
 
-function componentLabels(item: PluginListItem) {
-  const rows = [
-    { label: "Skills", count: item.components.skills, icon: FileCode2 },
-    { label: "Commands", count: item.components.commands, icon: Braces },
-    { label: "Agents", count: item.components.agents, icon: Box },
-    { label: "Hooks", count: item.components.hooks, icon: ShieldAlert },
-    { label: "MCP servers", count: item.components.mcpServers, icon: Cable },
-    { label: "LSP servers", count: item.components.lspServers, icon: Cable },
-    { label: "Monitors", count: item.components.monitors, icon: ShieldAlert },
-    { label: "Channels", count: item.components.channels, icon: Cable },
-    { label: "Themes", count: item.components.themes, icon: Braces },
-    { label: "Output styles", count: item.components.outputStyles, icon: FileCode2 },
-  ];
-  return rows.filter((row) => row.count > 0);
+function groupComponents(components: PluginComponentRef[]) {
+  const groups = new Map<PluginComponentKind, PluginComponentRef[]>();
+  for (const component of components) {
+    groups.set(component.kind, [...(groups.get(component.kind) ?? []), component]);
+  }
+  return [...groups.entries()].map(([kind, items]) => ({ kind, items }));
+}
+
+function componentMeta(kind: PluginComponentKind) {
+  const metadata = {
+    skills: { label: "Skills", icon: FileCode2 },
+    commands: { label: "Commands", icon: Braces },
+    agents: { label: "Agents", icon: Box },
+    hooks: { label: "Hooks", icon: ShieldAlert },
+    mcpServers: { label: "MCP servers", icon: Cable },
+    lspServers: { label: "LSP servers", icon: Cable },
+    monitors: { label: "Monitors", icon: ShieldAlert },
+    channels: { label: "Channels", icon: Cable },
+    themes: { label: "Themes", icon: Braces },
+    outputStyles: { label: "Output styles", icon: FileCode2 },
+  } satisfies Record<PluginComponentKind, { label: string; icon: typeof Box }>;
+  return metadata[kind];
+}
+
+function componentSurfaceTarget(
+  surface: PluginComponentRef["destination"]["surface"],
+): NavigationTarget["surface"] {
+  const targets = {
+    skills: "Skills",
+    commands: "Commands",
+    agents: "Agents",
+    hooks: "Hooks",
+    mcp: "MCP",
+    lsp: "LSP",
+    monitors: "Monitors",
+    channels: "Channels",
+    "theme-keys": "Theme & keys",
+    "output-styles": "Output styles",
+  } as const;
+  return targets[surface];
 }

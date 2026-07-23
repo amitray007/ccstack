@@ -30,6 +30,8 @@ export function SkillsScreen({
   onToastRequest,
   panelCollapsed = false,
   onNavigate,
+  requestedSelectionId,
+  requestedPluginId,
 }: {
   /** Lets App.tsx know whether to render the third grid column. */
   onSelectionChange: (hasSelection: boolean) => void;
@@ -41,11 +43,13 @@ export function SkillsScreen({
    * selection, so re-expanding restores the same row's panel rather than losing context. */
   panelCollapsed?: boolean;
   onNavigate: (label: string) => void;
+  requestedSelectionId?: string;
+  requestedPluginId?: string;
 }) {
-  const { data: skills, isLoading, isError } = useSkills();
+  const { data: skills, isLoading, isError } = useSkills(requestedPluginId);
   const { toggleOnOff, setState } = useSkillOverrideToggle(onToastRequest);
   const { setSourceEnabled } = useSkillSourceDisable(onToastRequest);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(requestedSelectionId ?? null);
   const [query, setQuery] = useState("");
   const [collapsedKeys, setCollapsedKeys] = useState<Set<string> | null>(null);
   const [focusedPath, setFocusedPath] = useState<string | null>(null);

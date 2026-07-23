@@ -35,18 +35,19 @@ function sectionsFor(items: McpServerListItem[], scopeKind: ActiveScope["kind"])
   return [...groups.values()];
 }
 
-export function McpScreen({ onSelectionChange, onToastRequest, panelCollapsed = false, onNavigate }: {
+export function McpScreen({ onSelectionChange, onToastRequest, panelCollapsed = false, onNavigate, requestedSelectionId }: {
   onSelectionChange: (selected: boolean) => void;
   onToastRequest: (toast: UndoToastState | null) => void;
   panelCollapsed?: boolean;
   onNavigate: (label: string) => void;
+  requestedSelectionId?: string;
 }) {
   const mcp = useMcp();
   const { scope } = useAppScope();
   const { toggle } = useMcpEnablement(onToastRequest);
   const [query, setQuery] = useState("");
   const [newMcpOpen, setNewMcpOpen] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(requestedSelectionId ?? null);
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());

@@ -17,17 +17,18 @@ import { SettingsReview } from "../settings/SettingsReview";
 import { PanelSash } from "../skills/PanelSash";
 import { HookEditorModal } from "./HookEditorModal";
 
-export function HooksScreen({ onSelectionChange, panelCollapsed = false, onNavigate }: {
+export function HooksScreen({ onSelectionChange, panelCollapsed = false, onNavigate, requestedSelectionId }: {
   onSelectionChange: (selected: boolean) => void;
   panelCollapsed?: boolean;
   onNavigate: (label: string) => void;
+  requestedSelectionId?: string;
 }) {
   const { scope } = useAppScope();
   const projectDir = scopeProjectDir(scope);
   const hooks = useHooks();
   const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(requestedSelectionId ?? null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<HookListItem | undefined>();
   const [preview, setPreview] = useState<SettingsMutationPreview<HookMutationOperation> | null>(null);

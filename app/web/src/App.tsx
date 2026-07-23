@@ -28,8 +28,11 @@ import { useSettings } from "./hooks/useSettings";
 import { useMarketplaces } from "./hooks/useMarketplaces";
 import { useWorktrees } from "./hooks/useWorktrees";
 import { NavCountsProvider } from "./contexts/NavCountsContext";
-
-type ImplementedSurface = "Skills" | "Plugins" | "Commands" | "Agents" | "Workflows" | "MCP" | "LSP" | "Monitors" | "Channels" | "Hooks" | "Permissions" | "Memory" | "Model" | "Output styles" | "Statusline" | "Theme & keys" | "Settings" | "Marketplaces" | "Worktrees";
+import {
+  isImplementedSurface,
+  type NavigationInput,
+  type NavigationTarget,
+} from "./navigation";
 
 const LspScreen = lazy(async () => {
   const module = await import("./components/lsp/LspScreen");
@@ -119,7 +122,8 @@ export function App() {
   const [hasSelection, setHasSelection] = useState(false);
   const [toast, setToast] = useState<UndoToastState | null>(null);
   const [panelCollapsed, setPanelCollapsed] = useState(false);
-  const [activeSurface, setActiveSurface] = useState<ImplementedSurface>("Skills");
+  const [navigation, setNavigation] = useState<NavigationTarget>({ surface: "Skills" });
+  const activeSurface = navigation.surface;
 
   // Live nav counts. Only surfaces with a real read model contribute one; the rest stay
   // countless rather than showing a hardcoded number the app cannot stand behind. Each
@@ -163,12 +167,15 @@ export function App() {
     ...(worktrees ? { Worktrees: worktrees.runtime.length } : {}),
   };
 
-  function navigate(label: string) {
-    if (label !== "Skills" && label !== "Plugins" && label !== "Commands" && label !== "Agents" && label !== "Workflows" && label !== "MCP" && label !== "LSP" && label !== "Monitors" && label !== "Channels" && label !== "Hooks" && label !== "Permissions" && label !== "Memory" && label !== "Model" && label !== "Output styles" && label !== "Statusline" && label !== "Theme & keys" && label !== "Settings" && label !== "Marketplaces" && label !== "Worktrees") return;
+  function navigate(input: string | NavigationInput) {
+    const target = typeof input === "string"
+      ? isImplementedSurface(input) ? { surface: input } : undefined
+      : input;
+    if (!target) return;
     setHasSelection(false);
     setPanelCollapsed(false);
     setToast(null);
-    setActiveSurface(label);
+    setNavigation(target);
   }
 
   // ⌘\ (or Ctrl+\) collapses/expands the panel — item 4 of the unit brief. Collapsing does
@@ -204,6 +211,8 @@ export function App() {
           onToastRequest={setToast}
           panelCollapsed={panelCollapsed}
           onNavigate={navigate}
+          requestedSelectionId={navigation.selectionId}
+          requestedPluginId={navigation.pluginId}
         />
       ) : activeSurface === "Plugins" ? (
         <PluginsScreen
@@ -214,35 +223,42 @@ export function App() {
         />
       ) : activeSurface === "Commands" ? (
         <CommandsScreen key={`commands:${scopeKey}`} onSelectionChange={setHasSelection}
-          onToastRequest={setToast} panelCollapsed={panelCollapsed} onNavigate={navigate} />
+          onToastRequest={setToast} panelCollapsed={panelCollapsed} onNavigate={navigate}
+          requestedSelectionId={navigation.selectionId} requestedPluginId={navigation.pluginId} />
       ) : activeSurface === "Agents" ? (
         <AgentsScreen key={`agents:${scopeKey}`} onSelectionChange={setHasSelection}
-          onToastRequest={setToast} panelCollapsed={panelCollapsed} onNavigate={navigate} />
+          onToastRequest={setToast} panelCollapsed={panelCollapsed} onNavigate={navigate}
+          requestedSelectionId={navigation.selectionId} requestedPluginId={navigation.pluginId} />
       ) : activeSurface === "Workflows" ? (
         <WorkflowsScreen key={`workflows:${scopeKey}`} onSelectionChange={setHasSelection}
           panelCollapsed={panelCollapsed} onNavigate={navigate} />
       ) : activeSurface === "MCP" ? (
         <McpScreen key={`mcp:${scopeKey}`} onSelectionChange={setHasSelection}
-          onToastRequest={setToast} panelCollapsed={panelCollapsed} onNavigate={navigate} />
+          onToastRequest={setToast} panelCollapsed={panelCollapsed} onNavigate={navigate}
+          requestedSelectionId={navigation.selectionId} />
       ) : activeSurface === "LSP" ? (
         <Suspense fallback={<main className="col-start-2 row-start-1 px-8 py-6 text-xs text-text-faint max-[1100px]:col-start-1">Loading LSP configuration…</main>}>
           <LspScreen key={`lsp:${scopeKey}`} onSelectionChange={setHasSelection}
-            onToastRequest={setToast} panelCollapsed={panelCollapsed} onNavigate={navigate} />
+            onToastRequest={setToast} panelCollapsed={panelCollapsed} onNavigate={navigate}
+            requestedSelectionId={navigation.selectionId} />
         </Suspense>
       ) : activeSurface === "Monitors" ? (
         <Suspense fallback={<main className="col-start-2 row-start-1 px-8 py-6 text-xs text-text-faint max-[1100px]:col-start-1">Loading monitor configuration…</main>}>
           <MonitorsScreen key={`monitors:${scopeKey}`} onSelectionChange={setHasSelection}
-            onToastRequest={setToast} panelCollapsed={panelCollapsed} onNavigate={navigate} />
+            onToastRequest={setToast} panelCollapsed={panelCollapsed} onNavigate={navigate}
+            requestedSelectionId={navigation.selectionId} />
         </Suspense>
       ) : activeSurface === "Channels" ? (
         <Suspense fallback={<main className="col-start-2 row-start-1 px-8 py-6 text-xs text-text-faint max-[1100px]:col-start-1">Loading channel declarations…</main>}>
           <ChannelsScreen key={`channels:${scopeKey}`} onSelectionChange={setHasSelection}
-            onToastRequest={setToast} panelCollapsed={panelCollapsed} onNavigate={navigate} />
+            onToastRequest={setToast} panelCollapsed={panelCollapsed} onNavigate={navigate}
+            requestedSelectionId={navigation.selectionId} />
         </Suspense>
       ) : activeSurface === "Hooks" ? (
         <Suspense fallback={<main className="col-start-2 row-start-1 px-8 py-6 text-xs text-text-faint max-[1100px]:col-start-1">Loading hooks…</main>}>
           <HooksScreen key={`hooks:${scopeKey}`} onSelectionChange={setHasSelection}
-            panelCollapsed={panelCollapsed} onNavigate={navigate} />
+            panelCollapsed={panelCollapsed} onNavigate={navigate}
+            requestedSelectionId={navigation.selectionId} />
         </Suspense>
       ) : activeSurface === "Permissions" ? (
         <Suspense fallback={<main className="col-start-2 row-start-1 px-8 py-6 text-xs text-text-faint max-[1100px]:col-start-1">Loading permissions…</main>}>

@@ -21,17 +21,18 @@ function heading(scope: MonitorInstallScope) {
   return "Local · private plugins";
 }
 
-export function MonitorsScreen({ onSelectionChange, onToastRequest, panelCollapsed = false, onNavigate }: {
+export function MonitorsScreen({ onSelectionChange, onToastRequest, panelCollapsed = false, onNavigate, requestedSelectionId }: {
   onSelectionChange: (selected: boolean) => void;
   onToastRequest: (toast: UndoToastState | null) => void;
   panelCollapsed?: boolean;
   onNavigate: (label: string) => void;
+  requestedSelectionId?: string;
 }) {
   const monitors = useMonitors();
   const { scope } = useAppScope();
   const { toggle } = useConnectionEnablement("monitor", onToastRequest);
   const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(requestedSelectionId ?? null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<MonitorListItem | undefined>();
   const [focusedId, setFocusedId] = useState<string | null>(null);

@@ -56,7 +56,7 @@ async function errorMessage(response: Response, fallback: string) {
   const body = await response.json().catch(() => ({})) as { error?: string };
   return body.error ?? fallback;
 }
-export async function fetchAgents(opts: { projectDir?: string; view?: "project" } = {}) {
+export async function fetchAgents(opts: { projectDir?: string; view?: "project"; includePluginId?: string } = {}) {
   const response = await fetch(withQuery("/api/agents", opts));
   if (!response.ok) throw new Error(await errorMessage(response, `Could not load agents (${response.status}).`));
   return (await response.json() as { agents: AgentListItem[] }).agents;

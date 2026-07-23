@@ -46,16 +46,16 @@ edit.
 
 These are the meaningful gaps discovered by the completion audit, in priority order:
 
-1. **Complete plugin ownership navigation.** Expand plugin component counts, route each component
-   to its owning surface, then add reviewed ccstack-owned copies for plugin skills and commands.
-   The prerequisites recorded in FS-12 and FS-13 now exist.
+1. **Complete plugin ownership editing.** Exact component inventory and drill-through now ship.
+   Add reviewed ccstack-owned copies for plugin skills and commands without mutating plugin caches.
 2. **Give sandbox settings a safety-specific editor.** Generic JSON editing works, but it cannot
    explain permission-derived widening, resolved filesystem paths, unsandboxed escape hatches, or
    credential exposure as clearly as this security-sensitive object warrants.
 3. **Handle deeper scope and drift cases.** Walk nested ancestor scopes and add remediation
    actions for stale plugin keys and name collisions. Detection already exists for the major
    collision/orphan cases.
-4. **Finish memory semantics.** Expand recursive `@import` references with cycle/depth handling.
+4. **Finish memory semantics.** Surface the implemented recursive `@import` resolver with source
+   and resolved views while keeping the stored source byte-faithful.
 5. **Split the main web bundle when the next feature lands.** The production build succeeds, but
    Vite currently warns about the 520.56 kB minified entry chunk. This is not a functional blocker;
    it is the next clear performance-maintenance task.

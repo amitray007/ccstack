@@ -53,7 +53,7 @@ async function errorMessage(response: Response, fallback: string): Promise<strin
   return body.error ?? fallback;
 }
 
-export async function fetchCommands(opts: { projectDir?: string; view?: "project" } = {}): Promise<CommandListItem[]> {
+export async function fetchCommands(opts: { projectDir?: string; view?: "project"; includePluginId?: string } = {}): Promise<CommandListItem[]> {
   const response = await fetch(withQuery("/api/commands", opts));
   if (!response.ok) throw new Error(await errorMessage(response, `Could not load commands (${response.status}).`));
   const body = (await response.json()) as { commands: CommandListItem[] };

@@ -27,15 +27,17 @@ function buildSections(commands: CommandListItem[]): CommandSection[] {
   return [...sections.values()];
 }
 
-export function CommandsScreen({ onSelectionChange, onToastRequest, panelCollapsed = false, onNavigate }: {
+export function CommandsScreen({ onSelectionChange, onToastRequest, panelCollapsed = false, onNavigate, requestedSelectionId, requestedPluginId }: {
   onSelectionChange: (hasSelection: boolean) => void;
   onToastRequest: (toast: UndoToastState | null) => void;
   panelCollapsed?: boolean;
   onNavigate: (label: string) => void;
+  requestedSelectionId?: string;
+  requestedPluginId?: string;
 }) {
-  const { data: commands, isLoading, isError } = useCommands();
+  const { data: commands, isLoading, isError } = useCommands(requestedPluginId);
   const { toggleOnOff, setSourceEnabled } = useCommandControls(onToastRequest);
-  const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  const [selectedPath, setSelectedPath] = useState<string | null>(requestedSelectionId ?? null);
   const [focusedPath, setFocusedPath] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [newCommandOpen, setNewCommandOpen] = useState(false);
