@@ -46,10 +46,9 @@ are historical records, not current build status.
 
 ## Remaining work
 
-The configuration-management product is complete, with these focused follow-ups:
+The configuration-management product is complete, with one focused follow-up:
 
-1. External-import approval state and effective-memory assembly.
-2. A final responsive regression pass.
+1. A final responsive regression pass.
 
 Reviewed owned copies now cover file-backed plugin skills, file-backed commands, and manifest-inline
 commands. Every screen is production-lazy-loaded; the minified entry chunk is 275.42 kB rather than
@@ -58,6 +57,9 @@ permission-derived effects, resolved path previews, credential hardening, and re
 checkpoint rules. Stale plugin opinions have scoped removal, and agents now have a reviewed rename
 flow with collision revalidation and reference warnings. Generic ancestor-settings merging was
 closed as an incorrect model: current Claude Code only loads project settings from cwd.
+Memory now assembles an ordered, directory-specific effective view with exclusions, conditional
+rules, comment/frontmatter processing, the auto-memory startup cut, and read-only external-import
+approval state from `~/.claude.json`.
 
 Analytics, transcript mining, AI curation, light theme, sync, and a command palette are optional
 expansion. Policy UI, direct `~/.claude.json` writes, live-session dashboards, cloud routines,

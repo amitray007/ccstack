@@ -35,10 +35,11 @@ export interface MemoryImportRecord {
   requestedPath: string;
   targetPath: string;
   depth: number;
-  status: "expanded" | "missing" | "unreadable" | "cycle" | "depth-limit";
+  status: "expanded" | "external-unapproved" | "missing" | "unreadable" | "cycle" | "depth-limit";
+  external?: boolean;
 }
 export interface MemoryImportDiagnostic {
-  code: "missing" | "unreadable" | "cycle" | "depth-limit";
+  code: "external-unapproved" | "missing" | "unreadable" | "cycle" | "depth-limit";
   message: string;
   sourcePath: string;
   raw: string;
@@ -51,6 +52,37 @@ export interface MemoryImportResolution {
   expanded: string;
   imports: MemoryImportRecord[];
   diagnostics: MemoryImportDiagnostic[];
+}
+export type EffectiveMemoryKind =
+  | "managed-file" | "managed-inline" | "user-rule" | "user" | "ancestor"
+  | "project-config" | "project-rule" | "auto-memory";
+export interface EffectiveMemoryBlock {
+  id: string;
+  kind: EffectiveMemoryKind;
+  label: string;
+  path?: string;
+  content: string;
+  bytes: number;
+  estimatedTokens: number;
+  conditionalPaths: string[];
+  imports: MemoryImportRecord[];
+  diagnostics: MemoryImportDiagnostic[];
+  truncated: boolean;
+}
+export interface EffectiveMemoryPreview {
+  directory?: string;
+  projectRoot?: string;
+  startup: EffectiveMemoryBlock[];
+  onDemand: EffectiveMemoryBlock[];
+  excluded: Array<{ path: string; pattern: string }>;
+  approval: {
+    state: "not-applicable" | "not-required" | "approved" | "pending" | "declined" | "unknown";
+    approved?: boolean;
+    warningShown?: boolean;
+    source: string;
+  };
+  totals: { blocks: number; bytes: number; estimatedTokens: number };
+  assumptions: string[];
 }
 export type MemoryMutationOperation =
   | { action: "create"; scope: EditableSettingsScope; kind: "claude" | "claude-config" | "local" | "rule"; relativePath?: string; content: string }
@@ -72,6 +104,19 @@ export async function fetchMemoryContent(id: string, view: "user" | "project", p
     content: string;
     resolution?: MemoryImportResolution;
   };
+}
+export async function fetchEffectiveMemory(
+  view: "user" | "project",
+  projectDir?: string,
+  directory?: string,
+) {
+  const query = new URLSearchParams({ view });
+  if (projectDir) query.set("projectDir", projectDir);
+  if (directory?.trim()) query.set("directory", directory.trim());
+  const response = await fetch(`/api/memory/effective?${query}`);
+  const body = await response.json().catch(() => undefined) as EffectiveMemoryPreview | { error?: string } | undefined;
+  if (!response.ok) throw new Error(body && "error" in body && body.error ? body.error : "Could not assemble effective memory.");
+  return body as EffectiveMemoryPreview;
 }
 export function previewMemoryOperation(operation: MemoryMutationOperation, view: "user" | "project", projectDir?: string) {
   return previewSettingsOperation<MemoryMutationOperation>(`/api/memory/operations/preview?view=${view}`, operation, projectDir);

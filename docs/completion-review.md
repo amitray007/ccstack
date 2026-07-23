@@ -33,7 +33,7 @@ edit.
 | Channels | Inventory, MCP binding/policy diagnostics, enablement, reviewed authoring/editing | Lifecycle after authoring is managed through Plugins |
 | Hooks | Effective inventory plus reviewed settings-hook add/edit/remove and whole-scope disable | Plugin hooks remain plugin-owned and require reload |
 | Permissions | Rule, mode, and trust inventory with reviewed scoped changes | A focused implicit Bash-read band and fuller policy locks remain possible refinements |
-| Memory | Human-authored instruction CRUD, source/resolved recursive-import preview, rendered Markdown, auto-memory and read-only per-agent memory inventory | External-import approval state and a fully assembled directory-specific effective-memory preview remain |
+| Memory | Human-authored instruction CRUD, per-file source/resolved imports, rendered Markdown, auto/agent memory inventory, and directory-specific effective assembly with read-only import approval state | Import approval remains deliberately read-only because it lives in `~/.claude.json` |
 | Model | Effective configured values, provenance, and reviewed scoped changes | Running-session model cannot be inferred from settings alone |
 | Output styles | Scoped inventory, rendered Markdown, and reviewed CRUD | Plugin-owned files remain immutable |
 | Statusline | Main/subagent configuration inventory and reviewed scoped changes | ccstack does not execute untrusted statusline commands as a preview |
@@ -44,11 +44,9 @@ edit.
 
 ## Important follow-up work
 
-These are the meaningful gaps discovered by the completion audit, in priority order:
+One completion gap remains:
 
-1. **Finish effective memory assembly.** Recursive `@import` source/resolved viewing now ships.
-   External-import approval state and ordered directory-specific assembly remain.
-2. **Run the final responsive regression pass.** Every screen now loads as a separate production
+1. **Run the final responsive regression pass.** Every screen now loads as a separate production
    chunk and the shell uses one scoped count summary; the remaining work is visual regression
    across the complete surface set.
 
@@ -72,7 +70,7 @@ section in each `docs/knowledge/` page, and the current source tree are authorit
 
 ## Validation at audit time
 
-- 516 tests passed across 67 files.
+- 523 tests passed across 68 files.
 - TypeScript typechecking and ESLint passed.
 - The production web/server build passed.
 - All 69 Markdown files passed the local-link check.
@@ -81,3 +79,5 @@ section in each `docs/knowledge/` page, and the current source tree are authorit
 - Live Global preview and disposable-project apply verified the guided sandbox flow, Project/Local
   source switching, resolved paths, exact JSON view, common credential declarations, and the
   unsandboxed-retry permission checkpoint. No Global change was applied.
+- Live Global and disposable-project inspection verified effective-memory assembly, nested-directory
+  selection, ordered provenance, conditional-rule separation, and read-only approval reporting.

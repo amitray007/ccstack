@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createApp } from "./index";
@@ -120,5 +120,31 @@ describe("Agent memory HTTP surface", () => {
       status: "expanded",
     });
     expect(readFileSync(sourcePath, "utf8")).toBe(before);
+  });
+
+  test("returns a directory-specific effective stack without exposing mutable approval storage", async () => {
+    const nestedDir = join(projectDir, "src", "feature");
+    mkdirSync(nestedDir, { recursive: true });
+    writeFileSync(join(projectDir, "CLAUDE.md"), "# Root instructions\n");
+    cpSync(join(projectDir, "CLAUDE.md"), join(projectDir, "shared-memory.md"));
+    writeFileSync(join(projectDir, "CLAUDE.md"), "# Root instructions\n@shared-memory.md\n");
+    cpSync(join(projectDir, "CLAUDE.md"), join(projectDir, "src", "CLAUDE.md"));
+    cpSync(join(projectDir, "CLAUDE.md"), join(nestedDir, "CLAUDE.local.md"));
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const query = new URLSearchParams({
+      view: "project",
+      projectDir,
+      directory: "src/feature",
+    });
+    const response = await app.request(`/api/memory/effective?${query}`);
+    expect(response.status).toBe(200);
+    const body = await response.json() as {
+      directory: string;
+      startup: Array<{ path?: string; content: string }>;
+      approval: { source: string };
+    };
+    expect(body.directory).toBe(realpathSync(nestedDir));
+    expect(body.startup.some((block) => block.path === join(realpathSync(projectDir), "CLAUDE.md"))).toBe(true);
+    expect(body.approval.source).toBe("~/.claude.json (read-only)");
   });
 });

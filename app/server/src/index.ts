@@ -158,6 +158,7 @@ import {
   planMemoryMutation,
   readMemoryContent,
 } from "./core/memory";
+import { buildEffectiveMemory } from "./core/effective-memory";
 import {
   listAgentMemory,
   readAgentMemoryContent,
@@ -877,6 +878,27 @@ export function createApp(opts: ServerOptions) {
     }
     const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
     return c.json(listMemory({ userDir: configRoot.path, projectDir, view, settingsSources }));
+  });
+
+  app.get("/api/memory/effective", (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const view = c.req.query("view") || undefined;
+    if (view === "project" && !projectDir) {
+      return c.json({ error: 'view "project" requires ?projectDir=' }, 400);
+    }
+    try {
+      const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+      return c.json(buildEffectiveMemory({
+        userDir: configRoot.path,
+        projectDir,
+        directory: c.req.query("directory") || undefined,
+        settingsSources,
+      }));
+    } catch (error) {
+      return c.json({
+        error: error instanceof Error ? error.message : "Could not assemble effective memory.",
+      }, 400);
+    }
   });
 
   app.get("/api/memory/:id/content", (c) => {

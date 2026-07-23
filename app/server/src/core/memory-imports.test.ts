@@ -85,6 +85,28 @@ describe("resolveMemoryImports", () => {
     })]);
   });
 
+  test("records but does not read an external import before project approval", () => {
+    const root = fixtureRoot();
+    const projectRoot = join(root, "project");
+    write(join(projectRoot, "CLAUDE.md"), "@../private.md");
+    write(join(root, "private.md"), "must stay gated");
+
+    const result = resolveMemoryImports({
+      path: join(projectRoot, "CLAUDE.md"),
+      homeDir: join(root, "home"),
+      projectRoot,
+      externalImportsApproved: false,
+    });
+
+    expect(result.expanded).toBe("@../private.md");
+    expect(result.imports).toEqual([expect.objectContaining({
+      targetPath: join(root, "private.md"),
+      status: "external-unapproved",
+      external: true,
+    })]);
+    expect(result.diagnostics[0]?.code).toBe("external-unapproved");
+  });
+
   test("uses the injected home directory for tilde imports", () => {
     const root = fixtureRoot();
     const homeDir = join(root, "synthetic-home");

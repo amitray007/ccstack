@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, BookOpen, Eye, FileText, Pencil, Plus, ToggleLeft, ToggleRight, Trash2, WrapText, X } from "lucide-react";
+import { AlertTriangle, BookOpen, Eye, FileText, Layers3, Pencil, Plus, ToggleLeft, ToggleRight, Trash2, WrapText, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { scopeProjectDir, useAppScope } from "../../contexts/ScopeContext";
 import { useAgentMemory } from "../../hooks/useAgentMemory";
@@ -19,6 +19,7 @@ import { CodeEditor } from "../skills/CodeEditor";
 import { MarkdownPreview } from "../skills/MarkdownPreview";
 import { PanelSash } from "../skills/PanelSash";
 import { AgentMemoryPanel, AgentMemorySection } from "./AgentMemorySection";
+import { EffectiveMemoryModal } from "./EffectiveMemoryModal";
 import { MemoryEditorModal } from "./MemoryEditorModal";
 
 export function MemoryScreen({ onSelectionChange, panelCollapsed = false, onNavigate }: {
@@ -33,6 +34,7 @@ export function MemoryScreen({ onSelectionChange, panelCollapsed = false, onNavi
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedAgentMemoryId, setSelectedAgentMemoryId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [effectiveOpen, setEffectiveOpen] = useState(false);
   const [preview, setPreview] = useState<SettingsMutationPreview<MemoryMutationOperation> | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -98,6 +100,15 @@ export function MemoryScreen({ onSelectionChange, panelCollapsed = false, onNavi
         </div>
       </div>
       <p className="mb-4 mt-0.5 text-xs text-text-faint">Instruction Markdown loads in new sessions; scoped and nested files load when Claude reads matching paths. Auto memory is runtime-owned.</p>
+      <button type="button" onClick={() => setEffectiveOpen(true)}
+        className="mb-4 flex w-full items-center gap-3 rounded-panel border border-border-subtle bg-bg-raised px-3 py-2.5 text-left hover:bg-bg-hover">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-bg-active text-text-muted"><Layers3 size={15} /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-xs font-medium text-text">Effective memory</span>
+          <span className="mt-0.5 block truncate text-[11px] text-text-faint">Preview the ordered context, import approvals, exclusions, and conditional rules for a directory.</span>
+        </span>
+        <span className="shrink-0 text-[11px] text-text-faint">View stack</span>
+      </button>
       <div className="mb-4 flex items-center justify-between gap-3 rounded-panel border border-border-subtle bg-bg-raised px-3 py-2.5">
         <div className="min-w-0"><div className="text-xs font-medium text-text">Auto memory {memory.data?.autoMemoryEnabled ? "enabled" : "disabled"}</div>
           <div className="mt-0.5 text-[11px] text-text-faint">Configured by {memory.data?.autoMemorySource ?? "Claude default"} · applies to new sessions.</div></div>
@@ -135,6 +146,7 @@ export function MemoryScreen({ onSelectionChange, panelCollapsed = false, onNavi
       ? <AgentMemoryPanel record={selectedAgentMemory} onClose={() => setSelectedAgentMemoryId(null)} />
       : null}
     <MemoryEditorModal open={createOpen} onClose={() => setCreateOpen(false)} />
+    <EffectiveMemoryModal open={effectiveOpen} onClose={() => setEffectiveOpen(false)} />
     {preview ? <div className="fixed inset-0 z-[var(--z-dialog)] flex items-center justify-center bg-black/40 p-4"><div role="dialog" aria-modal="true"
       className="flex max-h-[min(800px,calc(100vh-32px))] w-[min(760px,calc(100vw-32px))] min-h-0 flex-col overflow-hidden rounded-modal border border-border bg-bg-raised shadow-[var(--shadow-high)]">
       <SettingsReview preview={preview} busy={busy} error={error} onBack={() => { setPreview(null); setError(null); }} onApply={() => void applyPreview()} />

@@ -13,6 +13,7 @@ export const MEMORY_IMPORT_MAX_DEPTH = 4;
 
 export type MemoryImportStatus =
   | "expanded"
+  | "external-unapproved"
   | "missing"
   | "unreadable"
   | "cycle"
@@ -27,6 +28,7 @@ export interface MemoryImportRecord {
   targetPath: string;
   depth: number;
   status: MemoryImportStatus;
+  external?: boolean;
 }
 
 export interface MemoryImportDiagnostic {
@@ -55,6 +57,10 @@ export interface ResolveMemoryImportsInput {
   homeDir: string;
   /** Defaults to Claude Code's documented four-hop limit. */
   maxDepth?: number;
+  /** Project boundary used to identify imports that need Claude's one-time approval. */
+  projectRoot?: string;
+  /** When false, external imports are recorded but deliberately not read or expanded. */
+  externalImportsApproved?: boolean;
 }
 
 interface ImportToken {
@@ -67,9 +73,9 @@ interface ImportToken {
 /**
  * Expands Markdown `@path` imports depth-first.
  *
- * Failed imports remain unchanged in the returned content. This resolver does
- * not apply Claude's external-import approval gate; callers can layer that
- * project policy over the returned provenance.
+ * Failed imports remain unchanged in the returned content. Callers may provide
+ * a project boundary and Claude's read-only approval state to keep unapproved
+ * external imports visible without reading or expanding them.
  */
 export function resolveMemoryImports(
   input: ResolveMemoryImportsInput,
@@ -108,6 +114,8 @@ export function resolveMemoryImports(
     activeRealPaths,
     imports,
     diagnostics,
+    input.projectRoot,
+    input.externalImportsApproved,
   );
   return { source: rootRead.content, expanded, imports, diagnostics };
 }
@@ -121,6 +129,8 @@ function expandContent(
   activeRealPaths: Set<string>,
   imports: MemoryImportRecord[],
   diagnostics: MemoryImportDiagnostic[],
+  projectRoot?: string,
+  externalImportsApproved?: boolean,
 ): string {
   const tokens = findImportTokens(content);
   if (tokens.length === 0) return content;
@@ -141,7 +151,20 @@ function expandContent(
       requestedPath: token.requestedPath,
       targetPath: resolvedPath,
       depth: importedDepth,
+      ...(isExternalImport(resolvedPath, projectRoot) ? { external: true } : {}),
     };
+
+    if (baseRecord.external && externalImportsApproved === false) {
+      imports.push({ ...baseRecord, status: "external-unapproved" });
+      diagnostics.push({
+        ...baseRecord,
+        code: "external-unapproved",
+        message: `External import is not loaded because this project has not approved it: ${token.token}`,
+      });
+      expanded += token.token;
+      cursor = token.end;
+      continue;
+    }
 
     if (importedDepth > maxDepth) {
       const record: MemoryImportRecord = {
@@ -206,6 +229,8 @@ function expandContent(
         activeRealPaths,
         imports,
         diagnostics,
+        projectRoot,
+        externalImportsApproved,
       );
     } finally {
       activeRealPaths.delete(read.realPath);
@@ -213,6 +238,13 @@ function expandContent(
     cursor = token.end;
   }
   return expanded + content.slice(cursor);
+}
+
+function isExternalImport(targetPath: string, projectRoot?: string) {
+  if (!projectRoot) return false;
+  const root = resolve(projectRoot);
+  const target = resolve(targetPath);
+  return target !== root && !target.startsWith(`${root}/`);
 }
 
 function resolveImportPath(

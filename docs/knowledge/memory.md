@@ -160,21 +160,21 @@ memory separately, so it cannot enter an editable operation by accident. Mutatio
 preview/apply routes create, edit, remove, or exclude human-authored instruction files and change
 auto-memory enablement. Runtime-owned auto memory has no content write route.
 
-### The complete effective stack for a directory `D` — remaining assembly work
+### The complete effective stack for a directory `D`
 
-The current screen inventories global/project instructions, recursive rules, nested instructions,
-and auto memory. A future directory-specific effective preview still needs to:
+The Memory screen inventories global/project instructions, recursive rules, nested instructions,
+and auto memory. Its directory-specific effective preview:
 
 1. Resolve the git root of `D` (needed for the repo-keyed auto-memory directory).
 2. Collect in order: managed → `~/.claude/rules/**` → `~/.claude/CLAUDE.md` → for each ancestor from
-   root down to `D`: `CLAUDE.md` then `CLAUDE.local.md` → `D/.claude/CLAUDE.md` →
-   `D/.claude/rules/**` → auto-memory `MEMORY.md`.
+   root down to `D`: `CLAUDE.md` then `CLAUDE.local.md` → the selected Git root's
+   `.claude/CLAUDE.md` and `.claude/rules/**` → auto-memory `MEMORY.md`.
 3. Partition rules into unconditional (no `paths`) and on-demand (`paths` present) — render the
    on-demand group separately; it is **not** part of startup context.
 4. Use the shipped depth-first `@import` resolver (max 4 hops, skipping code spans/blocks, with
    realpath cycle detection). If external imports exist and `…Approved` is false, mark them
-   **not loaded** and explain why; the current per-file preview deliberately does not claim this
-   approval-aware effective state.
+   **not loaded** and explains why. The per-file preview remains source-oriented; this assembled
+   view is approval-aware.
 5. Apply `claudeMdExcludes` (merged across all layers) against absolute paths.
 6. Strip block-level HTML comments for the *preview*; keep them in the *editor*.
 7. Truncate `MEMORY.md` at 200 lines / 25KB (measured after stripping frontmatter + block comments)
@@ -232,16 +232,22 @@ Human-authored files with `@import` references expose separate **Source** and **
 Resolution is depth-first with a four-hop limit, resolves relative paths at every containing file,
 supports injected-home and absolute paths, preserves unresolved tokens, skips code fences/inline
 code, and reports missing, unreadable, cyclic, and depth-limited imports. The editor always uses
-the original source bytes. The resolved view is labeled a preview because ccstack does not write
-or currently apply the external-import approval flags stored in `~/.claude.json`.
+the original source bytes. The Effective memory view separately applies the project's
+external-import approval flags from `~/.claude.json` without exposing unrelated runtime state and
+without ever writing that file.
 
 The same screen now inventories Global user memory, Project shared memory, and Project Local
 per-agent memory through a separate read-only API. It shows configured-empty, orphan, ambiguous,
 and scope-mismatch states; bounds file previews at 512 KB; skips symlinks; and renders Markdown
 without active links or image loading.
 
-Still pending: external-import approval state, managed inline instructions, and a single assembled
-effective-memory preview for a selected directory.
+The Effective memory dialog collects managed file/inline memory, Global rules and CLAUDE.md,
+root-to-directory CLAUDE files, project config/rules, and auto-memory in documented order. It
+separates conditional rules, applies merged exclusions, strips frontmatter and block comments,
+expands approved imports, leaves unapproved external imports visibly blocked, and enforces the
+200-line / 25 KB auto-memory startup cut. Managed behavior and the ordering of both root
+CLAUDE.md variants remain explicitly labeled documentation-derived where this machine cannot
+verify them.
 
 ## Source
 
