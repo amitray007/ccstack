@@ -137,6 +137,18 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Buttons should always read as pressable and never turn a slightly imprecise click into a text
+ * selection. Keep the disabled cursor explicit so unavailable actions remain honest. */
+button {
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
 /* Editor syntax hierarchy. These classes intentionally stay inside the product's neutral
  * palette: meaning comes from contrast, weight, and decoration, while status hues remain
  * reserved for status. None of these rules changes glyph size or spacing, which keeps the
