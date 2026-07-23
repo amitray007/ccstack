@@ -26,6 +26,15 @@ import {
   validateCommandName,
 } from "./core/command-crud";
 import { listAgents, type AgentListItem } from "./core/agents";
+import {
+  agentFileExists,
+  applyAgentDiff,
+  computeCreateAgentDiff,
+  computeDeleteAgentDiff,
+  isPathInsideAgentsDir,
+  validateAgentContent,
+  validateAgentName,
+} from "./core/agent-crud";
 import { listWorkflows, type WorkflowListItem } from "./core/workflows";
 import {
   applyWorkflowDiff,
@@ -2577,6 +2586,12 @@ export function createApp(opts: ServerOptions) {
     return realpathOrSelf(join(projectDir, ".claude", "commands"));
   }
 
+  function resolveAgentsDirForScope(scope: "user" | "project", projectDir: string | undefined): string | undefined {
+    if (scope === "user") return realpathOrSelf(join(configRoot.path, "agents"));
+    if (!projectDir) return undefined;
+    return realpathOrSelf(join(projectDir, ".claude", "agents"));
+  }
+
   function resolveWorkflowsDirForScope(scope: "user" | "project", projectDir: string | undefined): string | undefined {
     if (scope === "user") return realpathOrSelf(join(configRoot.path, "workflows"));
     if (!projectDir) return undefined;
@@ -2659,6 +2674,18 @@ export function createApp(opts: ServerOptions) {
         : undefined;
     if (!agentsDir) return { error: { message: "could not resolve scope for this agent", status: 400 } };
     return { item: match, agentsDir };
+  }
+
+  function agentNameCollision(
+    agents: AgentListItem[],
+    sourceKind: "personal" | "project",
+    name: string,
+    exceptPath?: string,
+  ): boolean {
+    return agents.some((agent) =>
+      agent.source.kind === sourceKind
+      && agent.invocationName === name
+      && agent.surface.path !== exceptPath);
   }
 
   function findWorkflowOrError(
@@ -2811,6 +2838,87 @@ export function createApp(opts: ServerOptions) {
     return c.json({ result: applyContentEditDiff(body.diff) });
   });
 
+  app.post("/api/agents/create/diff", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const scope = c.req.query("scope") === "project" ? "project" : "user";
+    const agentsDir = resolveAgentsDirForScope(scope, projectDir);
+    if (!agentsDir) return c.json({ error: `scope "${scope}" requires ?projectDir=` }, 400);
+
+    const body = (await c.req.json().catch(() => ({}))) as { name?: string; description?: string };
+    const name = body.name ?? "";
+    const description = body.description?.trim() ?? "";
+    const nameValidation = validateAgentName(name);
+    if (!nameValidation.ok) return c.json({ error: nameValidation.reason }, 400);
+    if (!description) return c.json({ error: "Description is required." }, 400);
+    if (agentFileExists(agentsDir, name)) {
+      return c.json({ error: `An agent file named '${name}.md' already exists in this scope.` }, 409);
+    }
+
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
+    const agents = listAgents({ userDir: configRoot.path, projectDir, installedPlugins, settingsSources });
+    if (agentNameCollision(agents, scope === "user" ? "personal" : "project", name)) {
+      return c.json({ error: `An agent named '${name}' already exists in this scope.` }, 409);
+    }
+
+    const diff = computeCreateAgentDiff({ agentsDir, name, description });
+    const operation = { action: "create" as const, scope, name, description };
+    return c.json({
+      operation,
+      filePath: diff.files[0]?.path ?? agentsDir,
+      diff,
+      fingerprint: JSON.stringify([operation, diff]),
+    });
+  });
+
+  app.post("/api/agents/create/apply", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const body = (await c.req.json().catch(() => ({}))) as {
+      operation?: { action?: string; scope?: string; name?: string; description?: string };
+      diff?: Diff;
+    };
+    const operation = body.operation;
+    if (operation?.action !== "create" || (operation.scope !== "user" && operation.scope !== "project")) {
+      return c.json({ error: "A reviewed agent create operation is required." }, 400);
+    }
+    const name = operation.name ?? "";
+    const description = operation.description?.trim() ?? "";
+    const nameValidation = validateAgentName(name);
+    if (!nameValidation.ok) return c.json({ error: nameValidation.reason }, 400);
+    if (!description) return c.json({ error: "Description is required." }, 400);
+    const agentsDir = resolveAgentsDirForScope(operation.scope, projectDir);
+    if (!agentsDir) return c.json({ error: `scope "${operation.scope}" requires ?projectDir=` }, 400);
+    if (!body.diff || body.diff.files.length !== 1) return c.json({ error: "missing reviewed diff" }, 400);
+    const expectedPath = join(agentsDir, `${name}.md`);
+    const file = body.diff.files[0];
+    if (!file || file.path !== expectedPath || file.before !== undefined || typeof file.after !== "string") {
+      return c.json({ error: "diff does not match the reviewed agent creation" }, 400);
+    }
+    let parsed;
+    try {
+      parsed = validateAgentContent(file.after);
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Invalid agent document." }, 400);
+    }
+    if (parsed.name !== name || parsed.description?.trim() !== description) {
+      return c.json({ error: "Agent frontmatter no longer matches the reviewed name and description." }, 400);
+    }
+    if (!isPathInsideAgentsDir(expectedPath, agentsDir)) {
+      return c.json({ error: "target path is outside the selected agents directory" }, 400);
+    }
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
+    const agents = listAgents({ userDir: configRoot.path, projectDir, installedPlugins, settingsSources });
+    if (agentNameCollision(agents, operation.scope === "user" ? "personal" : "project", name)) {
+      return c.json({ error: `An agent named '${name}' already exists in this scope.` }, 409);
+    }
+    const result = applyAgentDiff(body.diff);
+    if (result.status === "conflict") {
+      return c.json({ error: "The agent file changed after review. Review the creation again." }, 409);
+    }
+    return c.json({ result });
+  });
+
   app.post("/api/agents/:id/content/diff", async (c) => {
     const id = c.req.param("id");
     const projectDir = c.req.query("projectDir") || undefined;
@@ -2846,6 +2954,49 @@ export function createApp(opts: ServerOptions) {
       return c.json({ error: "target path is outside the allowed agents directory" }, 400);
     }
     return c.json({ result: applyContentEditDiff(body.diff) });
+  });
+
+  app.post("/api/agents/:id/delete/diff", (c) => {
+    const id = c.req.param("id");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const resolved = findAgentOrError(id, projectDir);
+    if ("error" in resolved) return c.json({ error: resolved.error.message }, resolved.error.status);
+    if (resolved.item.surface.isSymlink) {
+      return c.json({ error: "Symlinked agents are view-only so ccstack does not remove the link target." }, 400);
+    }
+    if (!isPathInsideAgentsDir(resolved.item.surface.realPath, resolved.agentsDir)) {
+      return c.json({ error: "target path is outside the selected agents directory" }, 400);
+    }
+    return c.json({ diff: computeDeleteAgentDiff({
+      agentsDir: resolved.agentsDir,
+      agentPath: resolved.item.surface.realPath,
+      invocationName: resolved.item.invocationName,
+    }) });
+  });
+
+  app.post("/api/agents/:id/delete/apply", async (c) => {
+    const id = c.req.param("id");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const resolved = findAgentOrError(id, projectDir);
+    if ("error" in resolved) return c.json({ error: resolved.error.message }, resolved.error.status);
+    if (resolved.item.surface.isSymlink) {
+      return c.json({ error: "Symlinked agents are view-only." }, 400);
+    }
+    const body = (await c.req.json().catch(() => ({}))) as { diff?: Diff };
+    if (!body.diff || body.diff.files.length !== 1) return c.json({ error: "missing reviewed diff" }, 400);
+    const file = body.diff.files[0];
+    const expectedPath = resolved.item.surface.realPath;
+    if (!file || file.path !== expectedPath || file.after !== undefined) {
+      return c.json({ error: "diff targets an unexpected agent path" }, 400);
+    }
+    if (!isPathInsideAgentsDir(expectedPath, resolved.agentsDir)) {
+      return c.json({ error: "target path is outside the selected agents directory" }, 400);
+    }
+    const result = applyAgentDiff(body.diff);
+    if (result.status === "conflict") {
+      return c.json({ error: "The agent file changed after review. Review the deletion again." }, 409);
+    }
+    return c.json({ result });
   });
 
   app.post("/api/workflows/create/diff", async (c) => {

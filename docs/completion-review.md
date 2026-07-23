@@ -25,7 +25,7 @@ edit.
 | Skills | Full inventory, per-item and source state, create/edit/rename/delete, Markdown view | Plugin cache is immutable; managed-copy editing remains future work |
 | Plugins | Scoped enablement, dependency closure, install/update/uninstall, ownership summary | Component counts do not yet drill through to owning pages |
 | Commands | Full inventory, per-item and source state, create/edit/delete, Markdown view | Plugin commands follow whole-plugin state and are read-only |
-| Agents | Inventory, collision diagnostics, state controls, editing | Create and delete are not implemented; plugin agents follow whole-plugin state |
+| Agents | Inventory, collision diagnostics, state controls, reviewed create/edit/delete | Rename needs reference analysis; plugin agents follow whole-plugin state |
 | Workflows | Recursive inventory, metadata parsing, JavaScript highlighting, reviewed create/edit/delete | Plugin, nested, near-miss, symlink, and runtime sources remain read-only; changes need a new session |
 | MCP | Global/project inventory and reviewed add/edit/remove/state management | Connection checks are never started automatically; changes require a new session |
 | LSP | Inventory, health diagnostics, plugin enablement, reviewed custom-plugin authoring | Lifecycle after authoring is managed through Plugins |
@@ -46,8 +46,7 @@ edit.
 
 These are the meaningful gaps discovered by the completion audit, in priority order:
 
-1. **Finish the remaining file-backed management gaps.** Add agent create/delete and a read-only
-   agent-memory viewer.
+1. **Finish the remaining runtime-owned inventory gap.** Add a read-only agent-memory viewer.
 2. **Complete plugin ownership navigation.** Expand plugin component counts, route each component
    to its owning surface, then add reviewed ccstack-owned copies for plugin skills and commands.
    The prerequisites recorded in FS-12 and FS-13 now exist.

@@ -10,6 +10,7 @@ import { CompactNav } from "../Nav";
 import { ScopeSelector } from "../ScopeSelector";
 import type { UndoToastState } from "../skills/UndoToast";
 import { AgentDetailPanel } from "./AgentDetailPanel";
+import { NewAgentModal } from "./NewAgentModal";
 import { AgentRow } from "./AgentRow";
 import { AgentSectionHeader } from "./AgentSectionHeader";
 
@@ -38,6 +39,7 @@ export function AgentsScreen({ onSelectionChange, onToastRequest, panelCollapsed
   const [query, setQuery] = useState("");
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [focusedPath, setFocusedPath] = useState<string | null>(null);
+  const [newAgentOpen, setNewAgentOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const dirtyRef = useRef(false);
@@ -93,14 +95,19 @@ export function AgentsScreen({ onSelectionChange, onToastRequest, panelCollapsed
         <div className="skills-header-actions flex min-w-0 shrink-0 items-center gap-3"><div className="min-[1100px]:hidden"><ScopeSelector compact /></div>
           <div className="skills-search touch-control flex h-8 w-[260px] min-w-0 items-center gap-2 rounded-control border border-border bg-bg-raised px-2.5 text-text-faint">
             <input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search agents…"
+              onKeyDown={(event) => { if (event.key === "Escape") event.currentTarget.blur(); }}
               className="w-full bg-transparent text-ui text-text placeholder:text-text-faint focus:outline-none" />
             <kbd className="ml-auto rounded border border-border border-b-2 bg-bg-raised px-1.5 font-mono text-[11px] text-text-muted">/</kbd>
           </div>
+          <button type="button" onClick={() => setNewAgentOpen(true)}
+            className="touch-control flex h-8 shrink-0 items-center whitespace-nowrap rounded-control bg-primary px-3 text-ui font-medium text-primary-fg hover:opacity-90 active:scale-[0.97]">
+            New agent
+          </button>
         </div>
       </div>
       <p className="mb-4 mt-0.5 text-xs text-text-faint">Agent edits and delegation controls apply live. Duplicate names are ambiguous until renamed.</p>
       {agents.isLoading ? <Message>Loading agents…</Message> : agents.isError ? <Message danger>Could not load agents.</Message>
-        : filtered.length === 0 ? <Message>{query.trim() ? "No agents match your search." : "No agent files exist in this scope yet."}</Message>
+        : filtered.length === 0 ? query.trim() ? <Message>No agents match your search.</Message> : <EmptyAgents onCreate={() => setNewAgentOpen(true)} />
         : <div className="space-y-4" aria-label="Agent sources">{sections.map((section) => {
           const complete = completeSections.find((candidate) => candidate.key === section.key) ?? section;
           const allDisabled = complete.items.every((agent) => agent.disabled);
@@ -120,8 +127,17 @@ export function AgentsScreen({ onSelectionChange, onToastRequest, panelCollapsed
     </main>
     {selected && !panelCollapsed ? <AgentDetailPanel item={selected} onDirtyChange={(dirty) => { dirtyRef.current = dirty; }}
       onClose={() => { const path = selected.surface.path; select(null); requestAnimationFrame(() => rowRefs.current.get(path)?.focus()); }} /> : null}
+    <NewAgentModal open={newAgentOpen} onClose={() => setNewAgentOpen(false)} />
   </>;
 }
 function Message({ children, danger = false }: { children: ReactNode; danger?: boolean }) {
   return <div className={`rounded-panel border border-border-subtle bg-bg-raised p-8 text-center ${danger ? "text-danger" : "text-text-faint"}`}>{children}</div>;
+}
+function EmptyAgents({ onCreate }: { onCreate: () => void }) {
+  return <div className="flex flex-col items-center gap-3 rounded-panel border border-border-subtle bg-bg-raised px-8 py-12 text-center">
+    <p className="text-body text-text-muted">No agents in this scope.</p>
+    <p className="max-w-[480px] text-xs leading-5 text-text-faint">Create a Markdown agent definition with validated name and description frontmatter.</p>
+    <button type="button" onClick={onCreate}
+      className="touch-control mt-1 h-8 rounded-control bg-primary px-3 text-ui font-medium text-primary-fg hover:opacity-90 active:scale-[0.97]">New agent</button>
+  </div>;
 }

@@ -24,9 +24,9 @@
 The original "first build" prerequisites now exist. FS-1 and FS-2 are implementation-ready, and
 FS-12's destination-page trigger is met. FS-13 remains sequenced behind FS-12. The completion
 review also identified four concrete gaps that were not explicit in the original file. Workflow
-authoring (FS-14) was completed on 2026-07-23; the remaining additions are:
+authoring (FS-14) was completed on 2026-07-23 and agent create/delete (FS-15) on 2026-07-24; the
+remaining additions are:
 
-- FS-15: agent lifecycle;
 - FS-16: agent-memory viewing;
 - FS-17: a safety-specific sandbox editor.
 
@@ -113,15 +113,13 @@ produce a visible three-way decision (keep copy, accept upstream, or merge); rem
 restores the plugin version without uninstalling the plugin.
 
 ### FS-15 · Agent create and delete
-**Deferred because** the Agents page first prioritized collision-safe inventory, deny-state
-controls, and editing.
+**Completed 2026-07-24.** User/project agents now have reviewed create and delete flows. Creation
+validates required frontmatter, blocks duplicate invocation identities at preview and apply time,
+and derives a safe flat filename. Delete is limited server-side to a discovered non-plugin,
+non-symlink file within the active agents directory.
 
-Add create/delete (and rename only if references can be checked) for user/project agent files.
-Plugin agents remain whole-plugin owned.
-
-**Trigger:** parity with Skills and Commands.
-**Acceptance:** frontmatter is validated before apply; duplicate invocation names block creation;
-delete is reviewed and cannot target outside the selected agents directory.
+Rename remains deferred under FS-2 because agent names can be referenced by permission rules,
+hooks, CLI flags, and runtime memory directories. Plugin agents remain whole-plugin owned.
 
 ### FS-16 · Agent-memory viewer
 **Deferred because** it is Claude-owned runtime state and therefore required a no-write design.

@@ -694,6 +694,15 @@ button:disabled {
   .agent-grid {
     grid-template-columns: 44px minmax(0, 1fr) 44px 44px;
   }
+
+  /*
+   * At a narrow viewport the main container can still be a few pixels wider than the 640px
+   * container query. Hide Model here as well so the five Agent cells do not wrap into a
+   * four-column grid and strand the overflow action on a second row.
+   */
+  .agent-model-column {
+    display: none;
+  }
 }
 
 /*

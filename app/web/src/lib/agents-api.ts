@@ -32,6 +32,20 @@ export interface AgentListItem {
   duplicatePaths: string[];
 }
 
+export type AgentCreateScope = "user" | "project";
+export interface AgentCreateOperation {
+  action: "create";
+  scope: AgentCreateScope;
+  name: string;
+  description: string;
+}
+export interface AgentCreatePreview {
+  operation: AgentCreateOperation;
+  filePath: string;
+  diff: Diff;
+  fingerprint: string;
+}
+
 function withQuery(path: string, params: Record<string, string | undefined>) {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) if (value) query.set(key, value);
@@ -64,6 +78,43 @@ export async function applyAgentContent(path: string, diff: Diff, projectDir?: s
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ diff }),
   });
   if (!response.ok) throw new Error(await errorMessage(response, `Could not save agent (${response.status}).`));
+  return (await response.json() as { result: ApplyResult }).result;
+}
+export async function previewCreateAgent(
+  input: { name: string; description: string },
+  opts: { scope: AgentCreateScope; projectDir?: string },
+): Promise<AgentCreatePreview> {
+  const response = await fetch(withQuery("/api/agents/create/diff", opts), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) throw new Error(await errorMessage(response, `Could not prepare agent creation (${response.status}).`));
+  return await response.json() as AgentCreatePreview;
+}
+export async function applyCreateAgent(preview: AgentCreatePreview, projectDir?: string): Promise<ApplyResult> {
+  const response = await fetch(withQuery("/api/agents/create/apply", { projectDir }), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ operation: preview.operation, diff: preview.diff }),
+  });
+  if (!response.ok) throw new Error(await errorMessage(response, `Could not create agent (${response.status}).`));
+  return (await response.json() as { result: ApplyResult }).result;
+}
+export async function dryRunDeleteAgent(path: string, projectDir?: string): Promise<Diff> {
+  const response = await fetch(withQuery(`/api/agents/${encodeURIComponent(path)}/delete/diff`, { projectDir }), {
+    method: "POST",
+  });
+  if (!response.ok) throw new Error(await errorMessage(response, `Could not check agent deletion (${response.status}).`));
+  return (await response.json() as { diff: Diff }).diff;
+}
+export async function applyDeleteAgent(path: string, diff: Diff, projectDir?: string): Promise<ApplyResult> {
+  const response = await fetch(withQuery(`/api/agents/${encodeURIComponent(path)}/delete/apply`, { projectDir }), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ diff }),
+  });
+  if (!response.ok) throw new Error(await errorMessage(response, `Could not delete agent (${response.status}).`));
   return (await response.json() as { result: ApplyResult }).result;
 }
 async function dryRunState(url: string, enabled: boolean, opts: { scope: SkillOverrideScope; projectDir?: string }) {

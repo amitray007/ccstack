@@ -70,7 +70,7 @@ function listValue(value: unknown): string[] | undefined {
   if (Array.isArray(value)) return value.filter((item): item is string => typeof item === "string");
   return undefined;
 }
-function buildFrontmatter(raw: string, plugin: boolean): AgentFrontmatterView {
+export function parseAgentFrontmatter(raw: string, plugin = false): AgentFrontmatterView {
   const parsed = parseFrontmatter(raw);
   const fields = frontmatterToJS(parsed) ?? {};
   const name = typeof fields.name === "string" ? fields.name : undefined;
@@ -106,7 +106,7 @@ function surfaceFor(path: string, scope: ScopeName, identity: string): Surface<"
 }
 function buildItem(path: string, scope: ScopeName, source: AgentSource, pluginRoot?: string): AgentListItem {
   const raw = (() => { try { return readFileSync(path, "utf8"); } catch { return ""; } })();
-  const frontmatter = buildFrontmatter(raw, source.kind === "plugin");
+  const frontmatter = parseAgentFrontmatter(raw, source.kind === "plugin");
   const rawName = frontmatter.name ?? basename(path, extname(path));
   const invocationName = source.kind === "plugin"
     ? [source.pluginName, ...(pluginRoot ? relative(pluginRoot, dirname(path)).split(sep).filter(Boolean) : []), rawName].join(":")

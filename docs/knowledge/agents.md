@@ -180,8 +180,11 @@ lever for plugin agents, all-or-nothing) · move the file (destructive fallback)
 - **Reads:** recursive `**/*.md` discovery re-keys on frontmatter `name`, reports invalid files, and
   detects duplicate invocation names without guessing a winner. Effective tool widening remains
   future work.
-- **Writes:** content edits and deny-state changes use the reviewed diff/apply engine. Create,
-  rename, and delete are not yet exposed.
+- **Writes:** content edits, deny-state changes, creation, and deletion use the reviewed
+  diff/apply engine. Creation validates required frontmatter and blocks duplicate invocation
+  names at preview and apply time. Deletion is limited to discovered, non-plugin, non-symlink
+  files inside the active scope's agents directory. Rename remains deferred because identity
+  references need a cross-scope audit before changing.
 
 ## Honest constraints
 
@@ -229,13 +232,14 @@ lever for plugin agents, all-or-nothing) · move the file (destructive fallback)
 
 ## Build status
 
-**Built as a scoped inventory, state control, and editor.** `core/agents.ts`, `/api/agents`, and
+**Built as a scoped inventory, lifecycle control, state control, and editor.** `core/agents.ts`,
+`core/agent-crud.ts`, `/api/agents`, and
 the Agents screen discover personal, project, and plugin agents; parse frontmatter; group by
 source; and report invalid files and duplicate invocation names without guessing which file wins.
-Editable user/project agents support reviewed content changes and individual or source-level
-state changes. Plugin agents remain cache-owned and follow whole-plugin enablement.
+Editable user/project agents support reviewed creation, content changes, deletion, and individual
+or source-level state changes. Plugin agents remain cache-owned and follow whole-plugin enablement.
 
-Still pending: create/delete flows and the effective-tools/memory-widening preview.
+Still pending: rename with reference analysis and the effective-tools/memory-widening preview.
 
 ## Source
 
