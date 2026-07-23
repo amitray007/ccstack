@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, Pencil, Plus, ShieldCheck, Trash2, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, Pencil, Plus, ShieldCheck, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { scopeProjectDir, useAppScope } from "../../contexts/ScopeContext";
 import { usePermissions } from "../../hooks/usePermissions";
@@ -81,20 +81,23 @@ export function PermissionsScreen({ onSelectionChange, panelCollapsed = false, o
         </div>
       </div>
       <p className="mb-4 mt-0.5 text-xs text-text-faint">Rules merge across scopes and apply live. Resolution is always Deny → Ask → Allow → mode default.</p>
-      <div className="mb-4 grid grid-cols-[minmax(0,1fr)_220px] gap-3 max-[620px]:grid-cols-1">
-        <div className={`rounded-panel border px-3 py-2.5 ${permissions.data?.trusted === false ? "border-warn/30 bg-bg-raised" : "border-border-subtle bg-bg-raised"}`}>
-          <div className="flex items-center gap-2 text-xs font-medium text-text"><ShieldCheck size={14} /> Workspace trust
+      <div className="mb-4 grid grid-cols-[minmax(0,1fr)_240px] gap-3 max-[620px]:grid-cols-1">
+        <div className={`rounded-panel border px-3 py-3 ${permissions.data?.trusted === false ? "border-warn/30 bg-bg-raised" : "border-border-subtle bg-bg-raised"}`}>
+          <div className="flex items-center gap-2 text-xs font-medium leading-4 text-text"><ShieldCheck size={14} /> Workspace trust
             <span className={`ml-auto text-[11px] ${permissions.data?.trusted === false ? "text-warn" : "text-text-faint"}`}>
               {scope.kind === "user" ? "Not applicable" : permissions.data?.trusted === true ? "Accepted" : permissions.data?.trusted === false ? "Not accepted" : "Unknown"}
             </span></div>
-          <div className="mt-1 text-[11px] leading-4 text-text-faint">{scope.kind === "project" ? "Trust gates project Allow rules and additional directories; Ask and Deny still apply." : "Global rules apply to every project and are not workspace-trust gated."}</div>
+          <div className="mt-1.5 text-[11px] leading-[18px] text-text-faint">{scope.kind === "project" ? "Trust gates project Allow rules and additional directories; Ask and Deny still apply." : "Global rules apply to every project and are not workspace-trust gated."}</div>
         </div>
-        <label className="rounded-panel border border-border-subtle bg-bg-raised px-3 py-2.5">
-          <span className="block text-[11px] text-text-faint">Configured mode · {permissions.data?.modeSource ?? "default"}</span>
-          <select value={permissions.data?.mode ?? "default"} onChange={(event) => void prepare({ action: "set-mode", scope: modeScope, mode: event.target.value as PermissionMode })}
-            className="mt-1 h-7 w-full rounded-control border border-border bg-bg-app px-2 text-xs text-text focus:outline-none">
-            {MODES.filter((mode) => scope.kind === "user" || mode !== "auto").map((mode) => <option key={mode}>{mode}</option>)}
-          </select>
+        <label className="rounded-panel border border-border-subtle bg-bg-raised px-3 py-3">
+          <span className="mb-1.5 block text-[11px] leading-4 text-text-faint">Configured mode · {permissions.data?.modeSource ?? "default"}</span>
+          <span className="relative block">
+            <select value={permissions.data?.mode ?? "default"} onChange={(event) => void prepare({ action: "set-mode", scope: modeScope, mode: event.target.value as PermissionMode })}
+              className="touch-control h-9 w-full appearance-none rounded-control border border-border bg-bg-app pl-2.5 pr-9 text-xs text-text focus:border-border-strong focus:outline-none">
+              {MODES.filter((mode) => scope.kind === "user" || mode !== "auto").map((mode) => <option key={mode}>{mode}</option>)}
+            </select>
+            <ChevronDown aria-hidden="true" size={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-text-faint" />
+          </span>
         </label>
       </div>
       {permissions.data?.issues.map((issue) => <div key={issue} className="mb-3 flex items-start gap-2 rounded-panel border border-warn/30 px-3 py-2 text-xs leading-5 text-warn"><AlertTriangle size={14} className="mt-0.5 shrink-0" />{issue}</div>)}
