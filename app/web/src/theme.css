@@ -396,6 +396,10 @@ body {
   container-type: inline-size;
 }
 
+.lsp-main {
+  container-type: inline-size;
+}
+
 /* The full rail's primary context control should not collapse to its 20px line box. */
 .scope-trigger {
   height: 36px;
@@ -421,7 +425,15 @@ body {
   grid-template-columns: 44px 36px minmax(240px, 1fr) 84px 112px 112px 32px;
 }
 
+.lsp-grid {
+  grid-template-columns: 44px 36px minmax(220px, 1fr) 140px 110px 160px 32px;
+}
+
 .mcp-primary-column {
+  padding-inline-end: 20px;
+}
+
+.lsp-primary-column {
   padding-inline-end: 20px;
 }
 
@@ -533,6 +545,44 @@ body {
 
   .mcp-transport-column {
     display: none;
+  }
+}
+
+@container (max-width: 900px) {
+  .lsp-grid {
+    grid-template-columns: 44px 36px minmax(200px, 1fr) 140px 110px 32px;
+  }
+
+  .lsp-plugin-column {
+    display: none;
+  }
+}
+
+@container (max-width: 650px) {
+  .lsp-grid {
+    grid-template-columns: 44px 36px minmax(0, 1fr) 120px 32px;
+  }
+
+  .lsp-binary-column {
+    display: none;
+  }
+
+  .lsp-primary-column {
+    padding-inline-end: 12px;
+  }
+}
+
+@container (max-width: 460px) {
+  .lsp-grid {
+    grid-template-columns: 44px 36px minmax(0, 1fr) 32px;
+  }
+
+  .lsp-languages-column {
+    display: none;
+  }
+
+  .lsp-compact-meta {
+    display: block;
   }
 }
 

@@ -1,7 +1,7 @@
 # LSP servers
 
-> Language servers that feed Claude compiler diagnostics and navigation · **Read-only inventory**
-> (a plugin-only surface — nothing user-editable) · **new session**
+> Language servers that feed Claude compiler diagnostics and navigation · **Read-mostly inventory**
+> (definitions are plugin-owned; enablement controls the whole plugin) · **new session**
 
 ## What it is
 
@@ -118,21 +118,17 @@ commands resolve on `PATH` here (`/Users/maverick/.cargo/bin/rust-analyzer`,
 `SURFACE_TIER["lsp-config"] = "EditableConfig"`. Read that carefully alongside the reality: the
 *kind* is nominally EditableConfig (a `.lsp.json` a ccstack-authored plugin could write), but there
 is **no user-scope LSP config to edit** — the two live servers are marketplace-cached. So in
-practice this surface is a **read-only inventory**; the EditableConfig classification only ever
-bites inside a plugin ccstack itself owns. A proposed read model (not built — no `core/lsp.ts`):
+practice definitions are a **read-only inventory**; the only safe write is whole-plugin enablement
+through the existing scoped `enabledPlugins` flow. `app/server/src/core/lsp.ts` now returns:
 
-```ts
-interface LspServerView {
-  surface: Surface;                 // kind "lsp-config"
-  pluginId: string;                 // e.g. "rust-analyzer-lsp@claude-plugins-official"
-  serverName: string;               // "rust-analyzer"
-  command: string;                  // "rust-analyzer"
-  extensions: string[];             // [".rs"]
-  enabled: boolean;                 // from enabledPlugins (the ONLY lever)
-  binaryResolvesOnPath: boolean;    // drift check: enabled but command not on PATH ⇒ dead server
-  extensionConflicts: string[];     // extensions also claimed by another enabled plugin
-}
-```
+- one row per plugin installation and server definition, preserving User, Project, Local, and
+  Managed install scope;
+- the sanitized server schema (command, args, extension map, lifecycle flags, and only environment
+  key names — never values);
+- strict-schema diagnostics, case-collision diagnostics, cross-plugin extension conflicts, and
+  executable-on-`PATH` health;
+- definition origin and source path across marketplace entry, plugin manifest, or `.lsp.json`;
+- the read-only `lspRecommendation*` state, including the five-dismissal auto-disable latch.
 
 ### Settings keys — `lspRecommendation*` (read-only, in `~/.claude.json`)
 
@@ -151,12 +147,16 @@ not config: never write it**, and never present a zero-usage LSP plugin as a rem
 
 ### HTTP surface
 
-**None.** `index.ts` has no `/api/lsp` route; the model above is proposed, not built.
+`GET /api/lsp` returns the Global view (User and Managed plugin installs).
+`GET /api/lsp?view=project&projectDir=<canonical-root>` returns only Project and Local installs for
+that folder. A Project view without `projectDir` is rejected. Enablement reuses the reviewed
+`/api/plugins/:id/enablement/{diff,apply}` routes because Claude has no per-LSP-server toggle.
 
 ## How ccstack handles it
 
-- **Tier:** the type model marks `lsp-config` EditableConfig, but the surface is presented as a
-  **read-only inventory + drift detector** — there is nothing user-editable outside a plugin.
+- **Tier:** the type model marks `lsp-config` EditableConfig, but the definition surface is
+  presented as a **read-only inventory + drift detector** — there is nothing user-editable outside
+  a plugin.
 - **Effect timing:** **new session.** Servers are collected at plugin load; a `.lsp.json` edit has
   no watcher. A plugin update mid-session keeps the old `${CLAUDE_PLUGIN_ROOT}` until
   `/reload-plugins`. First touch of a matching file spawns the server lazily *within* the session.
@@ -164,13 +164,15 @@ not config: never write it**, and never present a zero-usage LSP plugin as a rem
   plugin** via `enabledPlugins` in a ccstack-owned settings file (see [plugins](plugins.md)).
 - **Reads:** walk plugin manifests **and** marketplace entries, resolve the 3-way union, and run the
   four drift checks (below).
-- **Writes:** none, except inside a ccstack-authored plugin. `lspRecommendation*` is **never**
-  written (it lives in `~/.claude.json`, D3).
+- **Writes:** whole-plugin enablement only, through scoped `enabledPlugins` dry-run/apply. Definition
+  files remain read-only unless a future ccstack-authored plugin workflow owns the source of truth.
+  `lspRecommendation*` is **never** written (it lives in `~/.claude.json`, D3).
 
 ## Honest constraints
 
-- **ccstack can LIST but there is nothing user-editable.** No per-server toggle, no user/project LSP
-  scope. Present it as inventory, not an editor — say so plainly.
+- **ccstack can list and toggle the providing plugin, but cannot toggle a server individually.**
+  Scope belongs to the plugin installation: Global shows User/Managed; Project shows only that
+  folder's Project/Local installs. Present definitions as inventory, not an editor — say so plainly.
 - **A `plugin.json`-only scanner finds 0 of 2 live servers.** Marketplace entries are mandatory
   reading. This is the most likely bug.
 - **Missing-binary drift is invisible from the CLI.** An enabled LSP plugin whose `command` does not
@@ -189,9 +191,11 @@ not config: never write it**, and never present a zero-usage LSP plugin as a rem
 
 ## Build status
 
-**Researched, not built.** Two LSP plugins are installed and enabled; no `core/lsp.ts`, no
-`/api/lsp` route, no LSP screen. The read-mostly inventory, the extension-conflict matrix, the
-missing-binary check, and the 5-strike-latch surfacing are all specified but unimplemented.
+**First management slice built.** `core/lsp.ts`, `GET /api/lsp`, and the LSP screen implement
+scope-separated inventory, safe whole-plugin toggles, source provenance, missing-binary checks,
+case-insensitive conflict detection, strict-schema findings, and the recommendation latch. The UI
+routes update/uninstall and broader component management to Plugins instead of editing derived
+plugin cache files.
 
 ## Source
 

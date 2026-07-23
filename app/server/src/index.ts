@@ -94,6 +94,7 @@ import {
   runClaudeMcpOperation,
   type McpCliOperationRunner,
 } from "./core/mcp-cli-operations";
+import { listLspServers } from "./core/lsp";
 
 export interface ServerOptions {
   port: number;
@@ -159,6 +160,17 @@ export function createApp(opts: ServerOptions) {
     return c.json({
       plugins: listPlugins({ userDir: configRoot.path, projectDir, settingsSources }),
     });
+  });
+
+  app.get("/api/lsp", (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const view = c.req.query("view") || undefined;
+    if (view === "project" && !projectDir) {
+      return c.json({ error: 'view "project" requires ?projectDir=' }, 400);
+    }
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const plugins = listPlugins({ userDir: configRoot.path, projectDir, settingsSources });
+    return c.json(listLspServers({ userDir: configRoot.path, projectDir, plugins }));
   });
 
   app.get("/api/plugin-catalog", (c) => {

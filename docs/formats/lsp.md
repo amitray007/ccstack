@@ -369,6 +369,10 @@ high-value reads:
 4. **The 5-strike latch** — surface `lspRecommendationIgnoredCount >= 5` as "LSP
    suggestions are off (auto-disabled)", since the user never chose it explicitly.
 
+Implemented in `app/server/src/core/lsp.ts` and `GET /api/lsp`. The UI separates User/Managed
+installs in Global scope from Project/Local installs in Project scope, and reuses the reviewed
+plugin-enable flow for the only supported write: enabling or disabling the whole providing plugin.
+
 ### Effect timing
 
 | Change | Takes effect |

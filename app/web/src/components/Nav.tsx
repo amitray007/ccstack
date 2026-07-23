@@ -185,7 +185,10 @@ function NavGroups({
           </div>
           <div className="flex flex-col gap-px">
             {group.items.map((item) => {
-              const implemented = item.label === "Skills" || item.label === "Plugins" || item.label === "Commands" || item.label === "Agents" || item.label === "Workflows" || item.label === "MCP";
+              const implemented = item.label === "Skills" || item.label === "Plugins" || item.label === "Commands" || item.label === "Agents" || item.label === "Workflows" || item.label === "MCP" || item.label === "LSP";
+              const visuallyEmpty = counts[item.label] !== undefined
+                ? counts[item.label] === 0
+                : item.empty === true;
               const className = [
                   "relative flex h-[30px] items-center gap-2 rounded-control px-2.5 text-ui",
                   // Active: bg-active + a 2px left bar, per `.navlist a.active` in the
@@ -195,7 +198,7 @@ function NavGroups({
                     ? "bg-bg-active font-medium text-text before:absolute before:left-0 before:top-[7px] before:bottom-[7px] before:w-0.5 before:rounded-sm before:bg-text before:content-['']"
                     : "text-text-muted",
                   item.locked ? "text-text-faint" : "",
-                  item.empty && item.label !== activeLabel ? "text-text-faint" : "",
+                  visuallyEmpty && item.label !== activeLabel ? "text-text-faint" : "",
                   implemented && item.label !== activeLabel ? "hover:bg-bg-hover hover:text-text" : "",
                 ]
                   .filter(Boolean)

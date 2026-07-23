@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Nav } from "./components/Nav";
 import { SkillsScreen } from "./components/skills/SkillsScreen";
 import { UndoToast, type UndoToastState } from "./components/skills/UndoToast";
@@ -14,8 +14,14 @@ import { WorkflowsScreen } from "./components/workflows/WorkflowsScreen";
 import { useWorkflows } from "./hooks/useWorkflows";
 import { McpScreen } from "./components/mcp/McpScreen";
 import { useMcp } from "./hooks/useMcp";
+import { useLsp } from "./hooks/useLsp";
 
-type ImplementedSurface = "Skills" | "Plugins" | "Commands" | "Agents" | "Workflows" | "MCP";
+type ImplementedSurface = "Skills" | "Plugins" | "Commands" | "Agents" | "Workflows" | "MCP" | "LSP";
+
+const LspScreen = lazy(async () => {
+  const module = await import("./components/lsp/LspScreen");
+  return { default: module.LspScreen };
+});
 
 /**
  * App frame — a full-viewport grid, matching docs/render-skills.html on wide screens:
@@ -52,6 +58,7 @@ export function App() {
   const { data: agents } = useAgents();
   const { data: workflows } = useWorkflows();
   const { data: mcp } = useMcp();
+  const { data: lsp } = useLsp();
   const navCounts: Record<string, number> = {
     ...(skills ? { Skills: skills.length } : {}),
     ...(plugins ? { Plugins: plugins.filter((item) => item.installed).length } : {}),
@@ -59,10 +66,11 @@ export function App() {
     ...(agents ? { Agents: agents.length } : {}),
     ...(workflows ? { Workflows: workflows.length } : {}),
     ...(mcp ? { MCP: mcp.servers.length } : {}),
+    ...(lsp ? { LSP: lsp.servers.length } : {}),
   };
 
   function navigate(label: string) {
-    if (label !== "Skills" && label !== "Plugins" && label !== "Commands" && label !== "Agents" && label !== "Workflows" && label !== "MCP") return;
+    if (label !== "Skills" && label !== "Plugins" && label !== "Commands" && label !== "Agents" && label !== "Workflows" && label !== "MCP" && label !== "LSP") return;
     setHasSelection(false);
     setPanelCollapsed(false);
     setToast(null);
@@ -118,9 +126,14 @@ export function App() {
       ) : activeSurface === "Workflows" ? (
         <WorkflowsScreen key={`workflows:${scopeKey}`} onSelectionChange={setHasSelection}
           panelCollapsed={panelCollapsed} onNavigate={navigate} />
-      ) : (
+      ) : activeSurface === "MCP" ? (
         <McpScreen key={`mcp:${scopeKey}`} onSelectionChange={setHasSelection}
           onToastRequest={setToast} panelCollapsed={panelCollapsed} onNavigate={navigate} />
+      ) : (
+        <Suspense fallback={<main className="col-start-2 row-start-1 px-8 py-6 text-xs text-text-faint max-[1100px]:col-start-1">Loading LSP configuration…</main>}>
+          <LspScreen key={`lsp:${scopeKey}`} onSelectionChange={setHasSelection}
+            onToastRequest={setToast} panelCollapsed={panelCollapsed} onNavigate={navigate} />
+        </Suspense>
       )}
 
       <div
@@ -131,7 +144,7 @@ export function App() {
           {scope.kind === "user" ? "Global scope" : `${scope.label} · Project scope`}
         </span>
         <div className="ml-auto flex gap-3.5">
-          {activeSurface === "Skills" || activeSurface === "Commands" || activeSurface === "Agents" || activeSurface === "Workflows" || activeSurface === "MCP" ? (
+          {activeSurface === "Skills" || activeSurface === "Commands" || activeSurface === "Agents" || activeSurface === "Workflows" || activeSurface === "MCP" || activeSurface === "LSP" ? (
             <span className="max-[700px]:hidden">
               <b className="font-mono text-[11px] font-normal text-text-muted">j/k</b> navigate
             </span>
