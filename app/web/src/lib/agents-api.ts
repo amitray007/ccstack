@@ -45,6 +45,18 @@ export interface AgentCreatePreview {
   diff: Diff;
   fingerprint: string;
 }
+export interface AgentRenameOperation {
+  action: "rename";
+  oldName: string;
+  newName: string;
+}
+export interface AgentRenamePreview {
+  operation: AgentRenameOperation;
+  filePath: string;
+  diff: Diff;
+  warnings: string[];
+  fingerprint: string;
+}
 
 function withQuery(path: string, params: Record<string, string | undefined>) {
   const query = new URLSearchParams();
@@ -99,6 +111,32 @@ export async function applyCreateAgent(preview: AgentCreatePreview, projectDir?:
     body: JSON.stringify({ operation: preview.operation, diff: preview.diff }),
   });
   if (!response.ok) throw new Error(await errorMessage(response, `Could not create agent (${response.status}).`));
+  return (await response.json() as { result: ApplyResult }).result;
+}
+export async function previewRenameAgent(
+  path: string,
+  newName: string,
+  projectDir?: string,
+): Promise<AgentRenamePreview> {
+  const response = await fetch(withQuery(`/api/agents/${encodeURIComponent(path)}/rename/diff`, { projectDir }), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ newName }),
+  });
+  if (!response.ok) throw new Error(await errorMessage(response, `Could not prepare agent rename (${response.status}).`));
+  return await response.json() as AgentRenamePreview;
+}
+export async function applyRenameAgent(
+  path: string,
+  preview: AgentRenamePreview,
+  projectDir?: string,
+): Promise<ApplyResult> {
+  const response = await fetch(withQuery(`/api/agents/${encodeURIComponent(path)}/rename/apply`, { projectDir }), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ operation: preview.operation, diff: preview.diff }),
+  });
+  if (!response.ok) throw new Error(await errorMessage(response, `Could not rename agent (${response.status}).`));
   return (await response.json() as { result: ApplyResult }).result;
 }
 export async function dryRunDeleteAgent(path: string, projectDir?: string): Promise<Diff> {

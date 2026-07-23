@@ -25,7 +25,7 @@ edit.
 | Skills | Full inventory, per-item and source state, create/edit/rename/delete, Markdown view, reviewed plugin-owned copies | Plugin caches remain immutable; owned copies deliberately diverge until reset |
 | Plugins | Scoped enablement, dependency closure, install/update/uninstall, exact component drill-through, owned-copy creation | Plugin caches and running sessions remain Claude-owned |
 | Commands | Full inventory, per-item and source state, create/edit/delete, Markdown view, file-backed and inline plugin-owned copies | Plugin commands still follow whole-plugin enablement until copied |
-| Agents | Inventory, collision diagnostics, state controls, reviewed create/edit/delete | Rename needs reference analysis; plugin agents follow whole-plugin state |
+| Agents | Inventory, collision diagnostics, state controls, reviewed create/edit/rename/delete | Rename reports references but does not guess rewrites; plugin agents follow whole-plugin state |
 | Workflows | Recursive inventory, metadata parsing, JavaScript highlighting, reviewed create/edit/delete | Plugin, nested, near-miss, symlink, and runtime sources remain read-only; changes need a new session |
 | MCP | Global/project inventory and reviewed add/edit/remove/state management | Connection checks are never started automatically; changes require a new session |
 | LSP | Inventory, health diagnostics, plugin enablement, reviewed custom-plugin authoring | Lifecycle after authoring is managed through Plugins |
@@ -46,12 +46,9 @@ edit.
 
 These are the meaningful gaps discovered by the completion audit, in priority order:
 
-1. **Handle deeper scope and drift cases.** Walk nested ancestor scopes and add remediation
-   actions for stale plugin keys and name collisions. Detection already exists for the major
-   collision/orphan cases.
-2. **Finish effective memory assembly.** Recursive `@import` source/resolved viewing now ships.
+1. **Finish effective memory assembly.** Recursive `@import` source/resolved viewing now ships.
    External-import approval state and ordered directory-specific assembly remain.
-3. **Run the final responsive regression pass.** Every screen now loads as a separate production
+2. **Run the final responsive regression pass.** Every screen now loads as a separate production
    chunk and the shell uses one scoped count summary; the remaining work is visual regression
    across the complete surface set.
 
@@ -75,7 +72,7 @@ section in each `docs/knowledge/` page, and the current source tree are authorit
 
 ## Validation at audit time
 
-- 513 tests passed across 66 files.
+- 516 tests passed across 67 files.
 - TypeScript typechecking and ESLint passed.
 - The production web/server build passed.
 - All 69 Markdown files passed the local-link check.

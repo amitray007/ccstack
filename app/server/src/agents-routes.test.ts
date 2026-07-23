@@ -113,6 +113,46 @@ describe("Agents HTTP surface", () => {
     expect(existsSync(preview.filePath)).toBe(false);
   });
 
+  test("renames an agent identity in place with reviewed reference warnings", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const projectQuery = `projectDir=${encodeURIComponent(projectDir)}`;
+    const listed = await (await app.request(`/api/agents?view=project&${projectQuery}`)).json() as {
+      agents: Array<{ invocationName: string; surface: { path: string } }>;
+    };
+    const agent = listed.agents.find((item) => item.invocationName === "proj-agent")!;
+    const before = readFileSync(agent.surface.path, "utf8");
+    const previewResponse = await app.request(
+      `/api/agents/${encodeURIComponent(agent.surface.path)}/rename/diff?${projectQuery}`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ newName: "project-reviewer" }),
+      },
+    );
+    expect(previewResponse.status).toBe(200);
+    const preview = await previewResponse.json() as {
+      operation: Record<string, unknown>;
+      warnings: string[];
+      diff: { files: Array<{ path: string; before?: string; after?: string }> };
+    };
+    expect(preview.warnings.join(" ")).toContain("not rewritten");
+    expect(preview.diff.files[0]?.after).toBe(before.replace("name: proj-agent", "name: project-reviewer"));
+    const apply = await app.request(
+      `/api/agents/${encodeURIComponent(agent.surface.path)}/rename/apply?${projectQuery}`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ operation: preview.operation, diff: preview.diff }),
+      },
+    );
+    expect(apply.status).toBe(200);
+    expect(readFileSync(agent.surface.path, "utf8")).toContain("name: project-reviewer");
+    const refreshed = await (await app.request(`/api/agents?view=project&${projectQuery}`)).json() as {
+      agents: Array<{ invocationName: string }>;
+    };
+    expect(refreshed.agents.map((item) => item.invocationName)).toContain("project-reviewer");
+  });
+
   test("rejects invalid names, duplicate identities, tampered creation, and forged deletion", async () => {
     const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
     const projectQuery = `projectDir=${encodeURIComponent(projectDir)}`;

@@ -32,28 +32,26 @@ safety editor (FS-17) were completed on 2026-07-24.
 ## T1 — Next in line
 
 ### FS-1 · Nested ancestor scopes
-**Deferred by** D2. **Blocked on** the scanner + effective-config engine shipping.
+**Superseded 2026-07-24 by later runtime research.** Current Claude Code does not merge
+`.claude/settings.json` from parent directories: project settings load only from the starting
+cwd, while `settings.local.json` moved to the de-worktreed Git root in 2.1.211. Walking ancestors
+inside the generic settings engine would therefore invent a precedence chain Claude does not use.
 
-The first build models two scopes (config root + project). Reality has more: a
-`.claude/settings.local.json` can sit above many repos (`~/code/projects/` does, above ~50),
-and projects nest inside projects (`scaleup-studio/website`). Effective config must eventually
-walk the ancestor chain from cwd upward.
-
-**Trigger to pull forward:** the first time a computed effective value is wrong because of an
-ancestor scope — or immediately, if the owner works primarily in a nested layout.
-**Prerequisite already handled:** the scope list is a sequence from day one (D2), so this is an
-extension, not a rewrite.
+Surfaces that genuinely search ancestors keep that behavior in their own readers: Commands,
+Output styles, and human-authored Memory instructions. Directory-specific effective Memory
+assembly remains tracked separately rather than broadening `SourcedSettings` with false tiers.
+Stale pre-2.1.211 subdirectory local-settings copies are drift findings, not active ancestors.
 
 ### FS-2 · Orphan + collision remediation actions
-**Deferred by** scope, not doubt. **Blocked on** read paths + the detection they depend on.
+**Completed 2026-07-24.** Stale `enabledPlugins` opinions are already represented as orphan plugin
+rows and can remove the exact selected-scope key through the inherited-state reviewed diff.
+Agents now expose a dedicated reviewed rename action, including duplicate-name cases.
 
-Detection ships in the first build (it is a named acceptance check). The *fix* actions —
-"remove stale `enabledPlugins` key", "rename colliding agent" — are mutations, so they follow
-the materializer and its dry-run diff.
-
-**Live examples already found:** an orphan key `frontend-design@claude-code-plugins` pointing
-at a renamed marketplace, and four agent name collisions in `wok/.claude/agents/`.
-**Trigger:** the materializer landing.
+Agent rename changes only the authoritative frontmatter identity, validates collisions again at
+apply time, and leaves the filename byte-stable. Known permission-rule and Claude-owned memory
+references are reported; hooks, commands, CLI flags, and prose are explicitly not guessed or
+rewritten. The same conflict-safe diff path used by ordinary agent edits prevents a stale review
+from applying.
 
 ### FS-3 · `skills-disabled/` move, as an explicit escape hatch
 **Superseded** as the primary mechanism by `skillOverrides` (D1), not deleted.

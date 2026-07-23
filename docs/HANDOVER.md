@@ -48,15 +48,16 @@ are historical records, not current build status.
 
 The configuration-management product is complete, with these focused follow-ups:
 
-1. Nested ancestor scopes and drift-remediation actions.
-2. External-import approval state and effective-memory assembly.
-3. A final responsive regression pass.
+1. External-import approval state and effective-memory assembly.
+2. A final responsive regression pass.
 
 Reviewed owned copies now cover file-backed plugin skills, file-backed commands, and manifest-inline
 commands. Every screen is production-lazy-loaded; the minified entry chunk is 275.42 kB rather than
 the previous 531.74 kB. Settings now includes a guided, scope-aware Bash sandbox editor with
 permission-derived effects, resolved path previews, credential hardening, and reviewed escape
-checkpoint rules.
+checkpoint rules. Stale plugin opinions have scoped removal, and agents now have a reviewed rename
+flow with collision revalidation and reference warnings. Generic ancestor-settings merging was
+closed as an incorrect model: current Claude Code only loads project settings from cwd.
 
 Analytics, transcript mining, AI curation, light theme, sync, and a command palette are optional
 expansion. Policy UI, direct `~/.claude.json` writes, live-session dashboards, cloud routines,

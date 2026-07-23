@@ -4,8 +4,10 @@ import { scopeProjectDir, useAppScope } from "../contexts/ScopeContext";
 import {
   applyCreateAgent,
   applyDeleteAgent,
+  applyRenameAgent,
   dryRunDeleteAgent,
   previewCreateAgent,
+  previewRenameAgent,
   type AgentCreatePreview,
 } from "../lib/agents-api";
 
@@ -42,6 +44,31 @@ export function useDeleteAgent() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["agents"] }),
       queryClient.invalidateQueries({ queryKey: ["agent-content"] }),
+    ]);
+    return result;
+  }, [projectDir, queryClient]);
+
+  return { preview, apply };
+}
+
+export function useRenameAgent() {
+  const { scope } = useAppScope();
+  const projectDir = scopeProjectDir(scope);
+  const queryClient = useQueryClient();
+
+  const preview = useCallback(
+    (surfacePath: string, newName: string) => previewRenameAgent(surfacePath, newName, projectDir),
+    [projectDir],
+  );
+  const apply = useCallback(async (
+    surfacePath: string,
+    review: Awaited<ReturnType<typeof previewRenameAgent>>,
+  ) => {
+    const result = await applyRenameAgent(surfacePath, review, projectDir);
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["agents"] }),
+      queryClient.invalidateQueries({ queryKey: ["agent-content"] }),
+      queryClient.invalidateQueries({ queryKey: ["agent-memory"] }),
     ]);
     return result;
   }, [projectDir, queryClient]);

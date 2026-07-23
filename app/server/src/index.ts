@@ -39,6 +39,7 @@ import {
   applyAgentDiff,
   computeCreateAgentDiff,
   computeDeleteAgentDiff,
+  computeRenameAgentDiff,
   isPathInsideAgentsDir,
   validateAgentContent,
   validateAgentName,
@@ -3033,6 +3034,36 @@ export function createApp(opts: ServerOptions) {
       && agent.surface.path !== exceptPath);
   }
 
+  function agentRuleReferenceWarnings(
+    sources: ReturnType<typeof buildSettingsSources>,
+    name: string,
+  ) {
+    const target = `Agent(${name})`;
+    const labels = sources.filter((source) => {
+      const permissions = source.value.permissions;
+      if (!permissions || typeof permissions !== "object" || Array.isArray(permissions)) return false;
+      return ["allow", "ask", "deny"].some((bucket) => {
+        const rules = (permissions as Record<string, unknown>)[bucket];
+        return Array.isArray(rules) && rules.includes(target);
+      });
+    }).map((source) => source.source);
+    return labels.length
+      ? [`Permission rule ${target} remains under ${labels.join(", ")} and must be reviewed separately.`]
+      : [];
+  }
+
+  function agentMemoryExists(userDir: string, projectDir: string | undefined, name: string) {
+    return [
+      join(userDir, "agent-memory", name),
+      ...(projectDir
+        ? [
+            join(projectDir, ".claude", "agent-memory", name),
+            join(projectDir, ".claude", "agent-memory-local", name),
+          ]
+        : []),
+    ].some(existsSync);
+  }
+
   function findWorkflowOrError(
     id: string,
     projectDir: string | undefined,
@@ -3282,6 +3313,103 @@ export function createApp(opts: ServerOptions) {
       if (error instanceof SkillScopeError) return c.json({ error: error.message }, 400);
       throw error;
     }
+  });
+
+  app.post("/api/agents/:id/rename/diff", async (c) => {
+    const id = c.req.param("id");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const resolved = findAgentOrError(id, projectDir);
+    if ("error" in resolved) return c.json({ error: resolved.error.message }, resolved.error.status);
+    if (resolved.item.surface.isSymlink) {
+      return c.json({ error: "Symlinked agents are view-only." }, 400);
+    }
+    const body = (await c.req.json().catch(() => ({}))) as { newName?: string };
+    const newName = body.newName?.trim() ?? "";
+    const validation = validateAgentName(newName);
+    if (!validation.ok) return c.json({ error: validation.reason }, 400);
+    const sourceKind = resolved.item.source.kind === "personal" ? "personal" : "project";
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
+    const agents = listAgents({ userDir: configRoot.path, projectDir, installedPlugins, settingsSources });
+    if (agentNameCollision(agents, sourceKind, newName, resolved.item.surface.path)) {
+      return c.json({ error: `An agent named '${newName}' already exists in this scope.` }, 409);
+    }
+    try {
+      const oldName = resolved.item.invocationName;
+      const diff = computeRenameAgentDiff({
+        agentsDir: resolved.agentsDir,
+        agentPath: resolved.item.surface.realPath,
+        oldName,
+        newName,
+      });
+      const warnings = [
+        ...agentRuleReferenceWarnings(settingsSources, oldName),
+        ...(agentMemoryExists(configRoot.path, projectDir, oldName)
+          ? ["Claude-owned agent memory keeps the old directory name and may appear orphaned after this rename."]
+          : []),
+        "Hooks, commands, CLI flags, and prose references are not rewritten automatically.",
+      ];
+      const operation = { action: "rename" as const, oldName, newName };
+      return c.json({
+        operation,
+        filePath: resolved.item.surface.realPath,
+        diff,
+        warnings,
+        fingerprint: JSON.stringify([operation, diff]),
+      });
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Could not prepare agent rename." }, 400);
+    }
+  });
+
+  app.post("/api/agents/:id/rename/apply", async (c) => {
+    const id = c.req.param("id");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const resolved = findAgentOrError(id, projectDir);
+    if ("error" in resolved) return c.json({ error: resolved.error.message }, resolved.error.status);
+    if (resolved.item.surface.isSymlink) {
+      return c.json({ error: "Symlinked agents are view-only." }, 400);
+    }
+    const body = (await c.req.json().catch(() => ({}))) as {
+      operation?: { action?: string; oldName?: string; newName?: string };
+      diff?: Diff;
+    };
+    const operation = body.operation;
+    if (operation?.action !== "rename" || typeof operation.oldName !== "string"
+      || typeof operation.newName !== "string" || !body.diff) {
+      return c.json({ error: "A reviewed agent rename is required." }, 400);
+    }
+    if (resolved.item.invocationName !== operation.oldName) {
+      return c.json({ error: "The agent identity changed after review." }, 409);
+    }
+    const validation = validateAgentName(operation.newName);
+    if (!validation.ok) return c.json({ error: validation.reason }, 400);
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
+    const agents = listAgents({ userDir: configRoot.path, projectDir, installedPlugins, settingsSources });
+    const sourceKind = resolved.item.source.kind === "personal" ? "personal" : "project";
+    if (agentNameCollision(agents, sourceKind, operation.newName, resolved.item.surface.path)) {
+      return c.json({ error: `An agent named '${operation.newName}' already exists in this scope.` }, 409);
+    }
+    let expected: Diff;
+    try {
+      expected = computeRenameAgentDiff({
+        agentsDir: resolved.agentsDir,
+        agentPath: resolved.item.surface.realPath,
+        oldName: operation.oldName,
+        newName: operation.newName,
+      });
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Could not verify agent rename." }, 400);
+    }
+    if (JSON.stringify(expected.files) !== JSON.stringify(body.diff.files)) {
+      return c.json({ error: "The rename diff no longer matches the reviewed change." }, 409);
+    }
+    const result = applyAgentDiff(body.diff);
+    if (result.status === "conflict") {
+      return c.json({ error: "The agent file changed after review. Review the rename again." }, 409);
+    }
+    return c.json({ result });
   });
 
   app.post("/api/agents/:id/content/apply", async (c) => {

@@ -1,8 +1,9 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { applyDiff, computeFileDiff, type ApplyResult } from "./dry-run";
 import type { Diff } from "./diff";
 import { parseAgentFrontmatter, type AgentFrontmatterView } from "./agents";
+import { rewriteFrontmatterName } from "./skill-crud";
 
 export type AgentMutationScope = "user" | "project";
 
@@ -84,6 +85,33 @@ export function computeDeleteAgentDiff(input: {
     path: input.agentPath,
     after: undefined,
     summary: `Delete agent '${input.invocationName}'`,
+  });
+}
+
+export function computeRenameAgentDiff(input: {
+  agentsDir: string;
+  agentPath: string;
+  oldName: string;
+  newName: string;
+}): Diff {
+  if (!isPathInsideAgentsDir(input.agentPath, input.agentsDir)) {
+    throw new Error("Agent path is outside the selected agents directory.");
+  }
+  const validation = validateAgentName(input.newName);
+  if (!validation.ok) throw new Error(validation.reason);
+  const before = readFileSync(input.agentPath, "utf8");
+  const current = validateAgentContent(before);
+  if (current.name !== input.oldName) {
+    throw new Error("The agent identity changed before rename review.");
+  }
+  const rewritten = rewriteFrontmatterName(before, input.newName);
+  if (!rewritten.rewritten) throw new Error("Agent frontmatter has no writable top-level name.");
+  const next = validateAgentContent(rewritten.text);
+  if (next.name !== input.newName) throw new Error("The renamed agent frontmatter is invalid.");
+  return computeFileDiff({
+    path: input.agentPath,
+    after: rewritten.text,
+    summary: `Rename agent '${input.oldName}' to '${input.newName}'`,
   });
 }
 
