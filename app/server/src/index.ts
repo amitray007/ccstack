@@ -163,6 +163,12 @@ import {
   parseSettingsMutationOperation,
   planSettingsMutation,
 } from "./core/settings-inventory";
+import {
+  applyMarketplaceMutation,
+  listMarketplaces,
+  parseMarketplaceMutationOperation,
+  planMarketplaceMutation,
+} from "./core/marketplaces";
 
 export interface ServerOptions {
   port: number;
@@ -279,6 +285,71 @@ export function createApp(opts: ServerOptions) {
     } catch (error) {
       return c.json({
         error: error instanceof Error ? error.message : "Could not apply the settings change.",
+      }, 400);
+    }
+  });
+
+  app.get("/api/marketplaces", (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const view = c.req.query("view") === "project" ? "project" : "user";
+    if (view === "project" && !projectDir) {
+      return c.json({ error: 'view "project" requires ?projectDir=' }, 400);
+    }
+    try {
+      return c.json(listMarketplaces({
+        userDir: configRoot.path,
+        projectDir,
+        view,
+        settingsSources: buildSettingsSources({ userDir: configRoot.path, projectDir }),
+        seedDirectory: process.env.CLAUDE_CODE_PLUGIN_SEED_DIR,
+      }));
+    } catch (error) {
+      return c.json({
+        error: error instanceof Error ? error.message : "Could not load marketplaces.",
+      }, 400);
+    }
+  });
+
+  app.post("/api/marketplaces/operations/preview", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    try {
+      const operation = parseMarketplaceMutationOperation(
+        await c.req.json().catch(() => undefined),
+      );
+      const plan = planMarketplaceMutation(configRoot.path, projectDir, operation);
+      return c.json(sanitizeSettingsPlanForClient({ ...plan, operation }));
+    } catch (error) {
+      return c.json({
+        error: error instanceof Error ? error.message : "Could not preview the marketplace change.",
+      }, 400);
+    }
+  });
+
+  app.post("/api/marketplaces/operations/apply", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const body = await c.req.json().catch(() => undefined);
+    if (typeof body !== "object" || body === null || !("operation" in body)
+      || !("fingerprint" in body) || typeof body.fingerprint !== "string") {
+      return c.json({ error: "operation and fingerprint are required" }, 400);
+    }
+    try {
+      const operation = parseMarketplaceMutationOperation(body.operation);
+      const result = applyMarketplaceMutation(
+        configRoot.path,
+        projectDir,
+        operation,
+        body.fingerprint,
+      );
+      if (result.status === "conflict") {
+        return c.json({
+          error: "The marketplace declaration changed after review. Review it again.",
+          result,
+        }, 409);
+      }
+      return c.json(result);
+    } catch (error) {
+      return c.json({
+        error: error instanceof Error ? error.message : "Could not apply the marketplace change.",
       }, 400);
     }
   });
