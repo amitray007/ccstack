@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { createApp } from "./index";
+import type { McpCliOperationRequest } from "./core/mcp-cli-operations";
 
 let root = "";
 let userDir = "";
@@ -119,5 +120,127 @@ describe("MCP project operation routes", () => {
     });
     expect(response.status).toBe(409);
     expect(await response.text()).not.toContain("private");
+  });
+});
+
+describe("MCP Claude CLI operation routes", () => {
+  test("previews a User server add without invoking Claude, then confirms the registry change", async () => {
+    let calls = 0;
+    let received: McpCliOperationRequest | undefined;
+    const app = createApp({
+      port: 0,
+      claudeDirOverride: userDir,
+      serveWebAssets: false,
+      runMcpOperation: async (request) => {
+        calls += 1;
+        received = request;
+        const path = join(root, ".claude.json");
+        const file = JSON.parse(readFileSync(path, "utf8"));
+        file.mcpServers.added = { type: "stdio", command: "npx", args: ["server"] };
+        writeJSON(path, file);
+        return { exitCode: 0, stdout: "Added", stderr: "" };
+      },
+    });
+    const operation = {
+      action: "create",
+      scope: "user",
+      name: "added",
+      definition: { type: "stdio", command: "npx", args: ["server"] },
+    };
+    const previewResponse = await app.request("/api/mcp/cli/operations/preview", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(operation),
+    });
+    expect(previewResponse.status).toBe(200);
+    expect(calls).toBe(0);
+    const preview = await previewResponse.json() as { fingerprint: string; summary: string };
+    expect(preview.summary).toContain("user");
+
+    const applyResponse = await app.request("/api/mcp/cli/operations/apply", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ operation, fingerprint: preview.fingerprint }),
+    });
+    expect(applyResponse.status).toBe(200);
+    expect(calls).toBe(1);
+    expect(received).toMatchObject({
+      action: "create",
+      scope: "user",
+      name: "added",
+      userDir,
+    });
+  });
+
+  test("removes a Local server from the selected project through Claude", async () => {
+    let received: McpCliOperationRequest | undefined;
+    const app = createApp({
+      port: 0,
+      claudeDirOverride: userDir,
+      serveWebAssets: false,
+      runMcpOperation: async (request) => {
+        received = request;
+        const path = join(root, ".claude.json");
+        const file = JSON.parse(readFileSync(path, "utf8"));
+        delete file.projects[projectDir].mcpServers.private;
+        writeJSON(path, file);
+        return { exitCode: 0, stdout: "Removed", stderr: "" };
+      },
+    });
+    const operation = { action: "delete", scope: "local", name: "private" };
+    const query = `projectDir=${encodeURIComponent(projectDir)}`;
+    const previewResponse = await app.request(`/api/mcp/cli/operations/preview?${query}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(operation),
+    });
+    const preview = await previewResponse.json() as { fingerprint: string };
+    const response = await app.request(`/api/mcp/cli/operations/apply?${query}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ operation, fingerprint: preview.fingerprint }),
+    });
+    expect(response.status).toBe(200);
+    expect(received).toMatchObject({ scope: "local", projectDir });
+  });
+
+  test("rejects stale confirmations and does not claim success without a registry change", async () => {
+    let calls = 0;
+    const app = createApp({
+      port: 0,
+      claudeDirOverride: userDir,
+      serveWebAssets: false,
+      runMcpOperation: async () => {
+        calls += 1;
+        return { exitCode: 0, stdout: "Added", stderr: "" };
+      },
+    });
+    const operation = {
+      action: "create",
+      scope: "user",
+      name: "unconfirmed",
+      definition: { type: "http", url: "https://example.test/mcp" },
+    };
+    const stale = await app.request("/api/mcp/cli/operations/apply", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ operation, fingerprint: "stale" }),
+    });
+    expect(stale.status).toBe(409);
+    expect(calls).toBe(0);
+
+    const previewResponse = await app.request("/api/mcp/cli/operations/preview", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(operation),
+    });
+    const preview = await previewResponse.json() as { fingerprint: string };
+    const unconfirmed = await app.request("/api/mcp/cli/operations/apply", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ operation, fingerprint: preview.fingerprint }),
+    });
+    expect(unconfirmed.status).toBe(502);
+    expect(await unconfirmed.json()).toMatchObject({ error: expect.stringContaining("did not confirm") });
   });
 });

@@ -6,16 +6,22 @@ export function McpOperationReview({
   onBack,
   onApply,
   busy,
+  owner = "project",
 }: {
   preview: McpOperationPreview;
   onBack: () => void;
   onApply: () => void;
   busy: boolean;
+  owner?: "project" | "claude";
 }) {
   return <div className="min-h-0 flex-1 overflow-y-auto">
     <div className="border-b border-border-subtle bg-bg-raised px-4 py-3">
       <div className="text-xs font-medium text-text">Review MCP change</div>
-      <p className="mt-1 text-xs leading-5 text-text-faint">The file remains unchanged until you apply this reviewed operation.</p>
+      <p className="mt-1 text-xs leading-5 text-text-faint">
+        {owner === "project"
+          ? "The project file remains unchanged until you apply this reviewed operation."
+          : "Claude’s private configuration remains unchanged until you apply this reviewed operation."}
+      </p>
     </div>
     <div className="space-y-4 px-4 py-4">
       <div className="rounded-panel border border-border-subtle bg-bg-raised p-3">

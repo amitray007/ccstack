@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AlertTriangle, LockKeyhole } from "lucide-react";
+import { AlertTriangle, LockKeyhole, Plus } from "lucide-react";
 import { useMcp } from "../../hooks/useMcp";
 import type { McpServerListItem } from "../../lib/mcp-api";
 import { rovingSkillPath } from "../../lib/skill-row-focus";
@@ -7,6 +7,7 @@ import { useSkillsKeyboard } from "../../hooks/useSkillsKeyboard";
 import { CompactNav } from "../Nav";
 import { ScopeSelector } from "../ScopeSelector";
 import { McpDetailPanel } from "./McpDetailPanel";
+import { NewMcpModal } from "./NewMcpModal";
 import { McpRow } from "./McpRow";
 
 interface McpSection { key: string; heading: string; items: McpServerListItem[] }
@@ -36,6 +37,7 @@ export function McpScreen({ onSelectionChange, panelCollapsed = false, onNavigat
 }) {
   const mcp = useMcp();
   const [query, setQuery] = useState("");
+  const [newMcpOpen, setNewMcpOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -88,6 +90,10 @@ export function McpScreen({ onSelectionChange, panelCollapsed = false, onNavigat
               className="w-full bg-transparent text-ui text-text placeholder:text-text-faint focus:outline-none" />
             <kbd className="ml-auto rounded border border-border border-b-2 bg-bg-raised px-1.5 font-mono text-[11px] text-text-muted">/</kbd>
           </div>
+          <button type="button" onClick={() => setNewMcpOpen(true)}
+            className="touch-control flex h-8 shrink-0 items-center gap-1.5 rounded-control bg-primary px-3 text-ui font-medium text-primary-fg active:scale-[0.97]">
+            <Plus size={14} /><span>Add MCP</span>
+          </button>
         </div>
       </div>
       <p className="mb-4 mt-0.5 text-xs text-text-faint">Static configuration inventory. Connection checks never run automatically; configuration changes require a <b className="font-medium text-text">new Claude session</b>.</p>
@@ -119,6 +125,7 @@ export function McpScreen({ onSelectionChange, panelCollapsed = false, onNavigat
     {selected && !panelCollapsed ? <McpDetailPanel item={selected} onClose={() => {
       const id = selected.id; select(null); requestAnimationFrame(() => rowRefs.current.get(id)?.focus());
     }} /> : null}
+    <NewMcpModal open={newMcpOpen} onClose={() => setNewMcpOpen(false)} />
   </>;
 }
 

@@ -3,11 +3,17 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type {
   McpOperationPreview,
+  McpCliOperation,
   McpProjectOperation,
   McpServerListItem,
   RedactedEntry,
 } from "../../lib/mcp-api";
-import { applyMcpOperation, previewMcpOperation } from "../../lib/mcp-api";
+import {
+  applyMcpCliOperation,
+  applyMcpOperation,
+  previewMcpCliOperation,
+  previewMcpOperation,
+} from "../../lib/mcp-api";
 import { usePanelWidth, shouldFullscreenPanel, shouldOverlayPanel } from "../../hooks/usePanelWidth";
 import { scopeProjectDir, useAppScope } from "../../contexts/ScopeContext";
 import { FluidMiddleTruncate } from "../MiddleTruncate";
@@ -65,10 +71,21 @@ export function McpDetailPanel({ item, onClose }: { item: McpServerListItem; onC
   const projectDir = scopeProjectDir(scope);
   const queryClient = useQueryClient();
   const [mode, setMode] = useState<"details" | "edit" | "review">("details");
-  const [review, setReview] = useState<{ operation: McpProjectOperation; preview: McpOperationPreview; returnMode: "details" | "edit" } | null>(null);
+  const [review, setReview] = useState<{
+    owner: "project";
+    operation: McpProjectOperation;
+    preview: McpOperationPreview;
+    returnMode: "details" | "edit";
+  } | {
+    owner: "claude";
+    operation: McpCliOperation;
+    preview: McpOperationPreview;
+    returnMode: "details";
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; danger?: boolean } | null>(null);
   const projectOwned = item.source.kind === "project" && Boolean(projectDir);
+  const cliOwned = item.source.kind === "user" || item.source.kind === "local";
   const canEditDefinition = projectOwned && definition.type !== "unknown" && definition.type !== "connector";
   const isStdio = definition.type === "stdio";
   const isRemote = definition.type === "http" || definition.type === "sse" || definition.type === "ws";
@@ -87,7 +104,21 @@ export function McpDetailPanel({ item, onClose }: { item: McpServerListItem; onC
     setMessage(null);
     try {
       const preview = await previewMcpOperation(projectDir, operation);
-      setReview({ operation, preview, returnMode });
+      setReview({ owner: "project", operation, preview, returnMode });
+      setMode("review");
+    } catch (error) {
+      setMessage({ text: error instanceof Error ? error.message : "Could not review this MCP change.", danger: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const beginCliReview = async (operation: McpCliOperation) => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const preview = await previewMcpCliOperation(operation, projectDir);
+      setReview({ owner: "claude", operation, preview, returnMode: "details" });
       setMode("review");
     } catch (error) {
       setMessage({ text: error instanceof Error ? error.message : "Could not review this MCP change.", danger: true });
@@ -97,11 +128,16 @@ export function McpDetailPanel({ item, onClose }: { item: McpServerListItem; onC
   };
 
   const applyReview = async () => {
-    if (!projectDir || !review) return;
+    if (!review) return;
     setBusy(true);
     setMessage(null);
     try {
-      await applyMcpOperation(projectDir, review.operation, review.preview.fingerprint);
+      if (review.owner === "project") {
+        if (!projectDir) throw new Error("Project MCP changes require a selected project.");
+        await applyMcpOperation(projectDir, review.operation, review.preview.fingerprint);
+      } else {
+        await applyMcpCliOperation(review.operation, review.preview.fingerprint, projectDir);
+      }
       await queryClient.invalidateQueries({ queryKey: ["mcp"] });
       if (review.operation.action === "delete") {
         onClose();
@@ -144,7 +180,7 @@ export function McpDetailPanel({ item, onClose }: { item: McpServerListItem; onC
         busy={busy} onCancel={() => { setReview(null); setMode("details"); }}
         onReview={(operation) => void beginReview(operation, "edit")} />
         : mode === "review" && review ? <McpOperationReview preview={review.preview} busy={busy}
-          onBack={() => setMode(review.returnMode)} onApply={() => void applyReview()} />
+          owner={review.owner} onBack={() => setMode(review.returnMode)} onApply={() => void applyReview()} />
           : <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
         <div className="overflow-hidden border-b border-border-subtle bg-bg-raised px-4 py-3">
           <div className="flex min-w-0 items-start gap-3 overflow-hidden">
@@ -202,6 +238,20 @@ export function McpDetailPanel({ item, onClose }: { item: McpServerListItem; onC
                 <span className="mt-0.5 block text-[11px] leading-4 text-danger/70">Review the complete removal before applying</span></span>
               <ChevronRight size={14} className="shrink-0 opacity-60" />
             </button>
+          </div> : cliOwned ? <div className="space-y-2">
+            <button type="button" disabled={busy}
+              onClick={() => void beginCliReview({
+                action: "delete",
+                scope: item.source.kind as "user" | "local",
+                name: item.name,
+              })}
+              className="touch-control flex min-h-12 w-full items-center gap-3 rounded-control border border-danger/30 px-3.5 py-2 text-left text-xs text-danger transition-transform duration-150 hover:bg-danger/5 active:scale-[0.99] disabled:opacity-50">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-danger/5"><Trash2 size={14} /></span>
+              <span className="min-w-0 flex-1"><span className="block font-medium">Remove {item.source.kind} server</span>
+                <span className="mt-0.5 block text-[11px] leading-4 text-danger/70">Claude CLI owns and applies this removal</span></span>
+              <ChevronRight size={14} className="shrink-0 opacity-60" />
+            </button>
+            <p className="text-[11px] leading-4 text-text-faint">Claude does not expose an in-place update or disable switch for this scope. To change the definition safely, remove it and add the replacement.</p>
           </div> : <p className="text-xs leading-5 text-text-faint">{sourceActionCopy(item)}</p>}
         </Section>
 
@@ -244,7 +294,7 @@ export function McpDetailPanel({ item, onClose }: { item: McpServerListItem; onC
 
         <Section title="Source">
           <KeyValue label="Scope" value={item.source.kind} />
-          <KeyValue label="Writable" value={item.source.readOnly ? "No · managed by Claude or its owner" : "Project .mcp.json only"} />
+          <KeyValue label="Writable" value={cliOwned ? "Through Claude CLI" : item.source.readOnly ? "No · managed by Claude or its owner" : "Project .mcp.json only"} />
           {item.source.path ? <div className="mt-2 flex items-start gap-2 rounded-control border border-border-subtle px-2.5 py-2">
             <span className="min-w-0 flex-1 break-all font-mono text-[11px] leading-4 text-text-faint">{item.source.path}</span>
             <button type="button" aria-label="Copy source path" onClick={() => void navigator.clipboard?.writeText(item.source.path!)} className="touch-overlay-target shrink-0 text-text-faint hover:text-text"><Copy size={13} /></button>
@@ -262,7 +312,7 @@ export function McpDetailPanel({ item, onClose }: { item: McpServerListItem; onC
 
 function sourceActionCopy(item: McpServerListItem): string {
   if (item.source.kind === "local" || item.source.kind === "user") {
-    return "Claude owns this definition in ~/.claude.json. Safe web controls must route add, replace, and remove through the Claude CLI instead of editing that file directly.";
+    return "Claude owns this definition in ~/.claude.json. ccstack routes supported changes through the Claude CLI instead of editing that file directly.";
   }
   if (item.source.kind === "plugin") {
     return "This definition belongs to a plugin installation. Manage its plugin or create a project-owned replacement; ccstack will not edit the plugin cache in place.";

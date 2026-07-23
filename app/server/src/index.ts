@@ -81,6 +81,14 @@ import {
   parseMcpProjectOperation,
   planMcpProjectOperation,
 } from "./core/mcp-mutations";
+import {
+  mcpCliDefinitionSignature,
+  parseMcpCliOperation,
+  planMcpCliOperation,
+  runClaudeMcpOperation,
+  type McpCliOperation,
+  type McpCliOperationRunner,
+} from "./core/mcp-cli-operations";
 
 export interface ServerOptions {
   port: number;
@@ -91,6 +99,8 @@ export interface ServerOptions {
   pickProjectFolder?: () => Promise<string | undefined>;
   /** Test seam for the Claude CLI. Production invokes it without a shell. */
   runPluginOperation?: PluginOperationRunner;
+  /** Test seam for Claude-owned User and Local MCP mutations. */
+  runMcpOperation?: McpCliOperationRunner;
 }
 
 /**
@@ -101,7 +111,9 @@ export function createApp(opts: ServerOptions) {
   const configRoot = resolveConfigRoot({ cliFlag: opts.claudeDirOverride });
   const pickProjectFolder = opts.pickProjectFolder ?? pickProjectFolderMacOS;
   const runPluginOperation = opts.runPluginOperation ?? runClaudePluginOperation;
+  const runMcpOperation = opts.runMcpOperation ?? runClaudeMcpOperation;
   let pluginOperationInProgress = false;
+  let mcpOperationInProgress = false;
 
   const app = new Hono();
 
@@ -271,6 +283,88 @@ export function createApp(opts: ServerOptions) {
       return c.json(result);
     } catch (error) {
       return c.json({ error: error instanceof Error ? error.message : "Could not apply MCP change." }, 400);
+    }
+  });
+
+  const resolveMcpCliPlan = (rawOperation: unknown, projectDir?: string) => {
+    const operation = parseMcpCliOperation(rawOperation);
+    if (operation.scope === "local" && !projectDir) {
+      throw new Error("Local MCP operations require a selected project.");
+    }
+    const signature = mcpCliDefinitionSignature(
+      configRoot.path,
+      operation.scope,
+      operation.name,
+      projectDir,
+    );
+    return planMcpCliOperation(operation, signature);
+  };
+
+  app.post("/api/mcp/cli/operations/preview", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    try {
+      const plan = resolveMcpCliPlan(await c.req.json().catch(() => undefined), projectDir);
+      return c.json(plan.preview);
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Could not preview MCP change." }, 400);
+    }
+  });
+
+  app.post("/api/mcp/cli/operations/apply", async (c) => {
+    if (mcpOperationInProgress) {
+      return c.json({ error: "Another MCP operation is still running. Try again when it finishes." }, 409);
+    }
+    const projectDir = c.req.query("projectDir") || undefined;
+    const body = await c.req.json().catch(() => undefined);
+    if (typeof body !== "object" || body === null || !("operation" in body) || !("fingerprint" in body)
+      || typeof body.fingerprint !== "string") {
+      return c.json({ error: "operation and fingerprint are required" }, 400);
+    }
+
+    let operation: McpCliOperation;
+    try {
+      const plan = resolveMcpCliPlan(body.operation, projectDir);
+      operation = plan.operation;
+      if (body.fingerprint !== plan.preview.fingerprint) {
+        return c.json({ error: "This MCP definition changed after review. Review it again." }, 409);
+      }
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Could not prepare MCP change." }, 400);
+    }
+
+    mcpOperationInProgress = true;
+    try {
+      const result = await runMcpOperation({
+        ...operation,
+        userDir: configRoot.path,
+        projectDir,
+      });
+      if (result.exitCode !== 0) {
+        return c.json({
+          error: result.stderr || result.stdout || `Claude exited with status ${result.exitCode}.`,
+          output: result.stdout,
+        }, 502);
+      }
+      const signature = mcpCliDefinitionSignature(
+        configRoot.path,
+        operation.scope,
+        operation.name,
+        projectDir,
+      );
+      const confirmed = operation.action === "create" ? Boolean(signature) : !signature;
+      if (!confirmed) {
+        return c.json({
+          error: `Claude completed the operation, but its ${operation.scope} MCP registry did not confirm the change.`,
+          output: result.stdout,
+        }, 502);
+      }
+      return c.json({ status: "applied" as const, output: result.stdout });
+    } catch (error) {
+      return c.json({
+        error: error instanceof Error ? error.message : "Could not run the Claude MCP command.",
+      }, 502);
+    } finally {
+      mcpOperationInProgress = false;
     }
   });
 

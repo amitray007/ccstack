@@ -1,7 +1,7 @@
 # MCP servers
 
-> External tool servers Claude connects to (stdio or remote) · **Editable config** (project
-> `.mcp.json` only; every other scope is read-only) · **new session**
+> External tool servers Claude connects to (stdio or remote) · **Managed config** (project
+> `.mcp.json` directly; User and Local through Claude CLI) · **new session**
 
 ## What it is
 
@@ -20,11 +20,11 @@ across scopes. This machine has 2 user-scope servers (`node_repl`, `tui-mcp`), 4
 Five file locations, one shared `{"mcpServers": {…}}` envelope, plus non-file connectors. Ordered
 **highest precedence first** — this is also the resolution order:
 
-| # | Scope | Location | Shared | ccstack may write? |
+| # | Scope | Location | Shared | Management path |
 |---|---|---|---|---|
-| 1 | **Local** (per-project, private) | `~/.claude.json` → `projects["<abs cwd>"].mcpServers` | no | **No** — `~/.claude.json` is read-only (D3) |
-| 2 | **Project** (team) | `<project>/.mcp.json` | yes (VCS) | **Yes — the one MCP file ccstack writes** |
-| 3 | **User** (all projects) | `~/.claude.json` → top-level `mcpServers` | no | **No** — D3 |
+| 1 | **Local** (per-project, private) | `~/.claude.json` → `projects["<abs cwd>"].mcpServers` | no | Claude CLI `mcp add/remove --scope local`; never write the file directly |
+| 2 | **Project** (team) | `<project>/.mcp.json` | yes (VCS) | Direct, reviewed `.mcp.json` create/edit/remove |
+| 3 | **User** (all projects) | `~/.claude.json` → top-level `mcpServers` | no | Claude CLI `mcp add/remove --scope user`; never write the file directly |
 | 4 | **Plugin** | `<plugin-root>/.mcp.json` or `mcpServers` inline in `plugin.json` | with plugin | No — plugin cache, never edit in place |
 | 5 | **Managed** (enterprise) | macOS `/Library/Application Support/ClaudeCode/managed-mcp.json` · Linux `/etc/claude-code/managed-mcp.json` | org-wide | No — read-only policy. **Absent on this machine** |
 
@@ -136,8 +136,8 @@ exists exclusively for project `.mcp.json`:
 - **Managed** servers map to `"managed-settings"` → `ReadOnlyPolicy`.
 - **Plugin** servers arrive with the plugin (cache), never edited in place.
 
-A proposed read model (not yet built — no `core/mcp.ts` exists) would resolve each server to a
-4-state status and per-server provenance, mirroring how `skills.ts` resolves overrides:
+The read model in `app/server/src/core/mcp.ts` resolves each server to a 4-state status and
+per-server provenance, mirroring how `skills.ts` resolves overrides:
 
 ```ts
 type McpServerStatus = "approved" | "rejected" | "pending" | "not-gated";
@@ -192,14 +192,22 @@ local/user/plugin/managed).
 
 ### HTTP surface
 
-**None yet.** `app/server/src/index.ts` implements only `/api/config-root`,
-`/api/project-context`, and the `/api/skills*` routes. There is no `/api/mcp` endpoint — the read
-model and routes above are the proposed shape, not built.
+`app/server/src/index.ts` exposes the resolved inventory at `/api/mcp`. Mutations use explicit
+preview/apply pairs:
+
+- `/api/mcp/project/operations/preview|apply` for project `.mcp.json` create, edit, and remove,
+  plus project trust states (approve, reject, or return to pending).
+- `/api/mcp/cli/operations/preview|apply` for User and Local add/remove through `claude mcp`.
+
+Apply requests are fingerprint-bound to the state that was reviewed. Project writes use the
+existing atomic write path; Claude-owned scopes are re-read after the CLI exits and only report
+success when the scoped registry actually changed.
 
 ## How ccstack handles it
 
-- **Tier:** Editable config — but **only** for project `.mcp.json` (`mcp-project`). User/local
-  (`claude-json`) and managed servers are read-only by type.
+- **Tier:** Project definitions are editable config. User/local (`claude-json`) and managed
+  servers remain read-only through the filesystem type model; User and Local add/remove route
+  through the Claude CLI instead.
 - **Effect timing:** **new session.** There is no live reload for MCP — every `.mcp.json` edit,
   `~/.claude.json` `mcpServers` edit, approval-flag change, and `claude mcp add/remove` affects the
   *next* session. The one exception is enabling/disabling a plugin's MCP servers, which takes a
@@ -215,6 +223,10 @@ model and routes above are the proposed shape, not built.
   git-tracked, single-purpose) — atomically, preserving key order, with a real diff first. Add/
   remove a user- or local-scope server by **shelling out to `claude mcp add|remove`**, which owns
   and serializes its own writes.
+- **Update / disable:** project definitions have an in-place editor and a 4-state access control.
+  Claude CLI currently exposes no generic in-place update or disable command for User/Local
+  definitions, so ccstack does not present a misleading toggle. Replace those definitions by
+  reviewing a removal and then adding the replacement.
 
 ## Honest constraints
 
@@ -243,10 +255,18 @@ model and routes above are the proposed shape, not built.
 
 ## Build status
 
-**Researched, not built.** No `core/mcp.ts`, no `/api/mcp` route, no MCP screen. Two real user-scope
-servers, four project `.mcp.json` files, and nine connectors are live and ready to scan; the
-4-state model, replace-by-key fold, trust gate, and credential lint are fully specified in the
-format doc but unimplemented.
+**Inventory and scoped management are built.** The MCP screen resolves User, Local, Project,
+Plugin, Managed, and connector sources; separates groups; shows provenance, transport-specific
+details, access, diagnostics, and redacted sensitive fields; and supports:
+
+- Project create, edit, remove, approve, reject, and return-to-pending operations.
+- User and Local add/remove through `claude mcp`, with a review step and post-operation registry
+  verification.
+- Responsive add and detail surfaces for desktop and small screens.
+
+Connection probing remains deliberately manual and is not run on page load. Plugin, Managed, and
+claude.ai connector definitions remain read-only. Advanced credential fields are inventoried and
+redacted but are not accepted by the quick-add form.
 
 ## Source
 

@@ -82,6 +82,11 @@ export type McpProjectOperation =
   | { action: "delete"; name: string }
   | { action: "access"; name: string; state: "approved" | "rejected" | "pending" };
 
+export type McpCliScope = "user" | "local";
+export type McpCliOperation =
+  | { action: "create"; scope: McpCliScope; name: string; definition: EditableMcpDefinition }
+  | { action: "delete"; scope: McpCliScope; name: string };
+
 export interface McpOperationPreview {
   fingerprint: string;
   summary: string;
@@ -91,6 +96,7 @@ export interface McpOperationPreview {
 }
 
 export type McpApplyResult = { status: "applied"; changedFiles: string[] } | { status: "no-op" };
+export type McpCliApplyResult = { status: "applied"; output: string };
 
 function withQuery(path: string, params: Record<string, string | undefined>) {
   const query = new URLSearchParams();
@@ -133,4 +139,34 @@ export function applyMcpOperation(
   fingerprint: string,
 ): Promise<McpApplyResult> {
   return operationRequest("apply", projectDir, { operation, fingerprint });
+}
+
+async function cliOperationRequest<T>(
+  endpoint: "preview" | "apply",
+  body: unknown,
+  projectDir?: string,
+): Promise<T> {
+  const response = await fetch(withQuery(`/api/mcp/cli/operations/${endpoint}`, { projectDir }), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const result = await response.json().catch(() => ({})) as T & { error?: string };
+  if (!response.ok) throw new Error(result.error ?? `Could not ${endpoint} MCP change.`);
+  return result;
+}
+
+export function previewMcpCliOperation(
+  operation: McpCliOperation,
+  projectDir?: string,
+): Promise<McpOperationPreview> {
+  return cliOperationRequest("preview", operation, projectDir);
+}
+
+export function applyMcpCliOperation(
+  operation: McpCliOperation,
+  fingerprint: string,
+  projectDir?: string,
+): Promise<McpCliApplyResult> {
+  return cliOperationRequest("apply", { operation, fingerprint }, projectDir);
 }

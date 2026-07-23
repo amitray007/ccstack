@@ -87,7 +87,7 @@ function parsedObject(text: string, label: string): RawObject {
   return parsed.value;
 }
 
-function validateName(value: string): string {
+export function validateMcpName(value: string): string {
   const name = value.trim();
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(name)) {
     throw new Error("Server names must start with a letter or number and use only letters, numbers, dots, underscores, or hyphens.");
@@ -95,7 +95,7 @@ function validateName(value: string): string {
   return name;
 }
 
-function validateDefinition(input: EditableMcpDefinition): EditableMcpDefinition {
+export function validateEditableMcpDefinition(input: EditableMcpDefinition): EditableMcpDefinition {
   if (!["stdio", "http", "sse", "ws"].includes(input.type)) {
     throw new Error("Unsupported MCP transport.");
   }
@@ -221,9 +221,9 @@ function fingerprint(operation: McpProjectOperation, diff: Diff): string {
 }
 
 export function planMcpProjectOperation(projectDir: string, rawOperation: McpProjectOperation): OperationPlan {
-  const name = validateName(rawOperation.name);
+  const name = validateMcpName(rawOperation.name);
   const operation = rawOperation.action === "edit" || rawOperation.action === "create"
-    ? { ...rawOperation, name, definition: validateDefinition(rawOperation.definition) }
+    ? { ...rawOperation, name, definition: validateEditableMcpDefinition(rawOperation.definition) }
     : { ...rawOperation, name };
 
   const projectPath = join(projectDir, ".mcp.json");
