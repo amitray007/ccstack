@@ -10,6 +10,7 @@ import type {
 import { applyMcpOperation, previewMcpOperation } from "../../lib/mcp-api";
 import { usePanelWidth, shouldFullscreenPanel, shouldOverlayPanel } from "../../hooks/usePanelWidth";
 import { scopeProjectDir, useAppScope } from "../../contexts/ScopeContext";
+import { FluidMiddleTruncate } from "../MiddleTruncate";
 import { PanelSash } from "../skills/PanelSash";
 import { McpEditorForm } from "./McpEditorForm";
 import { McpOperationReview } from "./McpOperationReview";
@@ -144,12 +145,13 @@ export function McpDetailPanel({ item, onClose }: { item: McpServerListItem; onC
         onReview={(operation) => void beginReview(operation, "edit")} />
         : mode === "review" && review ? <McpOperationReview preview={review.preview} busy={busy}
           onBack={() => setMode(review.returnMode)} onApply={() => void applyReview()} />
-          : <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="border-b border-border-subtle bg-bg-raised px-4 py-3">
-          <div className="flex min-w-0 items-start gap-3">
-            <div className="min-w-0 flex-1">
+          : <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
+        <div className="overflow-hidden border-b border-border-subtle bg-bg-raised px-4 py-3">
+          <div className="flex min-w-0 items-start gap-3 overflow-hidden">
+            <div className="min-w-0 flex-1 overflow-hidden">
               <div className="truncate font-mono text-[12px] text-text" title={item.registeredName}>{item.registeredName}</div>
-              <div className="mt-1 text-xs leading-4 text-text-faint">{item.endpointLabel}</div>
+              <FluidMiddleTruncate value={item.endpointLabel} tail={24}
+                className="mt-1 font-mono text-[11px] leading-4 text-text-faint" />
             </div>
             <span className="shrink-0 rounded border border-border px-2 py-0.5 text-[11px] text-text-muted">{item.source.label}</span>
           </div>
