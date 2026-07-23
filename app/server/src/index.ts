@@ -75,6 +75,7 @@ import {
   type PluginOperationScope,
 } from "./core/plugin-operations";
 import { listCatalogPlugins, type CatalogPluginItem } from "./core/plugin-catalog";
+import { listMcpServers, type McpPluginInput } from "./core/mcp";
 
 export interface ServerOptions {
   port: number;
@@ -213,6 +214,28 @@ export function createApp(opts: ServerOptions) {
       ? discovered.filter((workflow) => workflow.source.kind === "project")
       : discovered.filter((workflow) => workflow.source.kind !== "project");
     return c.json({ workflows });
+  });
+
+  app.get("/api/mcp", (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const view = c.req.query("view") || undefined;
+    if (view === "project" && !projectDir) return c.json({ error: 'view "project" requires ?projectDir=' }, 400);
+
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const pluginInputs: McpPluginInput[] = listPlugins({ userDir: configRoot.path, projectDir, settingsSources })
+      .filter((plugin) => plugin.installed && plugin.effectiveEnabled)
+      .flatMap((plugin) => plugin.installs.map((install) => ({ pluginId: plugin.id, installPath: install.installPath })));
+    const inventory = listMcpServers({
+      userDir: configRoot.path,
+      projectDir,
+      projectLabel: projectDir ? projectDir.split("/").filter(Boolean).at(-1) : undefined,
+      settingsSources,
+      plugins: pluginInputs,
+    });
+    const servers = view === "project"
+      ? inventory.servers.filter((server) => server.source.kind === "local" || server.source.kind === "project" || server.source.kind === "plugin")
+      : inventory.servers.filter((server) => server.source.kind === "user" || server.source.kind === "plugin" || server.source.kind === "connector" || server.source.kind === "managed");
+    return c.json({ ...inventory, servers });
   });
 
   // R1u-b — content peek only (design-guidelines.md's "Content peek" panel section, NOT the

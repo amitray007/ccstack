@@ -392,6 +392,10 @@ body {
   container-type: inline-size;
 }
 
+.mcp-main {
+  container-type: inline-size;
+}
+
 /* The full rail's primary context control should not collapse to its 20px line box. */
 .scope-trigger {
   height: 36px;
@@ -411,6 +415,14 @@ body {
 
 .workflow-grid {
   grid-template-columns: 36px minmax(0, 1fr) 72px 96px 32px;
+}
+
+.mcp-grid {
+  grid-template-columns: 36px minmax(240px, 1fr) 84px 112px 112px 32px;
+}
+
+.mcp-primary-column {
+  padding-inline-end: 20px;
 }
 
 .workflow-primary-column {
@@ -510,6 +522,34 @@ body {
   }
 
   .workflow-primary-column {
+    padding-inline-end: 12px;
+  }
+}
+
+@container (max-width: 820px) {
+  .mcp-grid {
+    grid-template-columns: 36px minmax(200px, 1fr) 112px 112px 32px;
+  }
+
+  .mcp-transport-column {
+    display: none;
+  }
+}
+
+@container (max-width: 560px) {
+  .mcp-grid {
+    grid-template-columns: 36px minmax(0, 1fr) 104px 32px;
+  }
+
+  .mcp-connection-column {
+    display: none;
+  }
+
+  .mcp-compact-meta {
+    display: block;
+  }
+
+  .mcp-primary-column {
     padding-inline-end: 12px;
   }
 }

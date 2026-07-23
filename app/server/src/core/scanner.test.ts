@@ -64,6 +64,11 @@ describe("scan — golden fixture tree (F3 acceptance)", () => {
     expect(mcp[0]?.scope).toBe("project");
   });
 
+  test("never classifies the legacy ConfigRoot .mcp.json as a live server source", () => {
+    const mcp = surfaces.filter((s) => s.kind === "mcp-project");
+    expect(mcp.every((surface) => surface.path === resolve(PROJECT_DIR, ".mcp.json"))).toBe(true);
+  });
+
   test("finds ~/.claude.json and tiers it ReadOnlyPolicy (D3 — never write)", () => {
     const claudeJson = surfaces.find((s) => s.kind === "claude-json");
     expect(claudeJson).toBeDefined();

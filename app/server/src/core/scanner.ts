@@ -170,11 +170,6 @@ export function scan(input: ScanInput): Surface[] {
   surfaces.push(...scanCommands(join(input.userDir, "commands"), "user"));
   surfaces.push(...scanSettingsFiles(input.userDir, "user"));
 
-  const mcpUser = join(input.userDir, ".mcp.json");
-  if (isFile(mcpUser)) {
-    surfaces.push(makeFileSurface("mcp-project", mcpUser, "user", ".mcp.json"));
-  }
-
   // ~/.claude.json lives ABOVE the .claude dir conventionally (sibling of userDir's parent);
   // callers pass userDir = <root>/.claude, so claude.json is <root>/../.claude.json in the
   // real layout — but fixtures may not model that. Detect at both plausible locations.

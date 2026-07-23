@@ -12,8 +12,10 @@ import { AgentsScreen } from "./components/agents/AgentsScreen";
 import { useAgents } from "./hooks/useAgents";
 import { WorkflowsScreen } from "./components/workflows/WorkflowsScreen";
 import { useWorkflows } from "./hooks/useWorkflows";
+import { McpScreen } from "./components/mcp/McpScreen";
+import { useMcp } from "./hooks/useMcp";
 
-type ImplementedSurface = "Skills" | "Plugins" | "Commands" | "Agents" | "Workflows";
+type ImplementedSurface = "Skills" | "Plugins" | "Commands" | "Agents" | "Workflows" | "MCP";
 
 /**
  * App frame — a full-viewport grid, matching docs/render-skills.html on wide screens:
@@ -49,16 +51,18 @@ export function App() {
   const { data: commands } = useCommands();
   const { data: agents } = useAgents();
   const { data: workflows } = useWorkflows();
+  const { data: mcp } = useMcp();
   const navCounts: Record<string, number> = {
     ...(skills ? { Skills: skills.length } : {}),
     ...(plugins ? { Plugins: plugins.filter((item) => item.installed).length } : {}),
     ...(commands ? { Commands: commands.length } : {}),
     ...(agents ? { Agents: agents.length } : {}),
     ...(workflows ? { Workflows: workflows.length } : {}),
+    ...(mcp ? { MCP: mcp.servers.length } : {}),
   };
 
   function navigate(label: string) {
-    if (label !== "Skills" && label !== "Plugins" && label !== "Commands" && label !== "Agents" && label !== "Workflows") return;
+    if (label !== "Skills" && label !== "Plugins" && label !== "Commands" && label !== "Agents" && label !== "Workflows" && label !== "MCP") return;
     setHasSelection(false);
     setPanelCollapsed(false);
     setToast(null);
@@ -111,8 +115,11 @@ export function App() {
       ) : activeSurface === "Agents" ? (
         <AgentsScreen key={`agents:${scopeKey}`} onSelectionChange={setHasSelection}
           onToastRequest={setToast} panelCollapsed={panelCollapsed} onNavigate={navigate} />
-      ) : (
+      ) : activeSurface === "Workflows" ? (
         <WorkflowsScreen key={`workflows:${scopeKey}`} onSelectionChange={setHasSelection}
+          panelCollapsed={panelCollapsed} onNavigate={navigate} />
+      ) : (
+        <McpScreen key={`mcp:${scopeKey}`} onSelectionChange={setHasSelection}
           panelCollapsed={panelCollapsed} onNavigate={navigate} />
       )}
 
@@ -124,12 +131,12 @@ export function App() {
           {scope.kind === "user" ? "Global scope" : `${scope.label} · Project scope`}
         </span>
         <div className="ml-auto flex gap-3.5">
-          {activeSurface === "Skills" || activeSurface === "Commands" || activeSurface === "Agents" || activeSurface === "Workflows" ? (
+          {activeSurface === "Skills" || activeSurface === "Commands" || activeSurface === "Agents" || activeSurface === "Workflows" || activeSurface === "MCP" ? (
             <span className="max-[700px]:hidden">
               <b className="font-mono text-[11px] font-normal text-text-muted">j/k</b> navigate
             </span>
           ) : null}
-          {activeSurface === "Workflows" ? null : <span className="max-[820px]:hidden">
+          {activeSurface === "Workflows" || activeSurface === "MCP" ? null : <span className="max-[820px]:hidden">
             <b className="font-mono text-[11px] font-normal text-text-muted">space</b> toggle
           </span>}
           <span className="max-[620px]:hidden">
