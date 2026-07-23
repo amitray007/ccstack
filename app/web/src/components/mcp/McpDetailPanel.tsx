@@ -20,6 +20,7 @@ import { FluidMiddleTruncate } from "../MiddleTruncate";
 import { PanelSash } from "../skills/PanelSash";
 import { McpEditorForm } from "./McpEditorForm";
 import { McpOperationReview } from "./McpOperationReview";
+import { McpToggle } from "./McpToggle";
 
 function accessLabel(item: McpServerListItem) {
   if (item.access === "approved") return "Approved";
@@ -62,7 +63,11 @@ function KeyValue({ label, value, mono = false }: { label: string; value: ReactN
   </div>;
 }
 
-export function McpDetailPanel({ item, onClose }: { item: McpServerListItem; onClose: () => void }) {
+export function McpDetailPanel({ item, onToggle, onClose }: {
+  item: McpServerListItem;
+  onToggle: () => void;
+  onClose: () => void;
+}) {
   const panel = usePanelWidth();
   const overlay = shouldOverlayPanel(panel.viewportWidth, panel.width);
   const fullscreen = shouldFullscreenPanel(panel.viewportWidth);
@@ -193,6 +198,22 @@ export function McpDetailPanel({ item, onClose }: { item: McpServerListItem; onC
           </div>
         </div>
 
+        <Section title="Enablement">
+          <div className="flex items-center gap-3">
+            <McpToggle enabled={item.enablement.enabled}
+              reason={item.enablement.canToggle ? undefined : item.enablement.reason}
+              onToggle={item.enablement.canToggle ? onToggle : undefined} />
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-medium text-text">{item.enablement.enabled ? "Enabled" : "Disabled"}</div>
+              <p className="mt-0.5 text-[11px] leading-4 text-text-faint">
+                {item.enablement.canToggle
+                  ? `Applies to new Claude sessions in ${projectDir ? "this project" : "Global scope"}.`
+                  : item.enablement.reason}
+              </p>
+            </div>
+          </div>
+        </Section>
+
         <Section title="Resolution">
           <KeyValue label="Status" value={resolutionLabel(item)} />
           <KeyValue label="Access" value={accessLabel(item)} />
@@ -200,6 +221,7 @@ export function McpDetailPanel({ item, onClose }: { item: McpServerListItem; onC
           {item.shadowedBy ? <KeyValue label="Winning source" value={item.shadowedBy.label} /> : null}
           <KeyValue label="Effect" value={item.effectTiming === "reload-plugins" ? "/reload-plugins" : "New Claude session"} />
           {item.approvalOpinions.map((opinion) => <KeyValue key={`${opinion.source}:${opinion.state}`} label="Approval source" value={`${opinion.source} · ${opinion.state}`} />)}
+          {item.restrictionOpinions.map((opinion) => <KeyValue key={`${opinion.source}:${opinion.kind}`} label="Restriction source" value={`${opinion.source} · ${opinion.kind}`} />)}
         </Section>
 
         {projectOwned ? <Section title="Access">
@@ -251,7 +273,7 @@ export function McpDetailPanel({ item, onClose }: { item: McpServerListItem; onC
                 <span className="mt-0.5 block text-[11px] leading-4 text-danger/70">Claude CLI owns and applies this removal</span></span>
               <ChevronRight size={14} className="shrink-0 opacity-60" />
             </button>
-            <p className="text-[11px] leading-4 text-text-faint">Claude does not expose an in-place update or disable switch for this scope. To change the definition safely, remove it and add the replacement.</p>
+            <p className="text-[11px] leading-4 text-text-faint">Enablement is managed separately above, so removing the server is only necessary when you no longer want its definition.</p>
           </div> : <p className="text-xs leading-5 text-text-faint">{sourceActionCopy(item)}</p>}
         </Section>
 

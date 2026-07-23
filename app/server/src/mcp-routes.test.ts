@@ -123,6 +123,61 @@ describe("MCP project operation routes", () => {
   });
 });
 
+describe("MCP enablement routes", () => {
+  test("disables and re-enables a User server through global settings", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const inventory = await (await app.request("/api/mcp")).json() as {
+      servers: Array<{ id: string; name: string; enablement: { enabled: boolean; canToggle: boolean } }>;
+    };
+    const server = inventory.servers.find((item) => item.name === "global")!;
+    expect(server.enablement).toMatchObject({ enabled: true, canToggle: true });
+
+    const operation = { id: server.id, enabled: false };
+    const preview = await (await app.request("/api/mcp/enablement/preview", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(operation),
+    })).json() as { fingerprint: string };
+    const applied = await app.request("/api/mcp/enablement/apply", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ operation, fingerprint: preview.fingerprint }),
+    });
+    expect(applied.status).toBe(200);
+    expect(JSON.parse(readFileSync(join(userDir, "settings.json"), "utf8")).deniedMcpServers)
+      .toEqual([{ serverName: "global" }]);
+
+    const disabled = await (await app.request("/api/mcp")).json() as {
+      servers: Array<{ id: string; name: string; enablement: { enabled: boolean; canToggle: boolean } }>;
+    };
+    const disabledServer = disabled.servers.find((item) => item.name === "global")!;
+    expect(disabledServer.enablement).toMatchObject({ enabled: false, canToggle: true });
+  });
+
+  test("uses project access settings for a shared .mcp.json server", async () => {
+    const app = createApp({ port: 0, claudeDirOverride: userDir, serveWebAssets: false });
+    const query = `projectDir=${encodeURIComponent(projectDir)}`;
+    const inventory = await (await app.request(`/api/mcp?view=project&${query}`)).json() as {
+      servers: Array<{ id: string; name: string }>;
+    };
+    const server = inventory.servers.find((item) => item.name === "shared")!;
+    const operation = { id: server.id, enabled: true };
+    const preview = await (await app.request(`/api/mcp/enablement/preview?${query}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(operation),
+    })).json() as { fingerprint: string };
+    const applied = await app.request(`/api/mcp/enablement/apply?${query}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ operation, fingerprint: preview.fingerprint }),
+    });
+    expect(applied.status).toBe(200);
+    expect(JSON.parse(readFileSync(join(projectDir, ".claude", "settings.local.json"), "utf8")).enabledMcpjsonServers)
+      .toEqual(["shared"]);
+  });
+});
+
 describe("MCP Claude CLI operation routes", () => {
   test("previews a User server add without invoking Claude, then confirms the registry change", async () => {
     let calls = 0;

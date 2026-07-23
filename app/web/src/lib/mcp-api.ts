@@ -52,6 +52,13 @@ export interface McpServerListItem {
   resolution: McpResolution;
   auth: McpAuth;
   approvalOpinions: Array<{ source: string; state: "approved" | "rejected" | "approve-all" }>;
+  restrictionOpinions: Array<{ source: string; kind: "denied" | "not-allowed" | "connectors-disabled" }>;
+  enablement: {
+    enabled: boolean;
+    canToggle: boolean;
+    mechanism: "project-access" | "settings-deny" | null;
+    reason?: string;
+  };
   diagnostics: McpDiagnostic[];
   hardcodedSecretFields: string[];
   missingEnvironmentVariables: string[];
@@ -97,6 +104,7 @@ export interface McpOperationPreview {
 
 export type McpApplyResult = { status: "applied"; changedFiles: string[] } | { status: "no-op" };
 export type McpCliApplyResult = { status: "applied"; output: string };
+export interface McpEnablementOperation { id: string; enabled: boolean }
 
 function withQuery(path: string, params: Record<string, string | undefined>) {
   const query = new URLSearchParams();
@@ -139,6 +147,36 @@ export function applyMcpOperation(
   fingerprint: string,
 ): Promise<McpApplyResult> {
   return operationRequest("apply", projectDir, { operation, fingerprint });
+}
+
+async function enablementRequest<T>(
+  endpoint: "preview" | "apply",
+  body: unknown,
+  projectDir?: string,
+): Promise<T> {
+  const response = await fetch(withQuery(`/api/mcp/enablement/${endpoint}`, { projectDir }), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const result = await response.json().catch(() => ({})) as T & { error?: string };
+  if (!response.ok) throw new Error(result.error ?? `Could not ${endpoint} MCP enablement.`);
+  return result;
+}
+
+export function previewMcpEnablement(
+  operation: McpEnablementOperation,
+  projectDir?: string,
+): Promise<McpOperationPreview> {
+  return enablementRequest("preview", operation, projectDir);
+}
+
+export function applyMcpEnablement(
+  operation: McpEnablementOperation,
+  fingerprint: string,
+  projectDir?: string,
+): Promise<McpApplyResult> {
+  return enablementRequest("apply", { operation, fingerprint }, projectDir);
 }
 
 async function cliOperationRequest<T>(

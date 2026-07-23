@@ -29,6 +29,18 @@ export interface McpApprovalOpinion {
   state: "approved" | "rejected" | "approve-all";
 }
 
+export interface McpRestrictionOpinion {
+  source: string;
+  kind: "denied" | "not-allowed" | "connectors-disabled";
+}
+
+export interface McpEnablement {
+  enabled: boolean;
+  canToggle: boolean;
+  mechanism: "project-access" | "settings-deny" | null;
+  reason?: string;
+}
+
 export interface RedactedEntry {
   key: string;
   valueKind: "environment-reference" | "configured" | "empty";
@@ -61,6 +73,8 @@ export interface McpServerListItem {
   resolution: McpResolution;
   auth: McpAuth;
   approvalOpinions: McpApprovalOpinion[];
+  restrictionOpinions: McpRestrictionOpinion[];
+  enablement: McpEnablement;
   diagnostics: McpDiagnostic[];
   hardcodedSecretFields: string[];
   missingEnvironmentVariables: string[];
@@ -338,6 +352,13 @@ function makeCandidate(name: string, rawValue: unknown, source: McpSourceRef, ne
       resolution: invalid ? "invalid" : "shadowed",
       auth: authFor(raw, registeredName, needsAuth, transport),
       approvalOpinions: [],
+      restrictionOpinions: [],
+      enablement: {
+        enabled: false,
+        canToggle: false,
+        mechanism: null,
+        reason: "This definition has not been resolved yet.",
+      },
       diagnostics,
       hardcodedSecretFields: secrets,
       missingEnvironmentVariables: missing,
@@ -416,7 +437,8 @@ function wildcardMatches(pattern: string, value: string): boolean {
 
 function entryMatches(entry: unknown, candidate: Candidate): boolean {
   if (!isRecord(entry)) return false;
-  if (typeof entry.serverName === "string" && entry.serverName === candidate.item.name) return true;
+  if (typeof entry.serverName === "string"
+    && (entry.serverName === candidate.item.name || entry.serverName === candidate.item.registeredName)) return true;
   if (typeof entry.serverUrl === "string" && typeof candidate.raw.url === "string") return wildcardMatches(entry.serverUrl, candidate.raw.url);
   if (Array.isArray(entry.serverCommand) && typeof candidate.raw.command === "string") {
     return JSON.stringify(entry.serverCommand) === JSON.stringify([candidate.raw.command, ...(Array.isArray(candidate.raw.args) ? candidate.raw.args : [])]);
@@ -425,7 +447,6 @@ function entryMatches(entry: unknown, candidate: Candidate): boolean {
 }
 
 function applyRestrictions(candidates: Candidate[], settings: SourcedSettings[]) {
-  const denied = settings.flatMap((tier) => Array.isArray(tier.value.deniedMcpServers) ? tier.value.deniedMcpServers : []);
   const allowSources = settings.filter((tier) => Array.isArray(tier.value.allowedMcpServers));
   const managedOnly = settings.some((tier) => tier.source === "policySettings" && tier.value.allowManagedMcpServersOnly === true);
   const effectiveAllowSources = managedOnly ? allowSources.filter((tier) => tier.source === "policySettings") : allowSources;
@@ -434,15 +455,72 @@ function applyRestrictions(candidates: Candidate[], settings: SourcedSettings[])
   const connectorsDisabled = settings.some((tier) => tier.value.disableClaudeAiConnectors === true);
   for (const candidate of candidates) {
     if (!candidate.item.effective) continue;
-    const deniedMatch = denied.some((entry) => entryMatches(entry, candidate));
+    const deniedMatches = settings.filter((tier) =>
+      Array.isArray(tier.value.deniedMcpServers)
+      && tier.value.deniedMcpServers.some((entry) => entryMatches(entry, candidate)));
+    const deniedMatch = deniedMatches.length > 0;
     const allowedMatch = !allowlistPresent || allowed.some((entry) => entryMatches(entry, candidate));
     const connectorBlocked = candidate.item.source.kind === "connector" && connectorsDisabled;
     if (!deniedMatch && allowedMatch && !connectorBlocked) continue;
+    candidate.item.restrictionOpinions = [
+      ...deniedMatches.map((tier) => ({ source: tier.source, kind: "denied" as const })),
+      ...(!allowedMatch ? effectiveAllowSources.map((tier) => ({ source: tier.source, kind: "not-allowed" as const })) : []),
+      ...(connectorBlocked
+        ? settings.filter((tier) => tier.value.disableClaudeAiConnectors === true)
+          .map((tier) => ({ source: tier.source, kind: "connectors-disabled" as const }))
+        : []),
+    ];
     candidate.item.effective = false;
     candidate.item.resolution = "policy-blocked";
     candidate.item.diagnostics.push({ severity: "warning", code: "policy-blocked", message: connectorBlocked
       ? "Claude.ai connectors are disabled by settings."
       : deniedMatch ? "A deniedMcpServers rule blocks this server." : "No allowedMcpServers rule admits this server." });
+  }
+}
+
+function applyEnablement(candidates: Candidate[], projectDir?: string) {
+  const writableSettingsSource = projectDir ? "localSettings" : "userSettings";
+  for (const candidate of candidates) {
+    const item = candidate.item;
+    if (item.source.kind === "project") {
+      const rejectedOutsideTarget = item.approvalOpinions.some((opinion) =>
+        opinion.state === "rejected" && opinion.source !== writableSettingsSource);
+      const resolutionEligible = item.resolution === "effective";
+      item.enablement = {
+        enabled: resolutionEligible && item.access === "approved",
+        canToggle: resolutionEligible && (!rejectedOutsideTarget || item.access !== "rejected"),
+        mechanism: resolutionEligible ? "project-access" : null,
+        reason: !resolutionEligible
+          ? "Resolve this definition's state before changing project access."
+          : rejectedOutsideTarget && item.access === "rejected"
+            ? "A higher or shared settings tier rejects this server."
+            : undefined,
+      };
+      continue;
+    }
+
+    const disabledOnlyAtWritableTier = item.resolution === "policy-blocked"
+      && item.restrictionOpinions.length > 0
+      && item.restrictionOpinions.every((opinion) =>
+        opinion.kind === "denied" && opinion.source === writableSettingsSource);
+    const canDisable = item.resolution === "effective" && item.source.kind !== "managed";
+    const canEnable = disabledOnlyAtWritableTier && item.source.kind !== "managed";
+    item.enablement = {
+      enabled: item.resolution === "effective",
+      canToggle: canDisable || canEnable,
+      mechanism: canDisable || canEnable ? "settings-deny" : null,
+      reason: canDisable || canEnable
+        ? undefined
+        : item.source.kind === "managed"
+          ? "Managed MCP definitions can only be changed by policy."
+          : item.resolution === "policy-blocked"
+            ? "Another settings or policy rule blocks this server."
+            : item.resolution === "shadowed"
+              ? "This definition is shadowed by a higher-precedence server."
+              : item.resolution === "suppressed-by-managed"
+                ? "Managed MCP configuration suppresses this definition."
+                : "Fix this definition before changing its enablement.",
+    };
   }
 }
 
@@ -545,6 +623,7 @@ export function listMcpServers(input: ListMcpInput): McpInventory {
   resolveCandidates(candidates, managedExclusive, allowConnectorsWithManaged);
   approvalState(candidates, projectStateObject, input.settingsSources);
   applyRestrictions(candidates, input.settingsSources);
+  applyEnablement(candidates, input.projectDir);
 
   const stalePath = join(input.userDir, "mcp.json");
   if (existsSync(stalePath)) issues.push({ severity: "warning", code: "legacy-mcp-config", message: "A legacy mcp.json exists in the config root but Claude Code no longer loads it.", path: stalePath });

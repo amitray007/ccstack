@@ -418,7 +418,7 @@ body {
 }
 
 .mcp-grid {
-  grid-template-columns: 36px minmax(240px, 1fr) 84px 112px 112px 32px;
+  grid-template-columns: 44px 36px minmax(240px, 1fr) 84px 112px 112px 32px;
 }
 
 .mcp-primary-column {
@@ -528,7 +528,7 @@ body {
 
 @container (max-width: 820px) {
   .mcp-grid {
-    grid-template-columns: 36px minmax(200px, 1fr) 112px 112px 32px;
+    grid-template-columns: 44px 36px minmax(200px, 1fr) 112px 112px 32px;
   }
 
   .mcp-transport-column {
@@ -538,7 +538,7 @@ body {
 
 @container (max-width: 560px) {
   .mcp-grid {
-    grid-template-columns: 36px minmax(0, 1fr) 104px 32px;
+    grid-template-columns: 44px 36px minmax(0, 1fr) 104px 32px;
   }
 
   .mcp-connection-column {

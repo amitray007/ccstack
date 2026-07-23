@@ -198,6 +198,9 @@ preview/apply pairs:
 - `/api/mcp/project/operations/preview|apply` for project `.mcp.json` create, edit, and remove,
   plus project trust states (approve, reject, or return to pending).
 - `/api/mcp/cli/operations/preview|apply` for User and Local add/remove through `claude mcp`.
+- `/api/mcp/enablement/preview|apply` for binary enable/disable controls. Shared project
+  definitions use their access arrays; every other writable source uses a scoped
+  `deniedMcpServers` name rule.
 
 Apply requests are fingerprint-bound to the state that was reviewed. Project writes use the
 existing atomic write path; Claude-owned scopes are re-read after the CLI exits and only report
@@ -208,25 +211,29 @@ success when the scoped registry actually changed.
 - **Tier:** Project definitions are editable config. User/local (`claude-json`) and managed
   servers remain read-only through the filesystem type model; User and Local add/remove route
   through the Claude CLI instead.
-- **Effect timing:** **new session.** There is no live reload for MCP — every `.mcp.json` edit,
+- **Effect timing:** **new session.** ccstack cannot change a running Claude session's MCP
+  context — every `.mcp.json` edit,
   `~/.claude.json` `mcpServers` edit, approval-flag change, and `claude mcp add/remove` affects the
-  *next* session. The one exception is enabling/disabling a plugin's MCP servers, which takes a
-  `/reload-plugins` chip.
-- **Toggle:** to approve/reject a project server, **write `enabledMcpjsonServers` /
-  `disabledMcpjsonServers` into `~/.claude/settings.json`** (user scope — always honored, never
-  committed) or the project's gitignored `.claude/settings.local.json`. **Never** write a committed
-  `.claude/settings.json` (ignored in untrusted clones; a supply-chain footgun) and **never**
-  `~/.claude.json`.
+  *next* session. Claude's interactive `/mcp` screen can change the current session, but the
+  external `claude mcp` command has no enable/disable subcommand ccstack can safely invoke.
+- **Toggle:** shared project servers map **Enabled** to approval and **Disabled** to rejection in
+  the project's gitignored `.claude/settings.local.json`. User, Local, plugin, and Claude.ai
+  connector rows add/remove an exact `{ "serverName": "…" }` rule in `deniedMcpServers`:
+  `~/.claude/settings.json` in Global scope or `.claude/settings.local.json` in Project scope.
+  The definition remains installed and can be restored with one click. **Never** write a committed
+  `.claude/settings.json` for a personal toggle and **never** write `~/.claude.json`.
 - **Reads:** fold all five sources replace-by-key, resolve the 4-state status per server, tag
   provenance, and scan `headers`/`env` for hardcoded credentials.
-- **Writes:** the only MCP file ccstack writes directly is **project `.mcp.json`** (small,
-  git-tracked, single-purpose) — atomically, preserving key order, with a real diff first. Add/
+- **Writes:** ccstack writes **project `.mcp.json`** definitions and the two documented settings
+  files above through the same conflict-aware, minimal JSON mutation path. Add/
   remove a user- or local-scope server by **shelling out to `claude mcp add|remove`**, which owns
   and serializes its own writes.
 - **Update / disable:** project definitions have an in-place editor and a 4-state access control.
-  Claude CLI currently exposes no generic in-place update or disable command for User/Local
-  definitions, so ccstack does not present a misleading toggle. Replace those definitions by
-  reviewing a removal and then adding the replacement.
+  All eligible rows also expose a binary toggle; managed, invalid, shadowed, suppressed, or
+  externally policy-blocked rows remain inert and name the blocking reason. User/Local definitions
+  still require remove-and-add for an in-place content update.
+- **No `.ccstack/` state:** Claude's own settings already represent the choice with the right
+  scope and precedence. A second registry would drift from the actual runtime configuration.
 
 ## Honest constraints
 

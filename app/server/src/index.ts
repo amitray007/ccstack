@@ -75,12 +75,17 @@ import {
   type PluginOperationScope,
 } from "./core/plugin-operations";
 import { listCatalogPlugins, type CatalogPluginItem } from "./core/plugin-catalog";
-import { listMcpServers, type McpPluginInput } from "./core/mcp";
+import { listMcpServers, type McpInventory, type McpPluginInput } from "./core/mcp";
 import {
   applyMcpProjectOperation,
   parseMcpProjectOperation,
   planMcpProjectOperation,
 } from "./core/mcp-mutations";
+import {
+  applyMcpSettingsToggle,
+  planMcpSettingsToggle,
+  type McpSettingsToggleOperation,
+} from "./core/mcp-enablement";
 import {
   mcpCliDefinitionSignature,
   parseMcpCliOperation,
@@ -116,6 +121,24 @@ export function createApp(opts: ServerOptions) {
   let mcpOperationInProgress = false;
 
   const app = new Hono();
+
+  const resolveMcpInventory = (projectDir?: string, view?: string): McpInventory => {
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const pluginInputs: McpPluginInput[] = listPlugins({ userDir: configRoot.path, projectDir, settingsSources })
+      .filter((plugin) => plugin.installed && plugin.effectiveEnabled)
+      .flatMap((plugin) => plugin.installs.map((install) => ({ pluginId: plugin.id, installPath: install.installPath })));
+    const inventory = listMcpServers({
+      userDir: configRoot.path,
+      projectDir,
+      projectLabel: projectDir ? projectDir.split("/").filter(Boolean).at(-1) : undefined,
+      settingsSources,
+      plugins: pluginInputs,
+    });
+    const servers = view === "project"
+      ? inventory.servers.filter((server) => server.source.kind === "local" || server.source.kind === "project" || server.source.kind === "plugin")
+      : inventory.servers.filter((server) => server.source.kind === "user" || server.source.kind === "plugin" || server.source.kind === "connector" || server.source.kind === "managed");
+    return { ...inventory, servers };
+  };
 
   app.get("/api/config-root", (c) => {
     return c.json({ path: configRoot.path, source: configRoot.source });
@@ -237,22 +260,70 @@ export function createApp(opts: ServerOptions) {
     const projectDir = c.req.query("projectDir") || undefined;
     const view = c.req.query("view") || undefined;
     if (view === "project" && !projectDir) return c.json({ error: 'view "project" requires ?projectDir=' }, 400);
+    return c.json(resolveMcpInventory(projectDir, view));
+  });
 
-    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
-    const pluginInputs: McpPluginInput[] = listPlugins({ userDir: configRoot.path, projectDir, settingsSources })
-      .filter((plugin) => plugin.installed && plugin.effectiveEnabled)
-      .flatMap((plugin) => plugin.installs.map((install) => ({ pluginId: plugin.id, installPath: install.installPath })));
-    const inventory = listMcpServers({
-      userDir: configRoot.path,
-      projectDir,
-      projectLabel: projectDir ? projectDir.split("/").filter(Boolean).at(-1) : undefined,
-      settingsSources,
-      plugins: pluginInputs,
-    });
-    const servers = view === "project"
-      ? inventory.servers.filter((server) => server.source.kind === "local" || server.source.kind === "project" || server.source.kind === "plugin")
-      : inventory.servers.filter((server) => server.source.kind === "user" || server.source.kind === "plugin" || server.source.kind === "connector" || server.source.kind === "managed");
-    return c.json({ ...inventory, servers });
+  const resolveMcpToggle = (raw: unknown, projectDir?: string) => {
+    if (typeof raw !== "object" || raw === null || !("id" in raw) || !("enabled" in raw)
+      || typeof raw.id !== "string" || typeof raw.enabled !== "boolean") {
+      throw new Error("MCP server id and enabled state are required.");
+    }
+    const inventory = resolveMcpInventory(projectDir, projectDir ? "project" : undefined);
+    const item = inventory.servers.find((server) => server.id === raw.id);
+    if (!item) throw new Error("That MCP server is no longer available in this scope.");
+    if (!item.enablement.canToggle || !item.enablement.mechanism) {
+      throw new Error(item.enablement.reason ?? "This MCP server cannot be toggled here.");
+    }
+    if (item.enablement.mechanism === "project-access") {
+      if (!projectDir) throw new Error("Project MCP access requires a selected project.");
+      const operation = {
+        action: "access" as const,
+        name: item.name,
+        state: raw.enabled ? "approved" as const : "rejected" as const,
+      };
+      return { item, operation, plan: planMcpProjectOperation(projectDir, operation) };
+    }
+    const operation: McpSettingsToggleOperation = {
+      name: item.name,
+      registeredName: item.registeredName,
+      enabled: raw.enabled,
+    };
+    return { item, operation, plan: planMcpSettingsToggle(configRoot.path, projectDir, operation) };
+  };
+
+  app.post("/api/mcp/enablement/preview", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    try {
+      return c.json(resolveMcpToggle(await c.req.json().catch(() => undefined), projectDir).plan.preview);
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Could not preview MCP enablement." }, 400);
+    }
+  });
+
+  app.post("/api/mcp/enablement/apply", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const body = await c.req.json().catch(() => undefined);
+    if (typeof body !== "object" || body === null || !("operation" in body) || !("fingerprint" in body)
+      || typeof body.fingerprint !== "string") {
+      return c.json({ error: "operation and fingerprint are required" }, 400);
+    }
+    try {
+      const resolved = resolveMcpToggle(body.operation, projectDir);
+      const result = resolved.item.enablement.mechanism === "project-access"
+        ? applyMcpProjectOperation(projectDir!, resolved.operation as ReturnType<typeof parseMcpProjectOperation>, body.fingerprint)
+        : applyMcpSettingsToggle(
+            configRoot.path,
+            projectDir,
+            resolved.operation as McpSettingsToggleOperation,
+            body.fingerprint,
+          );
+      if (result.status === "conflict") {
+        return c.json({ status: "conflict" as const, error: "The target file changed after review. Reload and try again." }, 409);
+      }
+      return c.json(result);
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Could not apply MCP enablement." }, 400);
+    }
   });
 
   app.post("/api/mcp/project/operations/preview", async (c) => {

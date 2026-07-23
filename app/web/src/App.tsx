@@ -120,7 +120,7 @@ export function App() {
           panelCollapsed={panelCollapsed} onNavigate={navigate} />
       ) : (
         <McpScreen key={`mcp:${scopeKey}`} onSelectionChange={setHasSelection}
-          panelCollapsed={panelCollapsed} onNavigate={navigate} />
+          onToastRequest={setToast} panelCollapsed={panelCollapsed} onNavigate={navigate} />
       )}
 
       <div
@@ -136,7 +136,7 @@ export function App() {
               <b className="font-mono text-[11px] font-normal text-text-muted">j/k</b> navigate
             </span>
           ) : null}
-          {activeSurface === "Workflows" || activeSurface === "MCP" ? null : <span className="max-[820px]:hidden">
+          {activeSurface === "Workflows" ? null : <span className="max-[820px]:hidden">
             <b className="font-mono text-[11px] font-normal text-text-muted">space</b> toggle
           </span>}
           <span className="max-[620px]:hidden">

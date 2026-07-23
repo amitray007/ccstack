@@ -9,6 +9,8 @@ import { ScopeSelector } from "../ScopeSelector";
 import { McpDetailPanel } from "./McpDetailPanel";
 import { NewMcpModal } from "./NewMcpModal";
 import { McpRow } from "./McpRow";
+import type { UndoToastState } from "../skills/UndoToast";
+import { useMcpEnablement } from "../../hooks/useMcpEnablement";
 
 interface McpSection { key: string; heading: string; items: McpServerListItem[] }
 
@@ -30,12 +32,14 @@ function sectionsFor(items: McpServerListItem[]): McpSection[] {
   return [...groups.values()];
 }
 
-export function McpScreen({ onSelectionChange, panelCollapsed = false, onNavigate }: {
+export function McpScreen({ onSelectionChange, onToastRequest, panelCollapsed = false, onNavigate }: {
   onSelectionChange: (selected: boolean) => void;
+  onToastRequest: (toast: UndoToastState | null) => void;
   panelCollapsed?: boolean;
   onNavigate: (label: string) => void;
 }) {
   const mcp = useMcp();
+  const { toggle } = useMcpEnablement(onToastRequest);
   const [query, setQuery] = useState("");
   const [newMcpOpen, setNewMcpOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -65,7 +69,10 @@ export function McpScreen({ onSelectionChange, panelCollapsed = false, onNavigat
     onPrev: (id) => { const index = filtered.findIndex((item) => item.id === id); focusAt(index < 0 ? 0 : Math.max(index - 1, 0)); },
     onOpen: (id) => { if (id) select(id); },
     onEscape: () => { if (selectedId) { const id = selectedId; select(null); requestAnimationFrame(() => rowRefs.current.get(id)?.focus()); } },
-    onToggle: () => {},
+    onToggle: (id) => {
+      const item = filtered.find((server) => server.id === id);
+      if (item?.enablement.canToggle) void toggle(item);
+    },
     onFocusSearch: () => searchRef.current?.focus(),
     isSearchFocused: () => document.activeElement === searchRef.current,
   });
@@ -114,15 +121,16 @@ export function McpScreen({ onSelectionChange, panelCollapsed = false, onNavigat
                 <span className="font-medium text-text">{section.heading}</span><span className="tabular-nums text-text-faint">{section.items.length}</span>
               </div>
               <div aria-hidden="true" className="mcp-grid grid min-h-[30px] items-center border-b border-border-subtle bg-bg-app/30 py-1 pl-3 pr-2 text-xs text-text-faint">
-                <span /><span className="mcp-primary-column">Server</span><span className="mcp-transport-column">Transport</span><span className="mcp-access-column">Access</span><span className="mcp-connection-column">Connection</span><span />
+                <span /><span /><span className="mcp-primary-column">Server</span><span className="mcp-transport-column">Transport</span><span className="mcp-access-column">Access</span><span className="mcp-connection-column">Connection</span><span />
               </div>
               <div role="list" aria-label={`${section.heading} MCP servers`}>{section.items.map((item) => <McpRow key={item.id}
                 item={item} selected={selectedId === item.id} focused={rovingId === item.id}
                 onSelect={() => { setFocusedId(item.id); select(item.id); }} onFocus={() => setFocusedId(item.id)}
+                onToggle={() => void toggle(item)}
                 rowRef={(element) => element ? rowRefs.current.set(item.id, element) : rowRefs.current.delete(item.id)} />)}</div>
             </section>)}</div>}
     </main>
-    {selected && !panelCollapsed ? <McpDetailPanel item={selected} onClose={() => {
+    {selected && !panelCollapsed ? <McpDetailPanel item={selected} onToggle={() => void toggle(selected)} onClose={() => {
       const id = selected.id; select(null); requestAnimationFrame(() => rowRefs.current.get(id)?.focus());
     }} /> : null}
     <NewMcpModal open={newMcpOpen} onClose={() => setNewMcpOpen(false)} />

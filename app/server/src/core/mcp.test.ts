@@ -118,6 +118,43 @@ describe("MCP read model", () => {
     expect(server.approvalOpinions).toHaveLength(2);
   });
 
+  test("exposes a scoped enablement control for shared project servers", () => {
+    writeJSON(claudeJsonPath, {});
+    writeJSON(join(projectDir, ".mcp.json"), { mcpServers: { server: { command: "server" } } });
+    const pending = inventory().servers[0]!;
+    expect(pending.enablement).toMatchObject({
+      enabled: false,
+      canToggle: true,
+      mechanism: "project-access",
+    });
+
+    const approved = inventory([{
+      source: "localSettings",
+      value: { enabledMcpjsonServers: ["server"] },
+    }]).servers[0]!;
+    expect(approved.enablement.enabled).toBe(true);
+  });
+
+  test("matches plugin registered names in deniedMcpServers and allows a local reversal", () => {
+    writeJSON(claudeJsonPath, {});
+    const pluginRoot = join(root, "plugin");
+    writeJSON(join(pluginRoot, ".claude-plugin", "plugin.json"), {
+      mcpServers: { tools: { command: "tools" } },
+    });
+    const result = inventory([{
+      source: "localSettings",
+      value: { deniedMcpServers: [{ serverName: "plugin:catalog@official:tools" }] },
+    }], [{ pluginId: "catalog@official", installPath: pluginRoot }]);
+    const server = result.servers[0]!;
+    expect(server.resolution).toBe("policy-blocked");
+    expect(server.restrictionOpinions).toEqual([{ source: "localSettings", kind: "denied" }]);
+    expect(server.enablement).toMatchObject({
+      enabled: false,
+      canToggle: true,
+      mechanism: "settings-deny",
+    });
+  });
+
   test("managed configuration is exclusive even when its server map is empty", () => {
     writeJSON(claudeJsonPath, { mcpServers: { user: { command: "user" } }, claudeAiMcpEverConnected: ["Notion"] });
     writeJSON(managedPath, { mcpServers: {} });

@@ -3,6 +3,7 @@ import type { McpServerListItem } from "../../lib/mcp-api";
 import { MiddleTruncate } from "../MiddleTruncate";
 import { OverflowMenu } from "../skills/OverflowMenu";
 import { Popover } from "../skills/Popover";
+import { McpToggle } from "./McpToggle";
 
 function resolutionLabel(item: McpServerListItem) {
   if (item.resolution === "effective") return "Effective";
@@ -44,18 +45,24 @@ function resolutionTone(item: McpServerListItem) {
   return item.effective ? "text-text-muted" : "text-text-faint";
 }
 
-export function McpRow({ item, selected, focused, onSelect, onFocus, rowRef }: {
+export function McpRow({ item, selected, focused, onSelect, onFocus, onToggle, rowRef }: {
   item: McpServerListItem;
   selected: boolean;
   focused: boolean;
   onSelect: () => void;
   onFocus: () => void;
+  onToggle: () => void;
   rowRef?: (element: HTMLDivElement | null) => void;
 }) {
   return <div ref={rowRef} role="listitem" aria-current={selected ? "true" : undefined}
     tabIndex={focused ? 0 : -1} data-capability-row={item.id} onClick={onSelect} onFocus={onFocus}
     className={["mcp-grid relative grid min-h-12 cursor-pointer items-center border-b border-border-subtle py-1 pl-3 pr-2 last:border-b-0 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus", selected ? "bg-bg-active" : "hover:bg-bg-hover"].join(" ")}>
     {selected ? <span className="absolute bottom-1.5 left-0 top-1.5 w-0.5 rounded-sm bg-text" /> : null}
+    <span className="flex justify-center" onClick={(event) => event.stopPropagation()}>
+      <McpToggle enabled={item.enablement.enabled}
+        reason={item.enablement.canToggle ? undefined : item.enablement.reason}
+        onToggle={item.enablement.canToggle ? onToggle : undefined} />
+    </span>
     <span className="flex justify-center" onClick={(event) => event.stopPropagation()}>
       <Popover ariaLabel={`${item.name} resolution details`} trigger={
         <span className={`touch-icon-target flex h-7 w-7 items-center justify-center rounded-control ${resolutionTone(item)}`}>
@@ -81,6 +88,11 @@ export function McpRow({ item, selected, focused, onSelect, onFocus, rowRef }: {
     <span className="flex justify-center" onClick={(event) => event.stopPropagation()}>
       <OverflowMenu items={[
         { key: "open", label: selected ? "Close panel" : "Open panel", onSelect },
+        ...(item.enablement.canToggle ? [{
+          key: "toggle",
+          label: item.enablement.enabled ? "Disable" : "Enable",
+          onSelect: onToggle,
+        }] : []),
         { key: "copy", label: "Copy identifier", onSelect: () => void navigator.clipboard?.writeText(item.registeredName) },
       ]} ariaLabel={`${item.name} actions`} tabIndex={focused ? 0 : -1} />
     </span>
