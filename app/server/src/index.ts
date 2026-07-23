@@ -169,6 +169,12 @@ import {
   parseMarketplaceMutationOperation,
   planMarketplaceMutation,
 } from "./core/marketplaces";
+import {
+  applyWorktreeMutation,
+  listWorktrees,
+  parseWorktreeMutationOperation,
+  planWorktreeMutation,
+} from "./core/worktrees";
 
 export interface ServerOptions {
   port: number;
@@ -350,6 +356,70 @@ export function createApp(opts: ServerOptions) {
     } catch (error) {
       return c.json({
         error: error instanceof Error ? error.message : "Could not apply the marketplace change.",
+      }, 400);
+    }
+  });
+
+  app.get("/api/worktrees", (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const view = c.req.query("view") === "project" ? "project" : "user";
+    if (view === "project" && !projectDir) {
+      return c.json({ error: 'view "project" requires ?projectDir=' }, 400);
+    }
+    try {
+      return c.json(listWorktrees({
+        userDir: configRoot.path,
+        projectDir,
+        view,
+        settingsSources: buildSettingsSources({ userDir: configRoot.path, projectDir }),
+      }));
+    } catch (error) {
+      return c.json({
+        error: error instanceof Error ? error.message : "Could not load worktree configuration.",
+      }, 400);
+    }
+  });
+
+  app.post("/api/worktrees/operations/preview", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    try {
+      const operation = parseWorktreeMutationOperation(
+        await c.req.json().catch(() => undefined),
+      );
+      const plan = planWorktreeMutation(configRoot.path, projectDir, operation);
+      return c.json(sanitizeSettingsPlanForClient(plan));
+    } catch (error) {
+      return c.json({
+        error: error instanceof Error ? error.message : "Could not preview the worktree change.",
+      }, 400);
+    }
+  });
+
+  app.post("/api/worktrees/operations/apply", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const body = await c.req.json().catch(() => undefined);
+    if (typeof body !== "object" || body === null || !("operation" in body)
+      || !("fingerprint" in body) || typeof body.fingerprint !== "string") {
+      return c.json({ error: "operation and fingerprint are required" }, 400);
+    }
+    try {
+      const operation = parseWorktreeMutationOperation(body.operation);
+      const result = applyWorktreeMutation(
+        configRoot.path,
+        projectDir,
+        operation,
+        body.fingerprint,
+      );
+      if (result.status === "conflict") {
+        return c.json({
+          error: "The worktree configuration changed after review. Review it again.",
+          result,
+        }, 409);
+      }
+      return c.json(result);
+    } catch (error) {
+      return c.json({
+        error: error instanceof Error ? error.message : "Could not apply the worktree change.",
       }, 400);
     }
   });

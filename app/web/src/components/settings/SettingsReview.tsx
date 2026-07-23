@@ -3,7 +3,7 @@ import { buildLineDiff, type DiffLine } from "../../lib/line-diff";
 import type { SettingsMutationPreview } from "../../lib/settings-operations-api";
 
 export function SettingsReview<Operation>({ preview, busy, error, onBack, onApply }: {
-  preview: SettingsMutationPreview<Operation>;
+  preview: SettingsMutationPreview<Operation> & { warnings?: string[] };
   busy: boolean;
   error: string | null;
   onBack: () => void;
@@ -20,6 +20,10 @@ export function SettingsReview<Operation>({ preview, busy, error, onBack, onAppl
           </div>
         </div>
       </div>
+      {preview.warnings?.map((warning) => <div key={warning}
+        className="mt-3 rounded-control border border-warn/30 px-3 py-2.5 text-xs leading-5 text-warn">
+        {warning}
+      </div>)}
       {preview.diff.files.map((file) => <div key={file.path} className="mt-4 overflow-hidden rounded-panel border border-border-subtle">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b border-border-subtle bg-bg-app px-3 py-2">
           <div className="min-w-0 break-all font-mono text-[11px] text-text-faint">{file.path}</div>
