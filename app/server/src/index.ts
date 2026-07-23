@@ -26,7 +26,17 @@ import {
   validateCommandName,
 } from "./core/command-crud";
 import { listAgents, type AgentListItem } from "./core/agents";
-import { listWorkflows } from "./core/workflows";
+import { listWorkflows, type WorkflowListItem } from "./core/workflows";
+import {
+  applyWorkflowDiff,
+  computeCreateWorkflowDiff,
+  computeDeleteWorkflowDiff,
+  computeEditWorkflowDiff,
+  isPathInsideWorkflowsDir,
+  validateWorkflowContent,
+  validateWorkflowName,
+  workflowFileExists,
+} from "./core/workflow-crud";
 import { applyAgentStateDiff, computeAgentStateDiff } from "./core/agent-controls";
 import {
   computeSkillOverrideDiff,
@@ -2567,6 +2577,12 @@ export function createApp(opts: ServerOptions) {
     return realpathOrSelf(join(projectDir, ".claude", "commands"));
   }
 
+  function resolveWorkflowsDirForScope(scope: "user" | "project", projectDir: string | undefined): string | undefined {
+    if (scope === "user") return realpathOrSelf(join(configRoot.path, "workflows"));
+    if (!projectDir) return undefined;
+    return realpathOrSelf(join(projectDir, ".claude", "workflows"));
+  }
+
   function findSkillOrError(
     id: string,
     projectDir: string | undefined,
@@ -2643,6 +2659,51 @@ export function createApp(opts: ServerOptions) {
         : undefined;
     if (!agentsDir) return { error: { message: "could not resolve scope for this agent", status: 400 } };
     return { item: match, agentsDir };
+  }
+
+  function findWorkflowOrError(
+    id: string,
+    projectDir: string | undefined,
+  ): { error: { message: string; status: 404 | 400 } } | {
+    item: WorkflowListItem;
+    workflows: WorkflowListItem[];
+    workflowsDir: string;
+  } {
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
+    const workflows = listWorkflows({ userDir: configRoot.path, projectDir, installedPlugins });
+    const match = workflows.find((workflow) => workflow.surface.path === id);
+    if (!match) return { error: { message: "not found", status: 404 } };
+    if (match.isPluginWorkflow) {
+      return {
+        error: {
+          message: "Plugin workflows live in the marketplace cache and are not editable in place.",
+          status: 400,
+        },
+      };
+    }
+    const workflowsDir = match.source.kind === "personal"
+      ? realpathOrSelf(join(configRoot.path, "workflows"))
+      : match.source.kind === "project"
+        ? realpathOrSelf(join(projectDir ?? "", ".claude", "workflows"))
+        : undefined;
+    if (!workflowsDir) return { error: { message: "could not resolve scope for this workflow", status: 400 } };
+    return { item: match, workflows, workflowsDir };
+  }
+
+  function workflowNameCollision(
+    workflows: WorkflowListItem[],
+    sourceKind: "personal" | "project",
+    name: string,
+    excludingPath?: string,
+  ): WorkflowListItem | undefined {
+    return workflows.find((workflow) =>
+      workflow.status === "loaded"
+      && workflow.source.kind === sourceKind
+      && workflow.meta.name === name
+      && workflow.surface.path !== excludingPath
+      && workflow.surface.realPath !== excludingPath
+    );
   }
 
   app.post("/api/commands/:id/content/diff", async (c) => {
@@ -2785,6 +2846,180 @@ export function createApp(opts: ServerOptions) {
       return c.json({ error: "target path is outside the allowed agents directory" }, 400);
     }
     return c.json({ result: applyContentEditDiff(body.diff) });
+  });
+
+  app.post("/api/workflows/create/diff", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const scope = c.req.query("scope") === "project" ? "project" : "user";
+    const workflowsDir = resolveWorkflowsDirForScope(scope, projectDir);
+    if (!workflowsDir) return c.json({ error: `scope "${scope}" requires ?projectDir=` }, 400);
+
+    const body = (await c.req.json().catch(() => ({}))) as { name?: string; description?: string };
+    const name = body.name ?? "";
+    const description = body.description?.trim() ?? "";
+    const nameValidation = validateWorkflowName(name);
+    if (!nameValidation.ok) return c.json({ error: nameValidation.reason }, 400);
+    if (!description) return c.json({ error: "Description is required." }, 400);
+    if (workflowFileExists(workflowsDir, name)) {
+      return c.json({ error: `A workflow file named '${name}.js' already exists in this scope.` }, 409);
+    }
+
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
+    const workflows = listWorkflows({ userDir: configRoot.path, projectDir, installedPlugins });
+    if (workflowNameCollision(workflows, scope === "user" ? "personal" : "project", name)) {
+      return c.json({ error: `A workflow named '/${name}' already exists in this scope.` }, 409);
+    }
+
+    const diff = computeCreateWorkflowDiff({ workflowsDir, name, description });
+    const operation = { action: "create" as const, scope, name, description };
+    return c.json({
+      operation,
+      filePath: diff.files[0]?.path ?? workflowsDir,
+      diff,
+      fingerprint: JSON.stringify([operation, diff]),
+    });
+  });
+
+  app.post("/api/workflows/create/apply", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const body = (await c.req.json().catch(() => ({}))) as {
+      operation?: { action?: string; scope?: string; name?: string; description?: string };
+      diff?: Diff;
+    };
+    const operation = body.operation;
+    if (operation?.action !== "create" || (operation.scope !== "user" && operation.scope !== "project")) {
+      return c.json({ error: "A reviewed workflow create operation is required." }, 400);
+    }
+    const name = operation.name ?? "";
+    const description = operation.description?.trim() ?? "";
+    const nameValidation = validateWorkflowName(name);
+    if (!nameValidation.ok) return c.json({ error: nameValidation.reason }, 400);
+    if (!description) return c.json({ error: "Description is required." }, 400);
+    const workflowsDir = resolveWorkflowsDirForScope(operation.scope, projectDir);
+    if (!workflowsDir) return c.json({ error: `scope "${operation.scope}" requires ?projectDir=` }, 400);
+    if (!body.diff || body.diff.files.length !== 1) return c.json({ error: "missing reviewed diff" }, 400);
+    const expectedPath = join(workflowsDir, `${name}.js`);
+    const file = body.diff.files[0];
+    if (!file || file.path !== expectedPath || file.before !== undefined || typeof file.after !== "string") {
+      return c.json({ error: "diff does not match the reviewed workflow creation" }, 400);
+    }
+    let parsed;
+    try {
+      parsed = validateWorkflowContent(file.after);
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Invalid workflow source." }, 400);
+    }
+    if (parsed.name !== name) return c.json({ error: "Workflow meta.name no longer matches the reviewed name." }, 400);
+    if (!isPathInsideWorkflowsDir(expectedPath, workflowsDir)) {
+      return c.json({ error: "target path is outside the selected workflows directory" }, 400);
+    }
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
+    const workflows = listWorkflows({ userDir: configRoot.path, projectDir, installedPlugins });
+    if (workflowNameCollision(workflows, operation.scope === "user" ? "personal" : "project", name)) {
+      return c.json({ error: `A workflow named '/${name}' already exists in this scope.` }, 409);
+    }
+    return c.json({ result: applyWorkflowDiff(body.diff) });
+  });
+
+  app.post("/api/workflows/:id/content/diff", async (c) => {
+    const id = c.req.param("id");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const resolved = findWorkflowOrError(id, projectDir);
+    if ("error" in resolved) return c.json({ error: resolved.error.message }, resolved.error.status);
+    if (resolved.item.surface.isSymlink) {
+      return c.json({ error: "Symlinked workflows are view-only so ccstack does not replace the link." }, 400);
+    }
+    if (resolved.item.status === "nested" || resolved.item.status === "near-miss") {
+      return c.json({ error: "Only direct .js workflow files can be edited here." }, 400);
+    }
+    const body = (await c.req.json().catch(() => ({}))) as { content?: string };
+    if (typeof body.content !== "string") return c.json({ error: "content (string) is required" }, 400);
+    let parsed;
+    try {
+      parsed = validateWorkflowContent(body.content);
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Invalid workflow source." }, 400);
+    }
+    const sourceKind = resolved.item.source.kind === "personal" ? "personal" : "project";
+    if (workflowNameCollision(resolved.workflows, sourceKind, parsed.name!, resolved.item.surface.path)) {
+      return c.json({ error: `A workflow named '/${parsed.name}' already exists in this scope.` }, 409);
+    }
+    try {
+      return c.json({ diff: computeEditWorkflowDiff({
+        workflowsDir: resolved.workflowsDir,
+        workflowPath: resolved.item.surface.realPath,
+        content: body.content,
+        invocationName: resolved.item.invocationName,
+      }) });
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Could not prepare workflow changes." }, 400);
+    }
+  });
+
+  app.post("/api/workflows/:id/content/apply", async (c) => {
+    const id = c.req.param("id");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const resolved = findWorkflowOrError(id, projectDir);
+    if ("error" in resolved) return c.json({ error: resolved.error.message }, resolved.error.status);
+    if (resolved.item.surface.isSymlink || resolved.item.status === "nested" || resolved.item.status === "near-miss") {
+      return c.json({ error: "This workflow source is view-only." }, 400);
+    }
+    const body = (await c.req.json().catch(() => ({}))) as { diff?: Diff };
+    if (!body.diff || body.diff.files.length !== 1) return c.json({ error: "missing reviewed diff" }, 400);
+    const file = body.diff.files[0];
+    const expectedPath = resolved.item.surface.realPath;
+    if (!file || file.path !== expectedPath || typeof file.after !== "string") {
+      return c.json({ error: "diff targets an unexpected workflow path" }, 400);
+    }
+    if (!isPathInsideWorkflowsDir(expectedPath, resolved.workflowsDir)) {
+      return c.json({ error: "target path is outside the selected workflows directory" }, 400);
+    }
+    let parsed;
+    try {
+      parsed = validateWorkflowContent(file.after);
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Invalid workflow source." }, 400);
+    }
+    const sourceKind = resolved.item.source.kind === "personal" ? "personal" : "project";
+    if (workflowNameCollision(resolved.workflows, sourceKind, parsed.name!, expectedPath)) {
+      return c.json({ error: `A workflow named '/${parsed.name}' already exists in this scope.` }, 409);
+    }
+    return c.json({ result: applyWorkflowDiff(body.diff) });
+  });
+
+  app.post("/api/workflows/:id/delete/diff", (c) => {
+    const id = c.req.param("id");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const resolved = findWorkflowOrError(id, projectDir);
+    if ("error" in resolved) return c.json({ error: resolved.error.message }, resolved.error.status);
+    if (!isPathInsideWorkflowsDir(resolved.item.surface.realPath, resolved.workflowsDir)) {
+      return c.json({ error: "target path is outside the selected workflows directory" }, 400);
+    }
+    return c.json({ diff: computeDeleteWorkflowDiff({
+      workflowsDir: resolved.workflowsDir,
+      workflowPath: resolved.item.surface.realPath,
+      invocationName: resolved.item.invocationName,
+    }) });
+  });
+
+  app.post("/api/workflows/:id/delete/apply", async (c) => {
+    const id = c.req.param("id");
+    const projectDir = c.req.query("projectDir") || undefined;
+    const resolved = findWorkflowOrError(id, projectDir);
+    if ("error" in resolved) return c.json({ error: resolved.error.message }, resolved.error.status);
+    const body = (await c.req.json().catch(() => ({}))) as { diff?: Diff };
+    if (!body.diff || body.diff.files.length !== 1) return c.json({ error: "missing reviewed diff" }, 400);
+    const file = body.diff.files[0];
+    const expectedPath = resolved.item.surface.realPath;
+    if (!file || file.path !== expectedPath || file.after !== undefined) {
+      return c.json({ error: "diff targets an unexpected workflow path" }, 400);
+    }
+    if (!isPathInsideWorkflowsDir(expectedPath, resolved.workflowsDir)) {
+      return c.json({ error: "target path is outside the selected workflows directory" }, 400);
+    }
+    return c.json({ result: applyWorkflowDiff(body.diff) });
   });
 
   // ---- Content edit (editor save) ----

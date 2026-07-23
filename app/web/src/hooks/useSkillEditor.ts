@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { dryRunSkillContent, applySkillContent, type Diff } from "../lib/skills-api";
 import { dryRunCommandContent, applyCommandContent } from "../lib/commands-api";
 import { dryRunAgentContent, applyAgentContent } from "../lib/agents-api";
+import { applyWorkflowContent, dryRunWorkflowContent } from "../lib/workflows-api";
 import { scopeProjectDir, useAppScope } from "../contexts/ScopeContext";
 
 /**
@@ -55,7 +56,7 @@ function countChangedLines(before: string | undefined, after: string | undefined
 }
 
 export function useCapabilityEditor(
-  kind: "skill" | "command" | "agent",
+  kind: "skill" | "command" | "agent" | "workflow",
   surfacePath: string,
   diskContent: string | undefined,
 ): UseSkillEditorResult {
@@ -94,7 +95,9 @@ export function useCapabilityEditor(
           ? await dryRunSkillContent(surfacePath, next, { projectDir })
           : kind === "command"
             ? await dryRunCommandContent(surfacePath, next, projectDir)
-            : await dryRunAgentContent(surfacePath, next, projectDir);
+            : kind === "agent"
+              ? await dryRunAgentContent(surfacePath, next, projectDir)
+              : await dryRunWorkflowContent(surfacePath, next, projectDir);
         if (generationRef.current !== generation) return; // superseded — drop this response
         const file = diff.files[0];
         const changed = file ? file.before !== file.after : false;
@@ -154,7 +157,9 @@ export function useCapabilityEditor(
         ? await applySkillContent(surfacePath, pendingDiff, { projectDir })
         : kind === "command"
           ? await applyCommandContent(surfacePath, pendingDiff, projectDir)
-          : await applyAgentContent(surfacePath, pendingDiff, projectDir);
+          : kind === "agent"
+            ? await applyAgentContent(surfacePath, pendingDiff, projectDir)
+            : await applyWorkflowContent(surfacePath, pendingDiff, projectDir);
       if (result.status === "conflict") {
         setErrorMessage(
           "This file changed on disk since you started editing — reload before saving to avoid overwriting the other change.",

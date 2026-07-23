@@ -123,8 +123,8 @@ workflow" advisory at >25 agents or >1.5 M projected tokens.
 
 ## How the data is structured and exposed
 
-Nothing is built here yet — but the type system already encodes the two-tier split (editable config
-file vs. runtime copy), which is the load-bearing structural decision.
+ccstack models the two-tier split explicitly: saved Global/Project workflow files are editable
+configuration, while per-session copies and journals remain Claude-owned runtime data.
 
 ### The type model & the R2 write gate
 
@@ -145,7 +145,9 @@ state) is enforced by the type system rather than a runtime check.
 `core/workflows.ts` and `/api/workflows` implement recursive discovery, near-miss diagnostics,
 the 512 KiB boundary, and literal-only `meta` parsing with Acorn—never `eval`, because a workflow
 file is arbitrary untrusted JavaScript. The screen keeps nested scripts visible but flags them as
-not loaded by Claude. Source content is currently read-only; mutation routes are future work.
+not loaded by Claude. Reviewed create/edit/delete routes accept only direct `.js` files in the
+selected Global or Project workflows directory, re-parse proposed source, and use conflict-aware
+whole-file diffs.
 
 ### Precedence — a third distinct ordering
 
@@ -178,16 +180,16 @@ defensively). **This tree is never written or deleted by ccstack** — `journal.
 
 ## How ccstack handles it
 
-- **Tier:** Editable config (the `.claude/workflows/*.js` file) — but **JavaScript**, so ccstack
-  treats it read-only by default (view / rename / enable-disable / delete). The runtime copy under
-  `~/.claude/projects/…` is a separate `RuntimeClaudeWritten` kind: **display only, never write**.
+- **Tier:** Editable config (the `.claude/workflows/*.js` file). ccstack allows reviewed
+  create/edit/delete for personal and project files. Plugin workflows and the runtime copy under
+  `~/.claude/projects/…` remain **display only, never write**.
 - **Effect timing:** **new session** — no watcher; getting this chip backwards would be a visible bug.
 - **Toggle:** **no per-workflow disable** — `skillOverrides` is a separate registry; the only levers
   are all-or-nothing (`disableWorkflows`, env, `/config`) or moving/deleting the file.
-- **Reads:** none built — the scanner does not yet discover workflows; a read model must flat-scan
-  `.js`, parse `meta` with a real JS parser (never `eval`), and key on `meta.name`.
-- **Writes:** strongly discouraged (executable code Claude authored); "promote a run to a saved
-  workflow" writes a *new* config file and leaves the runtime copy untouched.
+- **Reads:** built — discovery includes direct loadable files plus nested and near-miss diagnostics,
+  parses `meta` with Acorn, and keys identity on `meta.name`.
+- **Writes:** reviewed and limited to saved Global/Project config. Every proposal is syntax-checked,
+  size-checked, path-contained, and re-parsed without execution before apply.
 
 ## Honest constraints
 
@@ -231,13 +233,13 @@ defensively). **This tree is never written or deleted by ccstack** — `journal.
 
 ## Build status
 
-**Built as a read-only management surface.** `core/workflows.ts`, `/api/workflows`, and the
-Workflows screen recursively discover personal, project, and plugin scripts; parse metadata and
-phases; enforce the size boundary; detect collisions; and render syntax-highlighted JavaScript.
-Nested scripts are retained in the inventory with a warning that Claude does not load them.
-
-Still pending: create/edit/delete. Executable workflow source remains read-only in the current
-screen, and runtime session copies remain Claude-owned and excluded from writes.
+**Built as an editable saved-workflow surface.** `core/workflows.ts`, `core/workflow-crud.ts`, the
+workflow API routes, and the Workflows screen discover personal, project, and plugin scripts; parse
+metadata and phases; enforce the size boundary; detect collisions; and render syntax-highlighted
+JavaScript. Global and Project files support reviewed create/edit/delete with conflict detection.
+Nested and near-miss scripts remain visible diagnostics but are not editable because Claude does
+not load them. Plugin workflows and runtime session copies remain Claude-owned and excluded from
+writes.
 
 ## Source
 
@@ -245,5 +247,5 @@ screen, and runtime session copies remain Claude-owned and excluded from writes.
 `meta.name` identity, §3 plugin discovery, §3.5 the runtime tree + run-record schema + tier proof, §4
 runtime API + sandbox, §7 the absence of a per-workflow disable, §8 read/write guidance).
 `../surface-inventory.md` §2.2b (Editable config · JavaScript · next session). Code:
-`app/server/src/core/{surface,scanner}.ts` (kinds/tiers reserved; not yet scanned).
+`app/server/src/core/{surface,workflows,workflow-crud}.ts`.
 `../formats/transcripts.md` (the never-write runtime tree).

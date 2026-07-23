@@ -15,7 +15,7 @@
 | `.claude/skills/<name>/SKILL.md` | Human-authored | Built: Skills |
 | `.claude/commands/**/*.md` | Human-authored | Built: Commands |
 | `.claude/agents/**/*.md` | Human-authored | Built: Agents |
-| `.claude/workflows/**/*.js` | Human-authored executable config | Built read-only: Workflows |
+| `.claude/workflows/**/*.js` | Human-authored executable config | Built: Workflows; only direct `.js` files are loadable/editable |
 | `.mcp.json` | Human-authored | Built: MCP |
 | `.claude/settings.json`, `.claude/settings.local.json` | Human-authored | Built: Settings and dedicated pages |
 | `.claude/output-styles/` | Human-authored | Built: Output styles |
@@ -29,7 +29,7 @@
 | Path or source | Ownership | ccstack status |
 |---|---|---|
 | Config root selected by `--claude-dir` / environment / default | User-owned | Built |
-| `CLAUDE.md`, `rules/`, `skills/`, `commands/`, `agents/`, `workflows/` | Human-authored | Built; workflows read-only |
+| `CLAUDE.md`, `rules/`, `skills/`, `commands/`, `agents/`, `workflows/` | Human-authored | Built |
 | `settings.json` | Human-authored | Built |
 | `output-styles/`, `themes/`, `keybindings.json` | Human-authored | Built |
 | Plugin declarations, registry, and caches | Mixed config/runtime | Built through Plugins and Marketplaces |
@@ -48,7 +48,7 @@
 |  | Plugins | Built |
 |  | Commands | Built |
 |  | Agents | Built; create/delete gap |
-|  | Workflows | Built read-only; authoring gap |
+|  | Workflows | Built; plugin/runtime/diagnostic sources remain read-only |
 | Connections | MCP | Built |
 |  | LSP | Built |
 |  | Monitors | Built |
@@ -74,19 +74,17 @@ data-loss bug.
 
 | Tier | Surfaces |
 |---|---|
-| **Editable config** | Skills, commands, agents, settings, hooks, project MCP, output styles, statusline, themes, keybindings, plugin-authored LSP/monitors/channels, marketplace declarations, worktree config |
-| **Editable config presented read-only for now** | Workflow source |
+| **Editable config** | Skills, commands, agents, saved workflows, settings, hooks, project MCP, output styles, statusline, themes, keybindings, plugin-authored LSP/monitors/channels, marketplace declarations, worktree config |
 | **Read-only policy/runtime** | Managed settings, plugin caches, `~/.claude.json`, agent memory, auto memory, transcripts, session workflow copies, runtime worktrees |
 | **Out of scope** | Cloud routines, desktop scheduled-task mutations, session `/loop` crons, live-session dashboards |
 
 ## 4. Coverage gaps that still matter
 
-1. Workflow create/edit/delete.
-2. Agent create/delete.
-3. Display-only agent-memory inventory.
-4. Plugin component drill-through and owned copies for plugin skills/commands.
-5. A guided sandbox safety editor beyond generic JSON.
-6. Nested ancestor-scope resolution and remediation actions for detected drift.
+1. Agent create/delete.
+2. Display-only agent-memory inventory.
+3. Plugin component drill-through and owned copies for plugin skills/commands.
+4. A guided sandbox safety editor beyond generic JSON.
+5. Nested ancestor-scope resolution and remediation actions for detected drift.
 
 Everything else in [`future-scope.md`](future-scope.md) is optional expansion or deliberately
 blocked by Claude Code behavior.

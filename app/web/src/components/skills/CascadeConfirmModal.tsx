@@ -4,7 +4,7 @@ import { useModalFocus } from "../../hooks/useModalFocus";
 /** Confirmation is reserved for permanent file deletion. Reversible source and skill state
  * changes apply immediately and expose Undo instead of adding a confirmation step. */
 export interface CascadeConfirmData {
-  kind: "skill-delete" | "command-delete";
+  kind: "skill-delete" | "command-delete" | "workflow-delete";
   itemName: string;
   filePaths: string[];
   onConfirm: () => Promise<void>;

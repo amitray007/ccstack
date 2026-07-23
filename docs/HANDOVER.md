@@ -48,12 +48,11 @@ are historical records, not current build status.
 
 The configuration-management product is complete, with these focused follow-ups:
 
-1. Workflow create/edit/delete.
-2. Agent create/delete.
-3. Read-only agent-memory viewing.
-4. Plugin component drill-through and reviewed owned copies for plugin skills/commands.
-5. A guided sandbox safety editor.
-6. Nested ancestor scopes and drift-remediation actions.
+1. Agent create/delete.
+2. Read-only agent-memory viewing.
+3. Plugin component drill-through and reviewed owned copies for plugin skills/commands.
+4. A guided sandbox safety editor.
+5. Nested ancestor scopes and drift-remediation actions.
 
 Analytics, transcript mining, AI curation, light theme, sync, and a command palette are optional
 expansion. Policy UI, direct `~/.claude.json` writes, live-session dashboards, cloud routines,

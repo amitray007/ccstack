@@ -26,7 +26,7 @@ edit.
 | Plugins | Scoped enablement, dependency closure, install/update/uninstall, ownership summary | Component counts do not yet drill through to owning pages |
 | Commands | Full inventory, per-item and source state, create/edit/delete, Markdown view | Plugin commands follow whole-plugin state and are read-only |
 | Agents | Inventory, collision diagnostics, state controls, editing | Create and delete are not implemented; plugin agents follow whole-plugin state |
-| Workflows | Recursive inventory, metadata parsing, JavaScript highlighting, nested/invalid warnings | Source is intentionally read-only in the current screen; no create/edit/delete |
+| Workflows | Recursive inventory, metadata parsing, JavaScript highlighting, reviewed create/edit/delete | Plugin, nested, near-miss, symlink, and runtime sources remain read-only; changes need a new session |
 | MCP | Global/project inventory and reviewed add/edit/remove/state management | Connection checks are never started automatically; changes require a new session |
 | LSP | Inventory, health diagnostics, plugin enablement, reviewed custom-plugin authoring | Lifecycle after authoring is managed through Plugins |
 | Monitors | Inventory, validation, plugin enablement, reviewed custom-plugin authoring/editing | Runtime processes are not started or stopped by ccstack |
@@ -46,9 +46,8 @@ edit.
 
 These are the meaningful gaps discovered by the completion audit, in priority order:
 
-1. **Finish the file-backed management pattern.** Add workflow create/edit/delete, agent
-   create/delete, and a read-only agent-memory viewer. These are the only current sidebar-adjacent
-   surfaces that do not match the otherwise consistent inventory/manage pattern.
+1. **Finish the remaining file-backed management gaps.** Add agent create/delete and a read-only
+   agent-memory viewer.
 2. **Complete plugin ownership navigation.** Expand plugin component counts, route each component
    to its owning surface, then add reviewed ccstack-owned copies for plugin skills and commands.
    The prerequisites recorded in FS-12 and FS-13 now exist.
@@ -61,7 +60,7 @@ These are the meaningful gaps discovered by the completion audit, in priority or
 5. **Finish memory semantics.** Expand recursive `@import` references with cycle/depth handling and
    expose agent memory as Claude-owned, display-only data.
 6. **Split the main web bundle when the next feature lands.** The production build succeeds, but
-   Vite currently warns about the 504.42 kB minified entry chunk. This is not a functional blocker;
+   Vite currently warns about the 520.56 kB minified entry chunk. This is not a functional blocker;
    it is the next clear performance-maintenance task.
 
 Analytics, transcript mining, AI curation, light theme, multi-machine sync, and a command palette
@@ -84,7 +83,7 @@ section in each `docs/knowledge/` page, and the current source tree are authorit
 
 ## Validation at audit time
 
-- 459 tests passed across 58 files.
+- 465 tests passed across 59 files.
 - TypeScript typechecking and ESLint passed.
 - The production web/server build passed.
 - All 69 Markdown files passed the local-link check.

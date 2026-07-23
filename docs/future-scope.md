@@ -23,9 +23,9 @@
 
 The original "first build" prerequisites now exist. FS-1 and FS-2 are implementation-ready, and
 FS-12's destination-page trigger is met. FS-13 remains sequenced behind FS-12. The completion
-review also identified four concrete gaps that were not explicit in the original file:
+review also identified four concrete gaps that were not explicit in the original file. Workflow
+authoring (FS-14) was completed on 2026-07-23; the remaining additions are:
 
-- FS-14: workflow authoring;
 - FS-15: agent lifecycle;
 - FS-16: agent-memory viewing;
 - FS-17: a safety-specific sandbox editor.
@@ -111,19 +111,6 @@ resolve a component back to its exact plugin owner.
 reviewed, reversible owned copy; the marketplace cache remains byte-identical; later plugin updates
 produce a visible three-way decision (keep copy, accept upstream, or merge); removing the copy
 restores the plugin version without uninstalling the plugin.
-
-### FS-14 · Workflow authoring
-**Deferred because** the first workflow screen deliberately treated executable JavaScript as
-read-only while parser and nested-load behavior were being proven.
-
-The inventory, Acorn metadata parser, 512 KiB guard, syntax highlighting, and reviewed-file
-infrastructure now exist. Add create/edit/delete for Global and Project workflow files. Plugin
-workflows and runtime session copies remain immutable.
-
-**Trigger:** the otherwise-complete configuration surface needing the same management pattern as
-other file-backed objects.
-**Acceptance:** create/edit/delete uses a reviewed diff, rejects unsafe paths and oversize source,
-re-parses the proposed file before apply, and never executes the workflow.
 
 ### FS-15 · Agent create and delete
 **Deferred because** the Agents page first prioritized collision-safe inventory, deny-state

@@ -4,7 +4,7 @@ import { parse } from "acorn";
 import type { InstalledPluginEntry } from "./skills";
 import type { ScopeName, Surface } from "./surface";
 
-const MAX_WORKFLOW_BYTES = 512 * 1024;
+export const MAX_WORKFLOW_BYTES = 512 * 1024;
 const NEAR_MISS_EXTENSIONS = new Set([".mjs", ".cjs", ".ts"]);
 const META_KEYS = new Set(["name", "description", "title", "whenToUse", "phases"]);
 const RESERVED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
