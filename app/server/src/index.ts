@@ -136,6 +136,26 @@ import {
   parseModelMutationOperation,
   planModelMutation,
 } from "./core/model";
+import {
+  applyOutputStyleMutation,
+  listOutputStyles,
+  parseOutputStyleMutationOperation,
+  planOutputStyleMutation,
+  readOutputStyleContent,
+} from "./core/output-styles";
+import {
+  applyStatuslineMutation,
+  listStatuslines,
+  parseStatuslineMutationOperation,
+  planStatuslineMutation,
+} from "./core/statusline";
+import {
+  applyThemeKeysMutation,
+  listThemeKeys,
+  parseThemeKeysMutationOperation,
+  planThemeKeysMutation,
+  readThemeContent,
+} from "./core/theme-keys";
 import { sanitizeSettingsPlanForClient } from "./core/settings-operations";
 
 export interface ServerOptions {
@@ -443,6 +463,167 @@ export function createApp(opts: ServerOptions) {
       return c.json(result);
     } catch (error) {
       return c.json({ error: error instanceof Error ? error.message : "Could not apply the model change." }, 400);
+    }
+  });
+
+  app.get("/api/output-styles", (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const view = c.req.query("view") || undefined;
+    if (view === "project" && !projectDir) {
+      return c.json({ error: 'view "project" requires ?projectDir=' }, 400);
+    }
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    return c.json(listOutputStyles({
+      userDir: configRoot.path,
+      projectDir,
+      view,
+      settingsSources,
+    }));
+  });
+
+  app.get("/api/output-styles/:id/content", (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const view = c.req.query("view") || undefined;
+    try {
+      const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+      return c.json(readOutputStyleContent(
+        { userDir: configRoot.path, projectDir, view, settingsSources },
+        c.req.param("id"),
+      ));
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Could not read this output style." }, 404);
+    }
+  });
+
+  app.post("/api/output-styles/operations/preview", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const view = c.req.query("view") || undefined;
+    try {
+      const operation = parseOutputStyleMutationOperation(await c.req.json().catch(() => undefined));
+      const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+      const plan = planOutputStyleMutation(
+        { userDir: configRoot.path, projectDir, view, settingsSources },
+        operation,
+      );
+      return c.json(sanitizeSettingsPlanForClient({ ...plan, operation }));
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Could not preview the output style change." }, 400);
+    }
+  });
+
+  app.post("/api/output-styles/operations/apply", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const view = c.req.query("view") || undefined;
+    const body = await c.req.json().catch(() => undefined);
+    if (typeof body !== "object" || body === null || !("operation" in body) || !("fingerprint" in body)
+      || typeof body.fingerprint !== "string") {
+      return c.json({ error: "operation and fingerprint are required" }, 400);
+    }
+    try {
+      const operation = parseOutputStyleMutationOperation(body.operation);
+      const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+      const result = applyOutputStyleMutation(
+        { userDir: configRoot.path, projectDir, view, settingsSources },
+        operation,
+        body.fingerprint,
+      );
+      if (result.status === "conflict") {
+        return c.json({ error: "The output style or settings file changed after review.", result }, 409);
+      }
+      return c.json(result);
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Could not apply the output style change." }, 400);
+    }
+  });
+
+  app.get("/api/statusline", (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const view = c.req.query("view") || undefined;
+    if (view === "project" && !projectDir) {
+      return c.json({ error: 'view "project" requires ?projectDir=' }, 400);
+    }
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    return c.json(listStatuslines({ userDir: configRoot.path, projectDir, settingsSources }));
+  });
+
+  app.post("/api/statusline/operations/preview", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    try {
+      const operation = parseStatuslineMutationOperation(await c.req.json().catch(() => undefined));
+      const plan = planStatuslineMutation(configRoot.path, projectDir, operation);
+      return c.json(sanitizeSettingsPlanForClient({ ...plan, operation }));
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Could not preview the statusline change." }, 400);
+    }
+  });
+
+  app.post("/api/statusline/operations/apply", async (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const body = await c.req.json().catch(() => undefined);
+    if (typeof body !== "object" || body === null || !("operation" in body) || !("fingerprint" in body)
+      || typeof body.fingerprint !== "string") {
+      return c.json({ error: "operation and fingerprint are required" }, 400);
+    }
+    try {
+      const operation = parseStatuslineMutationOperation(body.operation);
+      const result = applyStatuslineMutation(configRoot.path, projectDir, operation, body.fingerprint);
+      if (result.status === "conflict") {
+        return c.json({ error: "The settings file changed after review.", result }, 409);
+      }
+      return c.json(result);
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Could not apply the statusline change." }, 400);
+    }
+  });
+
+  app.get("/api/theme-keys", (c) => {
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path });
+    return c.json(listThemeKeys({ userDir: configRoot.path, settingsSources }));
+  });
+
+  app.get("/api/theme-keys/themes/:id/content", (c) => {
+    try {
+      const settingsSources = buildSettingsSources({ userDir: configRoot.path });
+      return c.json(readThemeContent(
+        { userDir: configRoot.path, settingsSources },
+        c.req.param("id"),
+      ));
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Could not read this theme." }, 404);
+    }
+  });
+
+  app.post("/api/theme-keys/operations/preview", async (c) => {
+    try {
+      const operation = parseThemeKeysMutationOperation(await c.req.json().catch(() => undefined));
+      const settingsSources = buildSettingsSources({ userDir: configRoot.path });
+      const plan = planThemeKeysMutation({ userDir: configRoot.path, settingsSources }, operation);
+      return c.json(sanitizeSettingsPlanForClient({ ...plan, operation }));
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Could not preview the appearance change." }, 400);
+    }
+  });
+
+  app.post("/api/theme-keys/operations/apply", async (c) => {
+    const body = await c.req.json().catch(() => undefined);
+    if (typeof body !== "object" || body === null || !("operation" in body) || !("fingerprint" in body)
+      || typeof body.fingerprint !== "string") {
+      return c.json({ error: "operation and fingerprint are required" }, 400);
+    }
+    try {
+      const operation = parseThemeKeysMutationOperation(body.operation);
+      const settingsSources = buildSettingsSources({ userDir: configRoot.path });
+      const result = applyThemeKeysMutation(
+        { userDir: configRoot.path, settingsSources },
+        operation,
+        body.fingerprint,
+      );
+      if (result.status === "conflict") {
+        return c.json({ error: "The theme, keybindings, or settings file changed after review.", result }, 409);
+      }
+      return c.json(result);
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Could not apply the appearance change." }, 400);
     }
   });
 

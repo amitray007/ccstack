@@ -191,7 +191,7 @@ export function CodeEditor({
   );
 
   return (
-    <div className="relative flex min-h-0 w-full font-mono text-[13px] leading-[20px]">
+    <div className="relative flex h-full min-h-0 w-full font-mono text-[13px] leading-[20px]">
       <span id={instructionsId} className="sr-only">
         {readOnly
           ? "Read-only document content. Tab moves to the next control."

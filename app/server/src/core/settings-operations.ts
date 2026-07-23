@@ -34,6 +34,11 @@ const PUBLIC_HOOK_HANDLER_KEYS = new Set([
   "statusMessage",
   "async",
   "allowedEnvVars",
+  // statusLine is also `{ type: "command", ... }`, but these are display controls rather than
+  // hidden hook-handler fields. Keeping them visible makes the reviewed diff truthful.
+  "padding",
+  "refreshInterval",
+  "hideVimModeIndicator",
 ]);
 
 /**

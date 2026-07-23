@@ -190,7 +190,7 @@ function NavGroups({
           </div>
           <div className="flex flex-col gap-px">
             {group.items.map((item) => {
-              const implemented = item.label === "Skills" || item.label === "Plugins" || item.label === "Commands" || item.label === "Agents" || item.label === "Workflows" || item.label === "MCP" || item.label === "LSP" || item.label === "Monitors" || item.label === "Channels" || item.label === "Hooks" || item.label === "Permissions" || item.label === "Memory" || item.label === "Model";
+              const implemented = item.label === "Skills" || item.label === "Plugins" || item.label === "Commands" || item.label === "Agents" || item.label === "Workflows" || item.label === "MCP" || item.label === "LSP" || item.label === "Monitors" || item.label === "Channels" || item.label === "Hooks" || item.label === "Permissions" || item.label === "Memory" || item.label === "Model" || item.label === "Output styles" || item.label === "Statusline" || item.label === "Theme & keys";
               const visuallyEmpty = counts[item.label] !== undefined
                 ? counts[item.label] === 0
                 : item.empty === true;

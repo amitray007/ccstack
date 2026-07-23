@@ -46,7 +46,7 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     heading: "Appearance",
     items: [
-      { label: "Output styles", empty: true },
+      { label: "Output styles" },
       { label: "Statusline" },
       { label: "Theme & keys" },
     ],
