@@ -1,38 +1,44 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Nav } from "./components/Nav";
-import { SkillsScreen } from "./components/skills/SkillsScreen";
 import { UndoToast, type UndoToastState } from "./components/skills/UndoToast";
-import { useSkills } from "./hooks/useSkills";
 import { useAppScope } from "./contexts/ScopeContext";
-import { PluginsScreen } from "./components/plugins/PluginsScreen";
-import { usePlugins } from "./hooks/usePlugins";
-import { CommandsScreen } from "./components/commands/CommandsScreen";
-import { useCommands } from "./hooks/useCommands";
-import { AgentsScreen } from "./components/agents/AgentsScreen";
-import { useAgents } from "./hooks/useAgents";
-import { WorkflowsScreen } from "./components/workflows/WorkflowsScreen";
-import { useWorkflows } from "./hooks/useWorkflows";
-import { McpScreen } from "./components/mcp/McpScreen";
-import { useMcp } from "./hooks/useMcp";
-import { useLsp } from "./hooks/useLsp";
-import { useMonitors } from "./hooks/useMonitors";
-import { useChannels } from "./hooks/useChannels";
-import { useHooks } from "./hooks/useHooks";
-import { usePermissions } from "./hooks/usePermissions";
-import { useMemory } from "./hooks/useMemory";
-import { useModel } from "./hooks/useModel";
-import { useOutputStyles } from "./hooks/useOutputStyles";
-import { useStatusline } from "./hooks/useStatusline";
-import { useThemeKeys } from "./hooks/useThemeKeys";
-import { useSettings } from "./hooks/useSettings";
-import { useMarketplaces } from "./hooks/useMarketplaces";
-import { useWorktrees } from "./hooks/useWorktrees";
+import { useNavCounts } from "./hooks/useNavCounts";
 import { NavCountsProvider } from "./contexts/NavCountsContext";
 import {
   isImplementedSurface,
   type NavigationInput,
   type NavigationTarget,
 } from "./navigation";
+
+const SkillsScreen = lazy(async () => {
+  const module = await import("./components/skills/SkillsScreen");
+  return { default: module.SkillsScreen };
+});
+
+const PluginsScreen = lazy(async () => {
+  const module = await import("./components/plugins/PluginsScreen");
+  return { default: module.PluginsScreen };
+});
+
+const CommandsScreen = lazy(async () => {
+  const module = await import("./components/commands/CommandsScreen");
+  return { default: module.CommandsScreen };
+});
+
+const AgentsScreen = lazy(async () => {
+  const module = await import("./components/agents/AgentsScreen");
+  return { default: module.AgentsScreen };
+});
+
+const WorkflowsScreen = lazy(async () => {
+  const module = await import("./components/workflows/WorkflowsScreen");
+  return { default: module.WorkflowsScreen };
+});
+
+const McpScreen = lazy(async () => {
+  const module = await import("./components/mcp/McpScreen");
+  return { default: module.McpScreen };
+});
 
 const LspScreen = lazy(async () => {
   const module = await import("./components/lsp/LspScreen");
@@ -125,47 +131,10 @@ export function App() {
   const [navigation, setNavigation] = useState<NavigationTarget>({ surface: "Skills" });
   const activeSurface = navigation.surface;
 
-  // Live nav counts. Only surfaces with a real read model contribute one; the rest stay
-  // countless rather than showing a hardcoded number the app cannot stand behind. Each
-  // read-path unit wires its own count as it lands. TanStack Query dedupes this with
-  // SkillsScreen's identical query, so it costs no extra request.
-  const { data: skills } = useSkills();
-  const { data: plugins } = usePlugins();
-  const { data: commands } = useCommands();
-  const { data: agents } = useAgents();
-  const { data: workflows } = useWorkflows();
-  const { data: mcp } = useMcp();
-  const { data: lsp } = useLsp();
-  const { data: monitors } = useMonitors();
-  const { data: channels } = useChannels();
-  const { data: hooks } = useHooks();
-  const { data: permissions } = usePermissions();
-  const { data: memory } = useMemory();
-  const { data: outputStyles } = useOutputStyles();
-  const { data: settings } = useSettings();
-  const { data: marketplaces } = useMarketplaces();
-  const { data: worktrees } = useWorktrees();
-  useStatusline();
-  useThemeKeys();
-  useModel();
-  const navCounts: Record<string, number> = {
-    ...(skills ? { Skills: skills.length } : {}),
-    ...(plugins ? { Plugins: plugins.filter((item) => item.installed).length } : {}),
-    ...(commands ? { Commands: commands.length } : {}),
-    ...(agents ? { Agents: agents.length } : {}),
-    ...(workflows ? { Workflows: workflows.length } : {}),
-    ...(mcp ? { MCP: mcp.servers.length } : {}),
-    ...(lsp ? { LSP: lsp.servers.length } : {}),
-    ...(monitors ? { Monitors: monitors.monitors.length } : {}),
-    ...(channels ? { Channels: channels.channels.length } : {}),
-    ...(hooks ? { Hooks: hooks.hooks.length } : {}),
-    ...(permissions ? { Permissions: permissions.rules.length } : {}),
-    ...(memory ? { Memory: memory.files.length } : {}),
-    ...(outputStyles ? { "Output styles": outputStyles.styles.length } : {}),
-    ...(settings ? { Settings: settings.configuredCount } : {}),
-    ...(marketplaces ? { Marketplaces: marketplaces.marketplaces.length } : {}),
-    ...(worktrees ? { Worktrees: worktrees.runtime.length } : {}),
-  };
+  // Complete screen inventories are now requested only when their screen opens. The shell
+  // receives one bounded summary so navigation stays truthful without eagerly importing or
+  // transferring the entire product.
+  const { data: navCounts = {} } = useNavCounts();
 
   function navigate(input: string | NavigationInput) {
     const target = typeof input === "string"
@@ -204,6 +173,7 @@ export function App() {
     >
       <Nav activeLabel={activeSurface} counts={navCounts} onSelect={navigate} />
 
+      <Suspense fallback={<SurfaceLoading label={activeSurface} />}>
       {activeSurface === "Skills" ? (
         <SkillsScreen
           key={`skills:${scopeKey}`}
@@ -306,6 +276,7 @@ export function App() {
             panelCollapsed={panelCollapsed} onNavigate={navigate} />
         </Suspense>
       )}
+      </Suspense>
 
       <div
         data-hairline-top
@@ -338,5 +309,13 @@ export function App() {
       <UndoToast toast={toast} onDismiss={() => setToast(null)} />
     </div>
     </NavCountsProvider>
+  );
+}
+
+function SurfaceLoading({ label }: { label: string }) {
+  return (
+    <main className="col-start-2 row-start-1 px-8 py-6 text-xs text-text-faint max-[1100px]:col-start-1">
+      Loading {label.toLowerCase()}…
+    </main>
   );
 }

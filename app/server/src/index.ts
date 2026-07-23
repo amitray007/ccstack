@@ -256,6 +256,131 @@ export function createApp(opts: ServerOptions) {
     return c.json({ path: configRoot.path, source: configRoot.source });
   });
 
+  app.get("/api/nav-counts", (c) => {
+    const projectDir = c.req.query("projectDir") || undefined;
+    const view = c.req.query("view") === "project" ? "project" : "user";
+    if (view === "project" && !projectDir) {
+      return c.json({ error: 'view "project" requires ?projectDir=' }, 400);
+    }
+
+    const counts: Record<string, number> = {};
+    const unavailable: string[] = [];
+    const count = (label: string, read: () => number) => {
+      try {
+        counts[label] = read();
+      } catch {
+        unavailable.push(label);
+      }
+    };
+    const settingsSources = buildSettingsSources({ userDir: configRoot.path, projectDir });
+    const plugins = listPlugins({ userDir: configRoot.path, projectDir, settingsSources });
+    const installedPlugins = listEffectivelyEnabledPlugins(configRoot.path, settingsSources);
+
+    count("Skills", () => {
+      const discovered = listSkills({
+        userDir: configRoot.path,
+        projectDir,
+        installedPlugins,
+        settingsSources,
+      });
+      return view === "project"
+        ? discovered.filter((skill) => skill.source.kind === "project").length
+        : discovered.length;
+    });
+    count("Plugins", () => plugins.filter((plugin) => plugin.installed).length);
+    count("Commands", () => {
+      const discovered = listCommands({
+        userDir: configRoot.path,
+        projectDir,
+        installedPlugins,
+        settingsSources,
+      });
+      return discovered.filter((command) =>
+        view === "project"
+          ? command.source.kind === "project"
+          : command.source.kind !== "project"
+      ).length;
+    });
+    count("Agents", () => {
+      const discovered = listAgents({
+        userDir: configRoot.path,
+        projectDir,
+        installedPlugins,
+        settingsSources,
+      });
+      return discovered.filter((agent) =>
+        view === "project"
+          ? agent.source.kind === "project"
+          : agent.source.kind !== "project"
+      ).length;
+    });
+    count("Workflows", () => {
+      const discovered = listWorkflows({
+        userDir: configRoot.path,
+        projectDir,
+        installedPlugins,
+      });
+      return discovered.filter((workflow) =>
+        view === "project"
+          ? workflow.source.kind === "project"
+          : workflow.source.kind !== "project"
+      ).length;
+    });
+    count("MCP", () => resolveMcpInventory(projectDir, view).servers.length);
+    count("LSP", () => listLspServers({
+      userDir: configRoot.path,
+      projectDir,
+      plugins,
+    }).servers.length);
+    count("Monitors", () => listMonitors({ plugins }).monitors.length);
+    count("Channels", () => listChannels({ plugins, settingsSources }).channels.length);
+    count("Hooks", () => listHooks({
+      userDir: configRoot.path,
+      projectDir,
+      view,
+      settingsSources,
+      installedPlugins,
+    }).hooks.length);
+    count("Permissions", () => listPermissions({
+      userDir: configRoot.path,
+      projectDir,
+      settingsSources,
+    }).rules.length);
+    count("Memory", () => listMemory({
+      userDir: configRoot.path,
+      projectDir,
+      view,
+      settingsSources,
+    }).files.length);
+    count("Output styles", () => listOutputStyles({
+      userDir: configRoot.path,
+      projectDir,
+      view,
+      settingsSources,
+    }).styles.length);
+    count("Settings", () => listSettings({
+      userDir: configRoot.path,
+      projectDir,
+      view,
+      settingsSources,
+    }).configuredCount);
+    count("Marketplaces", () => listMarketplaces({
+      userDir: configRoot.path,
+      projectDir,
+      view,
+      settingsSources,
+      seedDirectory: process.env.CLAUDE_CODE_PLUGIN_SEED_DIR,
+    }).marketplaces.length);
+    count("Worktrees", () => listWorktrees({
+      userDir: configRoot.path,
+      projectDir,
+      view,
+      settingsSources,
+    }).runtime.length);
+
+    return c.json({ counts, unavailable });
+  });
+
   app.get("/api/settings", (c) => {
     const projectDir = c.req.query("projectDir") || undefined;
     const view = c.req.query("view") === "project" ? "project" : "user";
