@@ -41,13 +41,13 @@ export function McpOperationReview({
         Takes effect in a <b className="font-medium text-text-muted">new Claude session</b>.
       </div>
     </div>
-    <div className="sticky bottom-0 flex items-center justify-between gap-2 border-t border-border-subtle bg-bg-app px-4 py-3">
+    <div className="sticky bottom-0 flex items-center justify-between gap-2.5 border-t border-border-subtle bg-bg-app px-5 py-4">
       <button type="button" onClick={onBack} disabled={busy}
-        className="touch-control flex items-center gap-1.5 rounded-control border border-border px-3 text-xs text-text-muted hover:bg-bg-hover active:scale-[0.97] disabled:opacity-50">
+        className="touch-control flex h-9 min-w-20 items-center justify-center gap-1.5 rounded-control border border-border px-3.5 text-xs text-text-muted transition-transform duration-150 hover:bg-bg-hover active:scale-[0.97] disabled:opacity-50">
         <ArrowLeft size={13} /> Back
       </button>
       <button type="button" onClick={onApply} disabled={busy || preview.changes.length === 0}
-        className="touch-control rounded-control bg-text px-3 text-xs font-medium text-bg-app active:scale-[0.97] disabled:opacity-50">
+        className="touch-control h-9 min-w-28 rounded-control bg-text px-4 text-xs font-medium text-bg-app transition-transform duration-150 active:scale-[0.97] disabled:opacity-50">
         {busy ? "Applying…" : "Apply change"}
       </button>
     </div>
