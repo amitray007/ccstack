@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { resolve } from "node:path";
 import { resolveConfigRoot, isNonDefaultRoot } from "./config-root";
 
 describe("resolveConfigRoot", () => {
@@ -38,6 +39,11 @@ describe("resolveConfigRoot", () => {
     expect(viaCli.path).toBe("/fixture/shared");
     expect(viaCcstackEnv.path).toBe("/fixture/shared");
     expect(viaClaudeEnv.path).toBe("/fixture/shared");
+  });
+
+  test("normalizes relative config roots to absolute paths", () => {
+    expect(resolveConfigRoot({ cliFlag: "./fixtures/user", env: {} }).path)
+      .toBe(resolve("./fixtures/user"));
   });
 
   test("isNonDefaultRoot", () => {

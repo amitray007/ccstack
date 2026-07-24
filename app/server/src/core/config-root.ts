@@ -1,5 +1,5 @@
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 /**
  * ConfigRoot — the single source of truth for "where is the Claude Code config we're
@@ -37,13 +37,13 @@ export function resolveConfigRoot(input: ResolveConfigRootInput = {}): ConfigRoo
   const homeDir = homedirFn();
 
   if (input.cliFlag) {
-    return { path: input.cliFlag, source: "cli-flag", homeDir };
+    return { path: resolve(input.cliFlag), source: "cli-flag", homeDir };
   }
   if (env.CCSTACK_CLAUDE_DIR) {
-    return { path: env.CCSTACK_CLAUDE_DIR, source: "ccstack-env", homeDir };
+    return { path: resolve(env.CCSTACK_CLAUDE_DIR), source: "ccstack-env", homeDir };
   }
   if (env.CLAUDE_CONFIG_DIR) {
-    return { path: env.CLAUDE_CONFIG_DIR, source: "claude-config-dir-env", homeDir };
+    return { path: resolve(env.CLAUDE_CONFIG_DIR), source: "claude-config-dir-env", homeDir };
   }
   return { path: join(homeDir, ".claude"), source: "default", homeDir };
 }

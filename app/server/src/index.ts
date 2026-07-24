@@ -1,7 +1,6 @@
 import { Hono } from "hono";
-import { serveStatic } from "hono/bun";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, extname, join } from "node:path";
 import { resolveConfigRoot } from "./core/config-root";
 import { buildSettingsSources } from "./core/settings-sources";
 import {
@@ -212,8 +211,10 @@ import {
 export interface ServerOptions {
   port: number;
   claudeDirOverride?: string;
-  /** Serve built web assets from dist-web/. Off in dev, where Vite serves the web app. */
+  /** Serve the supplied production web bundle. Off in dev, where Vite serves the web app. */
   serveWebAssets?: boolean;
+  /** URL path to built asset body. Compiled CLIs supply Bun-embedded files here. */
+  webAssets?: ReadonlyMap<string, Blob>;
   /** Test seam for the native folder chooser. Production uses the macOS picker. */
   pickProjectFolder?: () => Promise<string | undefined>;
   /** Test seam for the Claude CLI. Production invokes it without a shell. */
@@ -326,6 +327,14 @@ export function createApp(opts: ServerOptions) {
 
   app.get("/api/config-root", (c) => {
     return c.json({ path: configRoot.path, source: configRoot.source });
+  });
+
+  app.get("/api/health", (c) => {
+    return c.json({
+      status: "ok",
+      service: "ccstack",
+      configRoot: configRoot.path,
+    });
   });
 
   app.get("/api/nav-counts", (c) => {
@@ -3845,13 +3854,37 @@ export function createApp(opts: ServerOptions) {
     return c.json({ result });
   });
 
-  const serveWeb = opts.serveWebAssets ?? existsSync("./dist-web/index.html");
-  if (serveWeb) {
-    // Serve the built web app. In dev, Vite's own server handles the web app (see dev.ts);
-    // in production the built assets live in dist-web/ next to this file.
-    app.use("/*", serveStatic({ root: "./dist-web" }));
-    app.get("/*", serveStatic({ path: "./dist-web/index.html" }));
+  if (opts.serveWebAssets !== false && opts.webAssets) {
+    const index = opts.webAssets.get("/index.html");
+    if (!index) throw new Error("The production web bundle is missing /index.html.");
+
+    app.get("*", (c) => {
+      const path = c.req.path;
+      if (path.startsWith("/api/")) return c.notFound();
+
+      const asset = opts.webAssets!.get(path);
+      if (asset) return webAssetResponse(path, asset);
+
+      // Client-side routes receive the app shell. Requests that look like missing files
+      // stay 404s so broken Vite asset references are visible instead of returning HTML.
+      if (path === "/" || extname(path) === "") {
+        return webAssetResponse("/index.html", index);
+      }
+      return c.notFound();
+    });
   }
 
   return app;
+}
+
+function webAssetResponse(path: string, asset: Blob): Response {
+  const headers = new Headers();
+  if (asset.type) headers.set("Content-Type", asset.type);
+  headers.set(
+    "Cache-Control",
+    path.startsWith("/assets/")
+      ? "public, max-age=31536000, immutable"
+      : "no-cache",
+  );
+  return new Response(asset, { headers });
 }

@@ -5,10 +5,17 @@ import { createApp } from "../../app/server/src/index";
 import { lockFilePath, readExistingLock, isProcessAlive, writeLock, clearLock } from "./single-instance";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import packageJson from "../../package.json";
+import { loadWebAssets, WebBundleError } from "./web-assets";
 
-const VERSION = "0.1.0";
+const VERSION = packageJson.version;
 
-async function main(argv: string[]) {
+export interface CliOptions {
+  /** Build seam: the compiled entry point supplies Bun-embedded Vite assets. */
+  webAssets?: ReadonlyMap<string, Blob>;
+}
+
+export async function main(argv: string[], options: CliOptions = {}) {
   let args;
   try {
     args = parseArgs(argv);
@@ -45,39 +52,80 @@ async function main(argv: string[]) {
   }
   if (existing) clearLock(lockPath); // stale lock from a dead process
 
-  const app = createApp({ port, claudeDirOverride: args.claudeDir });
-  writeLock(lockPath, { port, pid: process.pid });
+  let webAssets: ReadonlyMap<string, Blob>;
+  try {
+    webAssets = options.webAssets
+      ?? loadWebAssets(join(import.meta.dir, "../../app/server/dist-web"));
+  } catch (error) {
+    console.error(cliErrorMessage(error));
+    process.exitCode = 1;
+    return;
+  }
 
-  const server = Bun.serve({
-    fetch: app.fetch,
+  const app = createApp({
     port,
-    hostname: "127.0.0.1", // localhost-only, never bind 0.0.0.0
-    // A native folder chooser can reasonably stay open longer than Bun's 10s default.
-    idleTimeout: 255,
+    claudeDirOverride: args.claudeDir,
+    webAssets,
   });
 
-  process.on("exit", () => clearLock(lockPath));
-  process.on("SIGINT", () => {
-    clearLock(lockPath);
-    process.exit(0);
-  });
-  process.on("SIGTERM", () => {
-    clearLock(lockPath);
-    process.exit(0);
-  });
+  let server: ReturnType<typeof Bun.serve>;
+  try {
+    server = Bun.serve({
+      fetch: app.fetch,
+      port,
+      hostname: "127.0.0.1", // localhost-only, never bind 0.0.0.0
+      // A native folder chooser can reasonably stay open longer than Bun's 10s default.
+      idleTimeout: 255,
+    });
+  } catch (error) {
+    console.error(
+      `Could not start ccstack on http://127.0.0.1:${port}: ${cliErrorMessage(error)}`,
+    );
+    process.exitCode = 1;
+    return;
+  }
 
-  console.log(`ccstack serving ${configRoot.path} (${configRoot.source}) on http://${server.hostname}:${server.port}`);
-  if (!args.noOpen) await openBrowser(`http://localhost:${port}`);
+  // The lock is written only after the socket exists, so a failed bind never leaves a
+  // plausible-looking instance behind.
+  const boundPort = server.port ?? port;
+  writeLock(lockPath, { port: boundPort, pid: process.pid });
+
+  const cleanup = () => clearLock(lockPath);
+  const shutdown = () => {
+    server.stop(true);
+    cleanup();
+    process.exit(0);
+  };
+  process.once("exit", cleanup);
+  process.once("SIGINT", shutdown);
+  process.once("SIGTERM", shutdown);
+
+  const url = `http://127.0.0.1:${boundPort}`;
+  console.log(`ccstack ${VERSION}`);
+  console.log(`  UI      ${url}`);
+  console.log(`  Config  ${configRoot.path} (${configRoot.source})`);
+  console.log("  Stop    Ctrl+C");
+  if (!args.noOpen) await openBrowser(url);
 }
 
 async function openBrowser(url: string) {
-  const platform = process.platform;
-  const cmd = platform === "darwin" ? "open" : platform === "win32" ? "start" : "xdg-open";
+  const command = process.platform === "darwin"
+    ? ["open", url]
+    : process.platform === "win32"
+      ? ["cmd", "/c", "start", "", url]
+      : ["xdg-open", url];
   try {
-    Bun.spawn([cmd, url], { stdout: "ignore", stderr: "ignore" });
+    const child = Bun.spawn(command, { stdout: "ignore", stderr: "ignore" });
+    if (await child.exited === 0) return;
   } catch {
-    console.log(`Open ${url} in your browser.`);
+    // Fall through to the copyable URL below.
   }
+  console.log(`Open ${url} in your browser.`);
+}
+
+function cliErrorMessage(error: unknown): string {
+  if (error instanceof WebBundleError || error instanceof Error) return error.message;
+  return String(error);
 }
 
 if (import.meta.main) {
