@@ -1,0 +1,81 @@
+name: Bug report
+description: Report reproducible incorrect behavior in ccstack.
+title: "bug: "
+body:
+  - type: checkboxes
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues for the same problem.
+          required: true
+        - label: I removed secrets, tokens, private paths, and personal configuration from this report.
+          required: true
+        - label: This is not a security vulnerability.
+          required: true
+  - type: input
+    id: version
+    attributes:
+      label: ccstack version
+      description: Run `ccstack --version`, or provide the commit SHA.
+      placeholder: 0.2.0
+    validations:
+      required: true
+  - type: dropdown
+    id: installation
+    attributes:
+      label: Installation method
+      options:
+        - Homebrew
+        - Standalone release
+        - Source checkout
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      description: Include operating system, version, and architecture.
+      placeholder: macOS 15.5, arm64
+    validations:
+      required: true
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Configuration scope
+      options:
+        - Global
+        - Project
+        - Both
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Problem
+      description: Describe the observed behavior and its impact.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: Provide the smallest safe fixture or sequence that reproduces the problem.
+      placeholder: |
+        1. Start ccstack with...
+        2. Select...
+        3. Observe...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Sanitized diagnostics
+      description: Add relevant logs, `ccstack doctor` output, screenshots, or recordings after removing sensitive data.
+      render: shell

@@ -1,5 +1,8 @@
 # ccstack
 
+[![CI](https://github.com/amitray007/ccstack/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/amitray007/ccstack/actions/workflows/ci.yml)
+[![Secret scan](https://github.com/amitray007/ccstack/actions/workflows/secret-scan.yml/badge.svg?branch=main)](https://github.com/amitray007/ccstack/actions/workflows/secret-scan.yml)
+
 Local-first control surface for inspecting and managing Claude Code configuration across global
 (`~/.claude`) and project (`.claude/`) scopes.
 
@@ -119,3 +122,11 @@ For current implementation status, start with
 constraints, see [`docs/spec.md`](docs/spec.md), [`docs/decisions.md`](docs/decisions.md), and
 [`DESIGN.md`](DESIGN.md). Maintainer release setup is documented in
 [`docs/releasing.md`](docs/releasing.md).
+
+## Contributing and security
+
+Issues and pull requests are welcome. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before making a
+change and follow the [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) when participating.
+
+Do not report vulnerabilities in a public issue. Follow [`SECURITY.md`](SECURITY.md) for private
+reporting guidance. Published changes are recorded in [`CHANGELOG.md`](CHANGELOG.md).
