@@ -1,6 +1,6 @@
 {
   "name": "ccstack",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local-first control surface for managing Claude Code configuration across global and project scopes.",
   "private": true,
   "type": "module",
