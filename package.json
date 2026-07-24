@@ -18,9 +18,12 @@
     "build:web": "vite build --config app/web/vite.config.ts",
     "build:cli": "bun run scripts/build-cli.ts",
     "build": "bun run build:web && bun run build:cli",
+    "check": "bun run lint && bun run typecheck && bun test && bun run build",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p app/web/tsconfig.json",
     "test": "bun test",
+    "release:package": "bun run scripts/package-release.ts",
+    "release:formula": "bun run scripts/render-homebrew-formula.ts",
     "cli": "bun run build:web && bun run cli/src/index.ts",
     "start": "./dist/ccstack"
   },

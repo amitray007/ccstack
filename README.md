@@ -30,6 +30,12 @@ Local-first control surface for inspecting and managing Claude Code configuratio
 The native Finder picker is macOS-only. Manual project-path selection remains available on
 other platforms.
 
+Tagged releases are also published through Homebrew:
+
+```bash
+brew install amitray007/tap/ccstack
+```
+
 ## Run locally
 
 For normal use, start the app through its CLI. It builds the current web UI, starts one
@@ -111,4 +117,5 @@ Use `CLAUDE_CONFIG_DIR` with a fixture or backup when evaluating write operation
 For current implementation status, start with
 [`docs/completion-review.md`](docs/completion-review.md). For the product contract and design
 constraints, see [`docs/spec.md`](docs/spec.md), [`docs/decisions.md`](docs/decisions.md), and
-[`DESIGN.md`](DESIGN.md).
+[`DESIGN.md`](DESIGN.md). Maintainer release setup is documented in
+[`docs/releasing.md`](docs/releasing.md).

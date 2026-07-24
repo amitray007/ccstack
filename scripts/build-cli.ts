@@ -1,10 +1,24 @@
 import { existsSync, mkdirSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 
+type CompileTarget =
+  | "bun-darwin-arm64"
+  | "bun-darwin-x64"
+  | "bun-linux-arm64"
+  | "bun-linux-x64-baseline";
+
+const SUPPORTED_COMPILE_TARGETS = new Set<CompileTarget>([
+  "bun-darwin-arm64",
+  "bun-darwin-x64",
+  "bun-linux-arm64",
+  "bun-linux-x64-baseline",
+]);
+
 const repoRoot = resolve(import.meta.dir, "..");
 const webRoot = join(repoRoot, "app/server/dist-web");
 const entryPath = join(repoRoot, "dist/.ccstack-cli-entry.ts");
-const outputPath = join(repoRoot, "dist/ccstack");
+const outputPath = resolve(repoRoot, process.env.CCSTACK_BUILD_OUTFILE ?? "dist/ccstack");
+const compileTarget = parseCompileTarget(process.env.CCSTACK_BUILD_TARGET);
 
 if (!existsSync(join(webRoot, "index.html"))) {
   throw new Error('Web bundle missing. Run "bun run build:web" before "bun run build:cli".');
@@ -39,7 +53,10 @@ writeFileSync(
 try {
   const result = await Bun.build({
     entrypoints: [entryPath],
-    compile: { outfile: outputPath },
+    compile: {
+      ...(compileTarget ? { target: compileTarget } : {}),
+      outfile: outputPath,
+    },
     minify: true,
     sourcemap: "linked",
   });
@@ -69,4 +86,12 @@ function walkFiles(root: string): string[] {
 function modulePath(fromDirectory: string, target: string): string {
   const path = relative(fromDirectory, target).split(sep).join("/");
   return path.startsWith(".") ? path : `./${path}`;
+}
+
+function parseCompileTarget(value: string | undefined): CompileTarget | undefined {
+  if (!value) return undefined;
+  if (!SUPPORTED_COMPILE_TARGETS.has(value as CompileTarget)) {
+    throw new Error(`Unsupported CCSTACK_BUILD_TARGET: ${value}`);
+  }
+  return value as CompileTarget;
 }
