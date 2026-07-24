@@ -4,6 +4,7 @@
   "description": "Local-first control surface for managing Claude Code configuration across global and project scopes.",
   "private": true,
   "type": "module",
+  "license": "MIT",
   "packageManager": "bun@1.3.10",
   "repository": {
     "type": "git",

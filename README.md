@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/amitray007/ccstack/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/amitray007/ccstack/actions/workflows/ci.yml)
 [![Secret scan](https://github.com/amitray007/ccstack/actions/workflows/secret-scan.yml/badge.svg?branch=main)](https://github.com/amitray007/ccstack/actions/workflows/secret-scan.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Local-first control surface for inspecting and managing Claude Code configuration across global
 (`~/.claude`) and project (`.claude/`) scopes.
@@ -130,3 +131,7 @@ change and follow the [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) when participat
 
 Do not report vulnerabilities in a public issue. Follow [`SECURITY.md`](SECURITY.md) for private
 reporting guidance. Published changes are recorded in [`CHANGELOG.md`](CHANGELOG.md).
+
+## License
+
+ccstack is available under the [MIT License](LICENSE).
