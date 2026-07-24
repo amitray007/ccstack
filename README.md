@@ -48,16 +48,27 @@ bun run cli -- --claude-dir ./fixtures/golden-tree/user
 bun run cli -- --port 43118
 ```
 
-Press `Ctrl+C` to stop the service. A second invocation for the same Claude configuration
-focuses the already-running instance.
+The command returns after the background service is ready. A second invocation for the same
+Claude configuration focuses the already-running instance.
 
 To expose the source-linked command on Bun's PATH:
 
 ```bash
 bun run build:web
 bun link
-claude-stack
+ccstack
 ```
+
+The linked command starts in the background, so it does not occupy the terminal:
+
+```bash
+ccstack
+ccstack status
+ccstack doctor
+ccstack stop
+```
+
+Use `ccstack serve` when you want the service attached to the current terminal.
 
 For UI development with Vite hot reload:
 
@@ -82,12 +93,12 @@ bun run typecheck
 bun run lint
 ```
 
-`bun run build` writes a standalone executable to `dist/claude-stack`. The Vite UI is embedded
+`bun run build` writes a standalone executable to `dist/ccstack`. The Vite UI is embedded
 in that executable, so it can be launched from any working directory without a separate web
 bundle or Bun installation:
 
 ```bash
-./dist/claude-stack
+./dist/ccstack
 ```
 
 ## Local-first and safety

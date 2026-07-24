@@ -1,43 +1,75 @@
 import { describe, expect, test } from "bun:test";
-import { parseArgs, ArgParseError } from "./args";
+import { parseArgs, ArgParseError, HELP_TEXT } from "./args";
 
 describe("parseArgs", () => {
-  test("parses --claude-dir", () => {
-    expect(parseArgs(["--claude-dir", "/fixture/dir"]).claudeDir).toBe("/fixture/dir");
+  test("defaults to background start", () => {
+    expect(parseArgs([])).toMatchObject({
+      command: "start",
+      noOpen: false,
+      json: false,
+    });
   });
 
-  test("parses --port as a number", () => {
-    expect(parseArgs(["--port", "9999"]).port).toBe(9999);
+  test("accepts Tracks-style web lifecycle aliases", () => {
+    expect(parseArgs(["web"]).command).toBe("start");
+    expect(parseArgs(["web", "start"]).command).toBe("start");
+    expect(parseArgs(["web", "status"]).command).toBe("status");
+    expect(parseArgs(["web", "stop"]).command).toBe("stop");
   });
 
-  test("rejects a non-numeric --port", () => {
+  test("parses foreground serve and lifecycle commands", () => {
+    expect(parseArgs(["serve"]).command).toBe("serve");
+    expect(parseArgs(["status", "--json"])).toMatchObject({ command: "status", json: true });
+    expect(parseArgs(["stop"]).command).toBe("stop");
+    expect(parseArgs(["doctor"]).command).toBe("doctor");
+  });
+
+  test("parses config root, port, and browser options", () => {
+    expect(parseArgs([
+      "start",
+      "--claude-dir",
+      "/fixture/dir",
+      "--port",
+      "9999",
+      "--no-open",
+    ])).toMatchObject({
+      command: "start",
+      claudeDir: "/fixture/dir",
+      port: 9999,
+      noOpen: true,
+    });
+  });
+
+  test("supports short help and version aliases", () => {
+    expect(parseArgs(["-h"]).help).toBe(true);
+    expect(parseArgs(["-V"]).version).toBe(true);
+    expect(parseArgs(["help"]).help).toBe(true);
+    expect(HELP_TEXT).toStartWith("ccstack —");
+  });
+
+  test("accepts Bun's argument separator", () => {
+    expect(parseArgs(["--", "status"]).command).toBe("status");
+  });
+
+  test("rejects invalid ports", () => {
     expect(() => parseArgs(["--port", "abc"])).toThrow(ArgParseError);
-  });
-
-  test("rejects an out-of-range --port", () => {
     expect(() => parseArgs(["--port", "0"])).toThrow(ArgParseError);
     expect(() => parseArgs(["--port", "70000"])).toThrow(ArgParseError);
   });
 
-  test("parses --no-open, --version, --help as flags", () => {
-    const args = parseArgs(["--no-open", "--version", "--help"]);
-    expect(args.noOpen).toBe(true);
-    expect(args.version).toBe(true);
-    expect(args.help).toBe(true);
+  test("rejects command-specific option misuse", () => {
+    expect(() => parseArgs(["status", "--port", "9000"])).toThrow("--port is not valid");
+    expect(() => parseArgs(["stop", "--no-open"])).toThrow("--no-open is not valid");
+    expect(() => parseArgs(["serve", "--json"])).toThrow("--json is not valid");
   });
 
-  test("defaults to false/undefined with no args", () => {
-    const args = parseArgs([]);
-    expect(args.claudeDir).toBeUndefined();
-    expect(args.port).toBeUndefined();
-    expect(args.noOpen).toBe(false);
-  });
-
-  test("rejects unknown arguments", () => {
+  test("rejects unknown commands and options", () => {
+    expect(() => parseArgs(["launch"])).toThrow(ArgParseError);
     expect(() => parseArgs(["--bogus"])).toThrow(ArgParseError);
   });
 
-  test("--claude-dir without a value throws", () => {
+  test("requires option values", () => {
     expect(() => parseArgs(["--claude-dir"])).toThrow(ArgParseError);
+    expect(() => parseArgs(["--port"])).toThrow(ArgParseError);
   });
 });

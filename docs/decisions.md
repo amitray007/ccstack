@@ -187,8 +187,9 @@ choices decided and reasoned.
 ### Decided now
 
 **1. CLI: Bun + a hand-rolled arg parser, shipped via `bun build --compile`.**
-The CLI surface is tiny — `claude-stack [--claude-dir <path>] [--port <n>] [--no-open]` plus
-`--version`/`--help`. A framework (commander/yargs) is more API than the whole surface needs.
+The CLI surface is intentionally small — `ccstack [web] [start]`, `stop`, `status`, `doctor`,
+and foreground `serve`, plus scoped path/port/browser flags. A framework (commander/yargs) is
+more API than the whole surface needs.
 `bun build --compile` produces a standalone executable, so distribution does not assume a Bun
 install on the target machine. The `bin` lives in the truth repo and goes on PATH (spec §2).
 

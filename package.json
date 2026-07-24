@@ -5,7 +5,7 @@
   "private": true,
   "type": "module",
   "bin": {
-    "claude-stack": "cli/src/index.ts"
+    "ccstack": "cli/src/index.ts"
   },
   "keywords": [
     "claude-code",
@@ -22,7 +22,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p app/web/tsconfig.json",
     "test": "bun test",
     "cli": "bun run build:web && bun run cli/src/index.ts",
-    "start": "./dist/claude-stack"
+    "start": "./dist/ccstack"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.62.7",

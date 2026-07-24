@@ -4,7 +4,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 const repoRoot = resolve(import.meta.dir, "..");
 const webRoot = join(repoRoot, "app/server/dist-web");
 const entryPath = join(repoRoot, "dist/.ccstack-cli-entry.ts");
-const outputPath = join(repoRoot, "dist/claude-stack");
+const outputPath = join(repoRoot, "dist/ccstack");
 
 if (!existsSync(join(webRoot, "index.html"))) {
   throw new Error('Web bundle missing. Run "bun run build:web" before "bun run build:cli".');
@@ -46,7 +46,7 @@ try {
 
   if (!result.success) {
     for (const log of result.logs) console.error(log);
-    throw new Error("Failed to compile the claude-stack CLI.");
+    throw new Error("Failed to compile the ccstack CLI.");
   }
   console.log(`Compiled ${outputPath} with ${webFiles.length} embedded web assets.`);
 } finally {

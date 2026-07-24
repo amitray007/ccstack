@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, writeFileSync, unlinkSync, mkdirSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
 
 /**
@@ -13,8 +14,11 @@ export interface InstanceLock {
 }
 
 export function lockFilePath(configRootPath: string, cacheDir: string): string {
-  const key = configRootPath.replace(/[^a-zA-Z0-9]/g, "-");
-  return join(cacheDir, `ccstack-${key}.lock`);
+  return join(cacheDir, `ccstack-${runtimeKey(configRootPath)}.lock`);
+}
+
+export function logFilePath(configRootPath: string, cacheDir: string): string {
+  return join(cacheDir, `ccstack-${runtimeKey(configRootPath)}.log`);
 }
 
 export function readExistingLock(path: string): InstanceLock | undefined {
@@ -51,4 +55,8 @@ export function clearLock(path: string): void {
   } catch {
     // already gone — fine
   }
+}
+
+function runtimeKey(configRootPath: string): string {
+  return createHash("sha256").update(configRootPath).digest("hex").slice(0, 16);
 }

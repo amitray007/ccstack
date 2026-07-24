@@ -24,7 +24,7 @@ Code's own primitives — bypassing it never breaks anything.
 
 ## 2. Delivery model
 
-- `claude-stack` CLI (bin in the truth repo, on PATH). Running it: starts the Bun server
+- `ccstack` CLI (bin in the truth repo, on PATH). Running it: starts the Bun server
   (stable port, single instance, localhost-only) and opens the browser.
 - Run inside a project → app opens scoped to that project (its effective config, toggles,
   drift). Run anywhere else → global scope. Scope always switchable in-app.
