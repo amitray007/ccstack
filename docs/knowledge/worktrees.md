@@ -143,7 +143,7 @@ project's `.worktreeinclude` through a reviewed diff.
   render a merged value for those two as authoritative; render per-source until probed. Likewise,
   **omit gitignore negation (`!`) from the editor** for v1 — its semantics under the AND rule are
   ambiguous.
-- **One live defect on this machine:** `junction` has a `.claude/worktrees/` dir that is **not
+- **One live defect on this machine:** `sample-untracked` has a `.claude/worktrees/` dir that is **not
   gitignored** (the other three repos gitignore it), so its subagent worktree shows as untracked
   noise in the main checkout. Real, actionable, invisible from the CLI — ccstack could flag it day
   one, and it alone justifies the surface.

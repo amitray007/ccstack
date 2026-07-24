@@ -49,15 +49,15 @@ Docs: *"if two files under the same `.claude/agents/` directory, including its s
 the same name, Claude Code loads only one of them, chosen by **filesystem read order rather than a
 documented precedence**."*
 
-**This is not hypothetical here.** `~/code/projects/wok/.claude/agents/` contains four colliding
+**This is not hypothetical here.** `~/code/projects/sample-workspace/.claude/agents/` contains four colliding
 name pairs across its `oncall/` and `rm/` subfolders:
 
 | `name` | File A | File B |
 |---|---|---|
-| `report-validator` | `wok/.claude/agents/oncall/report-validator.md` | `wok/.claude/agents/rm/report-validator.md` |
-| `report-generator` | `wok/.claude/agents/oncall/report-generator.md` | `wok/.claude/agents/rm/report-generator.md` |
-| `github-agent` | `wok/.claude/agents/oncall/github-agent.md` | `wok/.claude/agents/rm/github-agent.md` |
-| `slack-agent` | `wok/.claude/agents/oncall/slack-agent.md` | `wok/.claude/agents/rm/slack-agent.md` |
+| `report-validator` | `sample-workspace/.claude/agents/oncall/report-validator.md` | `sample-workspace/.claude/agents/rm/report-validator.md` |
+| `report-generator` | `sample-workspace/.claude/agents/oncall/report-generator.md` | `sample-workspace/.claude/agents/rm/report-generator.md` |
+| `github-agent` | `sample-workspace/.claude/agents/oncall/github-agent.md` | `sample-workspace/.claude/agents/rm/github-agent.md` |
+| `slack-agent` | `sample-workspace/.claude/agents/oncall/slack-agent.md` | `sample-workspace/.claude/agents/rm/slack-agent.md` |
 
 These are genuinely different agents — `rm/report-validator` validates *"RM report format"*, the
 `oncall/` one validates generic *"report format"* — and **only one of each pair ever loads**, chosen
@@ -200,7 +200,7 @@ creating these paths. `agent-memory` is confirmed present in the 2.1.215 binary.
 
 ### 5.1 Example A — the common shape, plus a round-trip trap
 
-`/Users/maverick/.claude/plugins/cache/compound-engineering-plugin/compound-engineering/3.13.1/agents/ce-correctness-reviewer.md`
+`/Users/example/.claude/plugins/cache/compound-engineering-plugin/compound-engineering/3.13.1/agents/ce-correctness-reviewer.md`
 
 ```yaml
 ---
@@ -226,7 +226,7 @@ byte-for-byte — and this file is a good golden-fixture candidate.
 
 ### 5.2 Example B — the gnarly one: multi-paragraph block-scalar description with embedded XML
 
-`/Users/maverick/.claude/plugins/cache/claude-plugins-official/pr-review-toolkit/unknown/agents/code-simplifier.md`
+`/Users/example/.claude/plugins/cache/claude-plugins-official/pr-review-toolkit/unknown/agents/code-simplifier.md`
 
 (Note the literal `unknown` version segment — `pr-review-toolkit` and `frontend-design` are both
 cached under `unknown/` because their `plugin.json` omits `version`. ccstack's cache-path parser
@@ -273,7 +273,7 @@ newlines**, never a single-line input, and never HTML-escape into the stored val
 Two files, same `name`, same scope tree, only one ever loads:
 
 ```yaml
-# ~/code/projects/wok/.claude/agents/rm/report-validator.md
+# ~/code/projects/sample-workspace/.claude/agents/rm/report-validator.md
 ---
 name: report-validator
 description: "Validate RM report format compliance and fix issues"
@@ -283,7 +283,7 @@ model: haiku
 ```
 
 ```yaml
-# ~/code/projects/wok/.claude/agents/oncall/report-validator.md
+# ~/code/projects/sample-workspace/.claude/agents/oncall/report-validator.md
 ---
 name: report-validator
 description: "Validate report format compliance and fix issues"
@@ -312,7 +312,7 @@ Feed the captured block to a real YAML parser.
 
 **Scan strategy — differs from skills in three ways:**
 
-1. **Recursive**, not one-level. Glob `**/*.md` under each `agents/` root. (`wok` nests three
+1. **Recursive**, not one-level. Glob `**/*.md` under each `agents/` root. (`sample-workspace` nests three
    levels: `dev/`, `oncall/`, `rm/`.)
 2. **Every `.md` file is an agent** — there is no `SKILL.md` sentinel filename. A stray README.md in
    `agents/` will be parsed as an agent. Files without frontmatter, or with no `name`, should be
@@ -324,8 +324,8 @@ Feed the captured block to a real YAML parser.
 
 | Pitfall | Reality here | Requirement |
 |---|---|---|
-| Duplicate `name` in a scope tree | **4 live pairs in `wok`** | detect and report per scope; do **not** guess the winner (filesystem read order) |
-| `name` ≠ filename | documented as fine; near-universal in `wok` (`oncall/slack-agent.md` → `slack-agent` is fine, but nothing enforces it) | key on `name`, display the path |
+| Duplicate `name` in a scope tree | **4 live pairs in `sample-workspace`** | detect and report per scope; do **not** guess the winner (filesystem read order) |
+| `name` ≠ filename | documented as fine; near-universal in `sample-workspace` (`oncall/slack-agent.md` → `slack-agent` is fine, but nothing enforces it) | key on `name`, display the path |
 | Missing `name` or `description` | both are **required**, unlike skills where all fields are optional | hard-validate; an agent without them will not load |
 | Blank line before closing `---` | 1 live case | tolerate and preserve |
 | Block scalar with blank lines + XML | 1 live case | preserve exactly; no HTML escaping |
@@ -471,7 +471,7 @@ parameter → frontmatter `model` → main conversation's model. Values excluded
    "needs a new session" chip; useless for the agent list.
 
 7. **Duplicate agent names resolve by filesystem read order** — explicitly undefined in the docs —
-   and there are **4 live collisions in the user's `wok` repo** (§1.2). A detector is the
+   and there are **4 live collisions in the user's `sample-workspace` repo** (§1.2). A detector is the
    highest-value agent-screen feature, and it also implies shared `agent-memory/<name>/`
    directories.
 

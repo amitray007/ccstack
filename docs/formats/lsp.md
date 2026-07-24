@@ -83,7 +83,7 @@ $ ls -a ~/.claude/plugins/marketplaces/claude-plugins-official/plugins/rust-anal
 ```
 
 The definition lives in the marketplace manifest at
-`/Users/maverick/.claude/plugins/marketplaces/claude-plugins-official/.claude-plugin/marketplace.json`:
+`/Users/example/.claude/plugins/marketplaces/claude-plugins-official/.claude-plugin/marketplace.json`:
 
 ```json
 {

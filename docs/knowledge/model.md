@@ -93,7 +93,7 @@ validate before writing — Claude Code will not.**
 
 ### On-disk — the owner's live values (harvested read-only)
 
-`/Users/maverick/.claude/settings.json`:
+`/Users/example/.claude/settings.json`:
 
 ```json
 {

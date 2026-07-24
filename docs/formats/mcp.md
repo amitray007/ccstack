@@ -25,9 +25,9 @@ only deny them via settings.
 
 ### `~/.claude/mcp.json` — LEGACY, NOT LIVE
 
-`/Users/maverick/.claude/mcp.json` exists (358 bytes, mtime 2025-04-25) and contains one stdio
+`/Users/example/.claude/mcp.json` exists (358 bytes, mtime 2025-04-25) and contains one stdio
 server `tolaria`. **It is dead config.** Evidence: `claude mcp list` run from
-`/Users/maverick/code/projects/wok` lists 14 servers and `tolaria` is not among them; it appears
+`/Users/example/code/projects/sample-workspace` lists 14 servers and `tolaria` is not among them; it appears
 in no documentation page. It is a residue of a pre-2.x layout or a third-party tool.
 **ccstack must not read or write this path**, and should surface it in a "stale config" report
 rather than treat it as a source.
@@ -74,7 +74,7 @@ its winning source named.
 
 ## 3. `ServerDef` schema by transport
 
-`type` is optional and defaults to `stdio`. Verified live: `stash/.mcp.json` omits `type` entirely
+`type` is optional and defaults to `stdio`. Verified live: `sample-service/.mcp.json` omits `type` entirely
 and works.
 
 ### stdio
@@ -115,7 +115,7 @@ Syntax: `${VAR}` and `${VAR:-default}`. Expanded in **`command`, `args`, `env`, 
 Unset with no default is **not** an error: the config loads, `claude mcp list` prints a
 missing-variable warning, and the literal `${VAR}` text is passed through unexpanded.
 
-Live examples (redacted) from `/Users/maverick/code/projects/scaleup-studio/.mcp.json`:
+Live examples (redacted) from `/Users/example/code/projects/sample-monorepo/.mcp.json`:
 
 ```json
 {
@@ -141,7 +141,7 @@ Live examples (redacted) from `/Users/maverick/code/projects/scaleup-studio/.mcp
 ```
 
 > **Real finding, worth a ccstack feature:** two of the four project `.mcp.json` files on this
-> machine (`scaleup-studio`, `wok`) contain **literal bearer tokens in `headers`**, not `${VAR}`
+> machine (`sample-monorepo`, `sample-workspace`) contain **literal bearer tokens in `headers`**, not `${VAR}`
 > references. ccstack should ship a lint that flags a hardcoded credential in any `.mcp.json` and
 > offers "extract to `${VAR}`". This is the single highest-value safety check in this surface.
 
@@ -188,8 +188,8 @@ Two **different, rarer** keys also exist in `projects[…]` and must not be conf
 
 | Key | Seen on | Live values |
 |-----|---------|-------------|
-| `disabledMcpServers` | 2 projects | `orpheus: ["node_repl"]` — disables a **user-scope** server for this project |
-| `enabledMcpServers` | 2 projects | `junction: ["computer-use"]`, `discussions: ["computer-use"]` |
+| `disabledMcpServers` | 2 projects | `sample-app: ["node_repl"]` — disables a **user-scope** server for this project |
+| `enabledMcpServers` | 2 projects | `sample-untracked: ["computer-use"]`, `sample-docs: ["computer-use"]` |
 
 Note the missing `json` infix. `*McpjsonServers` gates `.mcp.json` (project-scope) servers;
 `*McpServers` toggles already-configured servers (user-scope/connectors) per project. Getting
@@ -200,7 +200,7 @@ documented anywhere I could find** — see §8.
 
 Every one of the 58 `projects[…]` entries here has `enabledMcpjsonServers: []` and
 `disabledMcpjsonServers: []` — completely empty, despite four projects having `.mcp.json` files.
-Running `claude mcp list` from `/Users/maverick/code/projects/wok`:
+Running `claude mcp list` from `/Users/example/code/projects/sample-workspace`:
 
 ```
 loco:            loco mcp serve --channel-topics pr-review.dispatch  - ⏸ Pending approval (run `claude` to approve)
@@ -210,7 +210,7 @@ shopify-dev-mcp: npx -y @shopify/dev-mcp@1.14.2                      - ✔ Conne
 ```
 
 So: **empty arrays ⇒ pending, not approved.** Absence from both lists is a real third state, not
-a default-allow. Yet three of `wok`'s four `.mcp.json` servers show Connected — because they are
+a default-allow. Yet three of `sample-workspace`'s four `.mcp.json` servers show Connected — because they are
 *also* defined at a higher scope or arrive as connectors, and the winning definition needed no
 `.mcp.json` approval. `loco` exists only in `.mcp.json`, so it alone is gated.
 
@@ -289,7 +289,7 @@ fills a real gap.
 
 ### The hazard
 
-`/Users/maverick/.claude.json` is **206,793 bytes** with 96 top-level keys, of which perhaps six
+`/Users/example/.claude.json` is **206,793 bytes** with 96 top-level keys, of which perhaps six
 are config. The rest is live application state: `oauthAccount` (19 fields incl. account identity),
 `userID` and `machineID` (64-char hashes), `cachedGrowthBookFeatures` (419 entries),
 `tipsHistory`, `numStartups: 2785`, `promptQueueUseCount: 6301`, and per-project telemetry
@@ -394,7 +394,7 @@ distinct "`/reload-plugins`" chip.
 1. **`enabledMcpServers` / `disabledMcpServers` (no `json` infix) in `projects[…]` are
    undocumented.** They exist in live data (4 projects) and are clearly distinct from
    `*McpjsonServers`. Inferred meaning: per-project on/off for servers configured elsewhere
-   (`orpheus` disables the user-scope `node_repl`; `junction` enables `computer-use`). **Inferred,
+   (`sample-app` disables the user-scope `node_repl`; `sample-untracked` enables `computer-use`). **Inferred,
    not verified** — verifying would require mutating live config, which was out of scope.
    ccstack should read them but not write them until the semantics are confirmed.
 

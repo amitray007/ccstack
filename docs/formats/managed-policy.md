@@ -534,7 +534,7 @@ different artifacts, and only the second requires trust ccstack should not hold.
 - `https://code.claude.com/docs/en/settings.md` — settings files, precedence, invalid entries
 - `https://code.claude.com/docs/en/sandboxing.md` — managed sandbox enforcement, the
   `excludedCommands` gap
-- Binary `strings -a /Users/maverick/.local/share/claude/versions/2.1.215` — all managed paths,
+- Binary `strings -a /Users/example/.local/share/claude/versions/2.1.215` — all managed paths,
   `com.anthropic.claudecode`, `policyHelper` runtime strings, key occurrence counts
 - Filesystem: `/Library/Application Support/ClaudeCode/`, `/etc/claude-code/`,
   `~/.claude/remote-settings.json` — **all absent**, verified 2026-07-20

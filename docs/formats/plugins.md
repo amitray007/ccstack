@@ -1,7 +1,7 @@
 # Format reference — Plugins
 
 > Validated against Claude Code **2.1.215** on this machine, 2026-07-20.
-> Method: official docs + the live corpus under `/Users/maverick/.claude/plugins/`
+> Method: official docs + the live corpus under `/Users/example/.claude/plugins/`
 > (5 marketplaces, 11 install records, 58 real `plugin.json` files) + non-mutating
 > `claude plugin …` CLI probes. **Where docs and reality disagree, reality is recorded
 > and the discrepancy is called out in §11.**
@@ -163,7 +163,7 @@ Since v2.1.142, a plugin with `SKILL.md` at its root, no `skills/` subdir, and n
 `"skills": ["./"]` needed.
 
 **Real example** — `impeccable` relocates its skills entirely:
-`/Users/maverick/.claude/plugins/cache/impeccable/impeccable/1.6.0/.claude-plugin/plugin.json`
+`/Users/example/.claude/plugins/cache/impeccable/impeccable/1.6.0/.claude-plugin/plugin.json`
 ```json
 {
   "name": "impeccable",
@@ -326,7 +326,7 @@ Full event list (v2.1.215): `SessionStart`, `Setup`, `UserPromptSubmit`,
 `ElicitationResult`, `SessionEnd`.
 
 **Real example** —
-`/Users/maverick/.claude/plugins/cache/claude-plugins-official/superpowers/6.1.1/hooks/hooks.json`
+`/Users/example/.claude/plugins/cache/claude-plugins-official/superpowers/6.1.1/hooks/hooks.json`
 ```json
 {
   "hooks": {
@@ -352,7 +352,7 @@ Note `async` — a real field not in the reference tables. Note also the quoting
 Servers start automatically when the plugin is enabled.
 
 **Real example** —
-`/Users/maverick/.claude/plugins/cache/shopify-ai-toolkit/shopify-plugin/1.0.0/.mcp.json`
+`/Users/example/.claude/plugins/cache/shopify-ai-toolkit/shopify-plugin/1.0.0/.mcp.json`
 ```json
 { "mcpServers": {} }
 ```
@@ -457,7 +457,7 @@ version's path. `/reload-plugins` switches hooks, MCP, and LSP to the new path;
 identifier with every character outside `[a-zA-Z0-9_-]` replaced by `-`. So
 `formatter@my-marketplace` → `~/.claude/plugins/data/formatter-my-marketplace/`.
 
-Live corpus at `/Users/maverick/.claude/plugins/data/`:
+Live corpus at `/Users/example/.claude/plugins/data/`:
 ```
 superpowers-inline
 superpowers-claude-plugins-official
@@ -520,7 +520,7 @@ period. **It is not in the docs.**
 
 ### 7.1 `installed_plugins.json` v2 — exact schema
 
-`/Users/maverick/.claude/plugins/installed_plugins.json`
+`/Users/example/.claude/plugins/installed_plugins.json`
 
 ```json
 {
@@ -552,7 +552,7 @@ Real records from this machine:
 ```json
 "superpowers@claude-plugins-official": [
   { "scope": "user",
-    "installPath": "/Users/maverick/.claude/plugins/cache/claude-plugins-official/superpowers/6.1.1",
+    "installPath": "/Users/example/.claude/plugins/cache/claude-plugins-official/superpowers/6.1.1",
     "version": "6.1.1",
     "installedAt": "2026-03-07T14:28:23.397Z",
     "lastUpdated":  "2026-07-03T09:35:26.654Z",
@@ -560,8 +560,8 @@ Real records from this machine:
 ],
 "marketing-skills@marketingskills": [
   { "scope": "project",
-    "projectPath": "/Users/maverick/code/projects/scaleup-studio/website",
-    "installPath": "/Users/maverick/.claude/plugins/cache/marketingskills/marketing-skills/2.5.1",
+    "projectPath": "/Users/example/code/projects/sample-monorepo/website",
+    "installPath": "/Users/example/.claude/plugins/cache/marketingskills/marketing-skills/2.5.1",
     "version": "2.5.1",
     "installedAt": "2026-03-21T21:34:53.159Z",
     "lastUpdated":  "2026-06-22T13:02:35.620Z",
@@ -569,7 +569,7 @@ Real records from this machine:
 ],
 "swift-lsp@claude-plugins-official": [
   { "scope": "user",
-    "installPath": "/Users/maverick/.claude/plugins/cache/claude-plugins-official/swift-lsp/1.0.0",
+    "installPath": "/Users/example/.claude/plugins/cache/claude-plugins-official/swift-lsp/1.0.0",
     "version": "1.0.0",
     "installedAt": "2026-04-25T23:20:11.936Z",
     "lastUpdated":  "2026-04-25T23:20:11.936Z" }
@@ -580,7 +580,7 @@ The `swift-lsp` record has **no `gitCommitSha`** — the field is genuinely opti
 **`installPath` convention:** `<cache>/<marketplace>/<plugin>/<version>/`. The last
 segment is the *resolved version string*, so it is literally `unknown` for unversioned
 plugins:
-`/Users/maverick/.claude/plugins/cache/claude-plugins-official/frontend-design/unknown`.
+`/Users/example/.claude/plugins/cache/claude-plugins-official/frontend-design/unknown`.
 
 ### 7.2 The `"unknown"` version case — when, and what it means for updates
 
@@ -688,7 +688,7 @@ produces the orphan case in §7.5.
 4. `defaultEnabled` in `plugin.json`
 5. `true`
 
-**Live corpus.** `/Users/maverick/.claude/settings.json`:
+**Live corpus.** `/Users/example/.claude/settings.json`:
 ```json
 "enabledPlugins": {
   "claude-code-setup@claude-plugins-official": true,
@@ -703,11 +703,11 @@ produces the orphan case in §7.5.
   "swift-lsp@claude-plugins-official": true
 }
 ```
-`/Users/maverick/code/projects/scaleup-studio/.claude/settings.json`:
+`/Users/example/code/projects/sample-monorepo/.claude/settings.json`:
 ```json
 "enabledPlugins": { "shopify-plugin@shopify-ai-toolkit": true }
 ```
-`/Users/maverick/code/projects/scaleup-studio/website/.claude/settings.json`:
+`/Users/example/code/projects/sample-monorepo/website/.claude/settings.json`:
 ```json
 "enabledPlugins": {
   "frontend-design@claude-code-plugins": true,
@@ -721,7 +721,7 @@ These are not hypotheticals — every one is live on this machine, and each brea
 implementation.
 
 1. **Enabled-at-user, installed-at-project.** `marketing-skills@marketingskills` has
-   `scope: "project"` with `projectPath: …/scaleup-studio/website`, yet is `true` in
+   `scope: "project"` with `projectPath: …/sample-monorepo/website`, yet is `true` in
    **user** `enabledPlugins`. Install scope and enablement scope are **independent axes**.
    ccstack must model them as two separate columns, never one "scope" field.
 
@@ -740,7 +740,7 @@ implementation.
 
 4. **Installed but disabled.** `shopify-plugin@shopify-ai-toolkit` has an install record
    and `claude plugin list --json` reports `"enabled": false` — it is enabled only in the
-   `scaleup-studio` project scope, and this session's cwd is elsewhere. **Enablement is
+   `sample-monorepo` project scope, and this session's cwd is elsewhere. **Enablement is
    cwd-dependent.** ccstack's scope selector must drive this computation; a global
    "enabled" boolean is meaningless.
 
@@ -752,7 +752,7 @@ implementation.
     "version": "1.0.0",
     "scope": "user",
     "enabled": true,
-    "installPath": "/Users/maverick/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0",
+    "installPath": "/Users/example/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0",
     "installedAt": "2026-03-07T14:28:54.122Z",
     "lastUpdated": "2026-03-07T14:28:54.122Z" },
   { "id": "marketing-skills@marketingskills",
@@ -760,7 +760,7 @@ implementation.
     "installPath": ".../marketingskills/marketing-skills/2.5.1",
     "installedAt": "2026-03-21T21:34:53.159Z",
     "lastUpdated": "2026-06-22T13:02:35.620Z",
-    "projectPath": "/Users/maverick/code/projects/scaleup-studio/website" }
+    "projectPath": "/Users/example/code/projects/sample-monorepo/website" }
 ]
 ```
 

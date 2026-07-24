@@ -198,7 +198,7 @@ defensively). **This tree is never written or deleted by ccstack** — `journal.
   edit inside the file**, not a `git mv`; a rename UI that moves the file changes nothing about the
   command. The listing must show both `meta.name` and the filename when they diverge, and flag it.
 - **Two files declaring the same `meta.name` collide silently** — `Map.set()` keeps whichever the
-  loader reached last, no warning; same failure class as the four `wok` agent collisions. Report the
+  loader reached last, no warning; same failure class as the four `sample-workspace` agent collisions. Report the
   ambiguity; never guess the winner.
 - **`.mjs`/`.cjs`/`.ts` are dropped with no warning**, only a telemetry counter — the highest-value
   diagnostic here is *"not loaded — Claude Code only reads `.js`; rename to load it."* Nothing else on

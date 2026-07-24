@@ -8,7 +8,7 @@
 > [§8 Doc-vs-reality](#8-doc-vs-reality).
 >
 > **No local corpus.** `~/.claude/output-styles/` does not exist on this machine, and
-> `/Users/maverick/code/projects/claude-code-analysis/setup/output-styles/` — named in the brief as
+> `/Users/example/code/projects/research-sandbox/setup/output-styles/` — named in the brief as
 > the example source — contains **only a `.gitignore`**, no `.md` files. Every custom-style example
 > below is either quoted from the official docs or one **I wrote and executed in the sandbox**, and
 > is labelled as such. Nothing here is an invented "found" example.

@@ -100,7 +100,7 @@ to know what a plugin provides, ccstack must read the entry **and** the manifest
 {
   "claude-plugins-official": {
     "source": { "source": "github", "repo": "anthropics/claude-plugins-official" },
-    "installLocation": "/Users/maverick/.claude/plugins/marketplaces/claude-plugins-official",
+    "installLocation": "/Users/example/.claude/plugins/marketplaces/claude-plugins-official",
     "lastUpdated": "2026-07-20T13:17:43.439Z"
   },
   "compound-engineering-plugin": {

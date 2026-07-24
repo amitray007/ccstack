@@ -86,8 +86,8 @@ and the agent **still loaded and was invocable**. Two consequences:
 
 The path segment is the **agent type** — the name Claude uses to invoke the subagent. For a
 file-defined agent that is the frontmatter `name` (see [`agents.md`](./agents.md), where the
-`name`-vs-filename divergence and the four `wok` collisions are documented). Two agents that
-collide on `name` would therefore **share one memory directory**. Given `wok` has four such
+`name`-vs-filename divergence and the four `sample-workspace` collisions are documented). Two agents that
+collide on `name` would therefore **share one memory directory**. Given `sample-workspace` has four such
 collisions live, ccstack should treat a `memory:` field on any agent whose name collides as a
 flagged ambiguity rather than rendering a clean path.
 
@@ -310,7 +310,7 @@ Stated plainly, per the brief.
    the docs simply never state the conditions. ccstack must not over-promise.
 
 6. **The memory directory is agent-*type*-keyed**, so colliding agent names share a memory
-   directory. Given four live collisions in `wok`, this is a real hazard rather than a
+   directory. Given four live collisions in `sample-workspace`, this is a real hazard rather than a
    theoretical one.
 
 7. **These files are runtime state that looks like configuration.** Markdown in `.claude/` under

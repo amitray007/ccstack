@@ -85,7 +85,7 @@ on account and model"*, never as *"active"*.
 
 ### On-disk — the owner's live corpus (harvested read-only)
 
-`/Users/maverick/.claude/settings.json`:
+`/Users/example/.claude/settings.json`:
 
 ```json
 "permissions": { "allow": [], "defaultMode": "auto" }
@@ -103,7 +103,7 @@ Bash(curl -s -o /dev/null -w "%{http_code}\\n" http://localhost:4599/mockup7.htm
 
 These came from "Yes, don't ask again" (2.1.202+ escapes gitignore metacharacters). ccstack **must
 round-trip them byte-faithfully and must not "helpfully" unescape them.** Two live rules the linter
-should flag but never auto-remove: `Bash(rm:*)` and `Bash(curl:*)` in `claude-code-analysis`.
+should flag but never auto-remove: `Bash(rm:*)` and `Bash(curl:*)` in `research-sandbox`.
 
 ### How ccstack's type model represents it — `app/server/src/core/effective-config.ts`
 
@@ -204,7 +204,7 @@ user-scope `deny` beats a managed-scope `allow`. Any UI that renders permissions
 - **Workspace trust silently gates project `allow` + `additionalDirectories`** (never `deny`/`ask`).
   A byte-perfect file is inert until the trust dialog is accepted. Trust keys on the git repo root;
   **trusting a parent does not propagate to a nested project** (`~/code/projects` trust does not
-  reach `~/code/projects/orpheus`). The scope selector must show trust state per project with an
+  reach `~/code/projects/sample-app`). The scope selector must show trust state per project with an
   explicit "untrusted — allow rules inert" badge. **ccstack reads `hasTrustDialogAccepted`; it must
   never write it** — granting trust is granting every allow rule in the repo at once.
 - **Managed-only lock keys perform the only cross-scope subtraction that exists** by *discarding*

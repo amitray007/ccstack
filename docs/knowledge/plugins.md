@@ -156,7 +156,7 @@ have **no `gitCommitSha`** and **no `plugin.json` at all** in their cache dir (o
   "lastUpdated": "2026-07-22T10:53:30.324Z",
   "gitCommitSha": "aae862b7b79e7abaa1594842f343a84f7b5dafb0" }],
 "marketing-skills@marketingskills": [{ "scope": "project",
-  "projectPath": "/Users/maverick/code/projects/scaleup-studio/website",
+  "projectPath": "/Users/example/code/projects/sample-monorepo/website",
   "installPath": ".../marketingskills/marketing-skills/2.5.1",
   "version": "2.5.1", … }],
 "swift-lsp@claude-plugins-official": [{ "scope": "user",
@@ -189,9 +189,9 @@ Live user `enabledPlugins` (10 keys, all `true`), plus the two project files tha
 anomalies concrete:
 ```jsonc
 // ~/.claude/settings.json — 10 plugins true at user scope
-// …/scaleup-studio/.claude/settings.json:
+// …/sample-monorepo/.claude/settings.json:
 { "enabledPlugins": { "shopify-plugin@shopify-ai-toolkit": true } }
-// …/scaleup-studio/website/.claude/settings.json — note the ORPHAN key:
+// …/sample-monorepo/website/.claude/settings.json — note the ORPHAN key:
 { "enabledPlugins": {
     "frontend-design@claude-code-plugins": true,   // marketplace does NOT exist (real one is claude-plugins-official)
     "marketing-skills@marketingskills": true } }
@@ -261,7 +261,7 @@ Real request/response (user scope, disable):
 ```jsonc
 // POST /api/plugins/impeccable@impeccable/enablement/diff   { "enabled": false }
 { "diff": { "summary": "Disable 'impeccable@impeccable' at Global scope",
-    "files": [ { "path": "/Users/maverick/.claude/settings.json",
+    "files": [ { "path": "/Users/example/.claude/settings.json",
                  "before": "…\"impeccable@impeccable\": true…", "after": "…removed…" } ] } }
 ```
 Guards: `isInstalledPlugin` 404s an unknown id; the applied diff must be a **single file** targeting
@@ -292,9 +292,9 @@ and verify the resulting registry rather than editing its cache.
 
 - **Install scope and enablement scope are independent axes**, never one "scope" field.
   `marketing-skills@marketingskills` is installed at *project* scope (`projectPath:
-  …/scaleup-studio/website`) yet `true` in the *user* `enabledPlugins` — model two columns.
+  …/sample-monorepo/website`) yet `true` in the *user* `enabledPlugins` — model two columns.
 - **Enablement is cwd-dependent.** `shopify-plugin@shopify-ai-toolkit` is enabled only inside the
-  `scaleup-studio` project, so `claude plugin list --json` reports it `enabled: false` from any other
+  `sample-monorepo` project, so `claude plugin list --json` reports it `enabled: false` from any other
   cwd. There is no global "enabled" boolean; the scope selector drives the whole computation.
 - **The disable cascade — and ccstack must implement the guard itself.** Disabling a plugin removes
   *every* component it ships at once: `compound-engineering` also removes **43 agents**, `superpowers`

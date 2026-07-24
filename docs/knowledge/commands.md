@@ -25,7 +25,7 @@ listing budget (a command and same-named skill both load — §How ccstack handl
 |---|---|---|---|
 | Managed / enterprise | `<managed-dir>/.claude/commands/**/*.md` | no | macOS: `/Library/Application Support/ClaudeCode/`; stat'd every startup, `ENOENT` logged at DEBUG |
 | Personal (user) | `~/.claude/commands/**/*.md` | no | honours `CLAUDE_CONFIG_DIR`. **Absent on this machine** — the user has zero personal commands |
-| Project | `<repo>/.claude/commands/**/*.md` | no | 18 in `wok`, 1 in `orpheus` |
+| Project | `<repo>/.claude/commands/**/*.md` | no | 18 in `sample-workspace`, 1 in `sample-app` |
 | Plugin | `<plugin>/commands/**/*.md` | **yes** → `/<plugin>:<name>` | also declarable inline in `plugin.json` |
 | Added directory | `<added>/.claude/commands/` | — | **NOT loaded** — unlike `skills/`, `--add-dir` does not load commands |
 
@@ -70,14 +70,14 @@ not a private asset dir — treat any command relying on it as suspect).
 difference from skills, where a nested `.claude/skills/` dir only produces the colon name
 (`apps/web:deploy`) on collision. A `name:` in frontmatter is **ignored for invocation**.
 
-**Frontmatter is optional and usually absent.** In the `wok` corpus, **17 of 18 files have no `---`
+**Frontmatter is optional and usually absent.** In the `sample-workspace` corpus, **17 of 18 files have no `---`
 fence at all** — this is the dominant local style, not an edge case. A fence-less file loads with an
 empty description, contributes a **name-only** listing entry, and the model has no basis to
 auto-invoke it.
 
 Two real examples:
 ```yaml
-# ~/code/projects/wok/.claude/commands/reflect.md — the canonical shape
+# ~/code/projects/sample-workspace/.claude/commands/reflect.md — the canonical shape
 ---
 description: Analyze conversation to identify issues and optimization opportunities for instructions
 argument-hint: [--save]
@@ -86,7 +86,7 @@ allowed-tools: Read, Write, Glob, Grep     # comma-separated string, not a YAML 
 Analyze this conversation to identify issues, manual fixes, and optimization opportunities...
 ```
 ```markdown
-# ~/code/projects/wok/.claude/commands/dev/pr-sweep.md  ->  /dev:pr-sweep  (NO frontmatter fence)
+# ~/code/projects/sample-workspace/.claude/commands/dev/pr-sweep.md  ->  /dev:pr-sweep  (NO frontmatter fence)
 # /dev:pr-sweep
 
 Run ONE PR Review Autopilot cycle. Safe to run at any moment, idempotent against the state file...
@@ -124,7 +124,7 @@ function scanCommands(commandsDir: string, scope: ScopeName): Surface[] {
 ```
 `scan()` calls it for user scope (`join(userDir, "commands")`) and project scope
 (`join(projClaudeDir, "commands")`). **A full command read model must upgrade this to a recursive
-walk that joins segments with `:`** — a flat `readdir` misses 17 of the 18 `wok` files' identities.
+walk that joins segments with `:`** — a flat `readdir` misses 17 of the 18 `sample-workspace` files' identities.
 The frontmatter parser is shared: `app/server/src/core/frontmatter.ts` uses the verbatim binary
 regex `/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(\r?\n|$)/` and the `yaml` Document API for
 byte-faithful round-trip — and returns `missingFrontmatter: true` (not an error) for the fence-less
@@ -185,7 +185,7 @@ useful distinctions even though they share `skillOverrides` with skills.
   — and one `skillOverrides` key `"collide"` necessarily hits **both** entries, so the toggle cannot
   disambiguate. A detectable, fixable anomaly that belongs beside "orphan `enabledPlugins` key" and
   "duplicate agent names" (D7 Audit).
-- **Frontmatter is optional and usually absent** (17 of 18 `wok` files). A reader assuming a `---`
+- **Frontmatter is optional and usually absent** (17 of 18 `sample-workspace` files). A reader assuming a `---`
   fence fails on the dominant local style; a no-description command should be surfaced as an advisory
   ("no description — Claude cannot auto-invoke this"), never an error.
 - **`--add-dir` loads skills but NOT commands** — ccstack must not show commands from added dirs.
@@ -201,7 +201,7 @@ useful distinctions even though they share `skillOverrides` with skills.
   one frontmatter line — but a **namespaced command cannot convert without renaming** (`a/b.md` →
   `/a:b` is not a legal directory name; offer `a-b` and warn the invocation name changes), and if the
   body uses `${CLAUDE_SKILL_DIR}` its meaning changes (shared dir → private skill dir). ccstack should
-  **not** bulk-convert the 17 `wok` files whose colon namespace is the organising principle.
+  **not** bulk-convert the 17 `sample-workspace` files whose colon namespace is the organising principle.
 
 ## Build status
 

@@ -6,7 +6,7 @@
 > <https://code.claude.com/docs/en/hooks> and against real hook definitions on this machine.
 >
 > **Additionally verified against the shipped binary** at
-> `/Users/maverick/.local/share/claude/versions/2.1.215` (247 MB). Binary evidence closes three
+> `/Users/example/.local/share/claude/versions/2.1.215` (247 MB). Binary evidence closes three
 > questions the docs leave open or answer incorrectly: the event inventory is exactly 30 (§4.0),
 > the cross-scope merge is a **union with a composite per-type dedup key** (§3.8), and matcher
 > objects with `when` **do not exist** (§5.1, §11.8). Sections resting on decompiled logic are
@@ -298,7 +298,7 @@ JSON decision stop the action · **Matcher** = what the `matcher` string filters
 ### 4.0 Empirically verified against the shipped binary — **Confidence: High**
 
 The inventory below is not merely schema-derived. The 2.1.215 binary
-(`/Users/maverick/.local/share/claude/versions/2.1.215`, 247 MB) contains a **literal
+(`/Users/example/.local/share/claude/versions/2.1.215`, 247 MB) contains a **literal
 30-element event-name array** whose members are exactly the schema's 30 properties — **no extra
 event, no missing event**:
 
@@ -315,7 +315,7 @@ Reproduce with:
 ```bash
 python3 - <<'PY'
 import re
-txt=open('/Users/maverick/.local/share/claude/versions/2.1.215','rb').read().decode('latin-1')
+txt=open('/Users/example/.local/share/claude/versions/2.1.215','rb').read().decode('latin-1')
 for m in re.finditer(r'(?:"[A-Za-z][A-Za-z0-9_]{2,30}"\s*,\s*){5,}"[A-Za-z][A-Za-z0-9_]{2,30}"', txt):
     toks=re.findall(r'"([A-Za-z][A-Za-z0-9_]{2,30})"', m.group(0))
     if 'PostToolUseFailure' in toks and len(toks)>=18: print(len(toks), toks)
@@ -614,7 +614,7 @@ web environments, v2.1.199+), `CLAUDE_CODE_BRIDGE_SESSION_ID` (Remote Control, v
 
 ### 7.1 User settings — a `SubagentStart` hook (agent-type matcher)
 
-`/Users/maverick/.claude/settings.json`:
+`/Users/example/.claude/settings.json`:
 
 ```json
 {
@@ -624,7 +624,7 @@ web environments, v2.1.199+), `CLAUDE_CODE_BRIDGE_SESSION_ID` (Remote Control, v
         "matcher": "tldraw-offline",
         "hooks": [
           { "type": "command",
-            "command": "sh '/Users/maverick/skills/tldraw-offline/inject-server-context.sh' SubagentStart" }
+            "command": "sh '/Users/example/skills/tldraw-offline/inject-server-context.sh' SubagentStart" }
         ]
       }
     ]
@@ -638,7 +638,7 @@ minimum version a given config requires.
 
 ### 7.2 Plugin hooks — `security-guidance` (the richest real example)
 
-`/Users/maverick/.claude/plugins/marketplaces/claude-plugins-official/plugins/security-guidance/hooks/hooks.json`
+`/Users/example/.claude/plugins/marketplaces/claude-plugins-official/plugins/security-guidance/hooks/hooks.json`
 demonstrates `description`, `${CLAUDE_PLUGIN_ROOT}`, per-handler `if`, and async rewake:
 
 ```jsonc
@@ -675,7 +675,7 @@ Also note `timeout: 180` on `SessionStart` — a hook that installs dependencies
 
 ### 7.3 Plugin hooks — `superpowers` (matcher on session-start source)
 
-`/Users/maverick/.claude/plugins/cache/claude-plugins-official/superpowers/6.1.1/hooks/hooks.json`:
+`/Users/example/.claude/plugins/cache/claude-plugins-official/superpowers/6.1.1/hooks/hooks.json`:
 
 ```json
 {
@@ -703,15 +703,15 @@ Note `matcher` deliberately omits `resume`.
 
 | File | Hooks |
 |---|---|
-| `/Users/maverick/code/projects/junction/.claude/settings.json` | `PreToolUse` + `PostToolUse`, both `matcher:"Edit\|Write"`, `node "$CLAUDE_PROJECT_DIR/.claude/hooks/*.mjs"` |
-| `/Users/maverick/code/projects/scaleup-studio/.claude/settings.json` | `PostToolUse` `Edit\|Write`, `$CLAUDE_PROJECT_DIR/.claude/hooks/bfs-nudge.sh`, `timeout: 10` |
-| `/Users/maverick/code/projects/thoughts/.claude/settings.json` | `SessionStart` (`async:false`, `timeout:30`), `Stop` (`async:false`, `timeout:60`), `SessionEnd` (**`async:true`**, `timeout:10`) + a `statusLine` with `refreshInterval: 1000` |
-| `/Users/maverick/code/projects/wok/.claude/settings.json` | `PreToolUse` `Edit`, `PostToolUse` `Write\|Edit`, `SubagentStop` — **relative paths** (`.claude/hooks/kb-*.sh`), not `$CLAUDE_PROJECT_DIR` |
+| `/Users/example/code/projects/sample-untracked/.claude/settings.json` | `PreToolUse` + `PostToolUse`, both `matcher:"Edit\|Write"`, `node "$CLAUDE_PROJECT_DIR/.claude/hooks/*.mjs"` |
+| `/Users/example/code/projects/sample-monorepo/.claude/settings.json` | `PostToolUse` `Edit\|Write`, `$CLAUDE_PROJECT_DIR/.claude/hooks/bfs-nudge.sh`, `timeout: 10` |
+| `/Users/example/code/projects/sample-notes/.claude/settings.json` | `SessionStart` (`async:false`, `timeout:30`), `Stop` (`async:false`, `timeout:60`), `SessionEnd` (**`async:true`**, `timeout:10`) + a `statusLine` with `refreshInterval: 1000` |
+| `/Users/example/code/projects/sample-workspace/.claude/settings.json` | `PreToolUse` `Edit`, `PostToolUse` `Write\|Edit`, `SubagentStop` — **relative paths** (`.claude/hooks/kb-*.sh`), not `$CLAUDE_PROJECT_DIR` |
 
 Observations for ccstack:
 - Both `$CLAUDE_PROJECT_DIR` (unbraced, shell-form) and `${CLAUDE_PLUGIN_ROOT}` (braced) appear
   in the wild; both are valid in shell form.
-- **`wok` uses bare relative paths.** These resolve against the hook process's cwd, which is
+- **`sample-workspace` uses bare relative paths.** These resolve against the hook process's cwd, which is
   fragile in worktrees and subdirectory sessions. A worthwhile ccstack lint: *"relative hook
   command — prefer `$CLAUDE_PROJECT_DIR/…`"*.
 - `statusLine.refreshInterval` is documented as **seconds** (`integer, minimum 1`), yet this file
@@ -825,7 +825,7 @@ Ordered from "must reject" to "should warn":
 - MCP matcher written as `mcp__server` without `.*` → matches nothing in a hook context.
 - Hyphenated matcher + a `minimumVersion` below 2.1.195; comma-separated matcher below 2.1.191.
 - `FileChanged` matcher containing hyphens, commas, or regex characters.
-- Relative `command` path (the `wok` pattern) → suggest `$CLAUDE_PROJECT_DIR/…`.
+- Relative `command` path (the `sample-workspace` pattern) → suggest `$CLAUDE_PROJECT_DIR/…`.
 - Plugin hook with a hardcoded absolute path instead of `${CLAUDE_PLUGIN_ROOT}`.
 - `http` hook URL not matching the effective `allowedHttpHookUrls`.
 - `http` hook using `$VAR` in headers with no `allowedEnvVars` → interpolation silently won't
@@ -988,16 +988,16 @@ combination at edit time.**
   <https://json.schemastore.org/claude-code-settings.json> (**follow the redirect** to
   `www.schemastore.org` or you get a 176-byte stub)
 - Local, read-only:
-  - `/Users/maverick/.claude/settings.json`
-  - `/Users/maverick/.claude/settings.json.caudex-backup`
-  - `/Users/maverick/.claude/plugins/cache/claude-plugins-official/superpowers/6.1.1/hooks/hooks.json`
-  - `/Users/maverick/.claude/plugins/marketplaces/claude-plugins-official/plugins/security-guidance/hooks/hooks.json`
-  - `/Users/maverick/.claude/plugins/marketplaces/claude-plugins-official/plugins/hookify/hooks/hooks.json`
-  - `/Users/maverick/.claude/plugins/marketplaces/claude-plugins-official/plugins/learning-output-style/hooks/hooks.json`
-  - `/Users/maverick/code/projects/{junction,scaleup-studio,thoughts,wok}/.claude/settings.json`
+  - `/Users/example/.claude/settings.json`
+  - `/Users/example/.claude/settings.json.caudex-backup`
+  - `/Users/example/.claude/plugins/cache/claude-plugins-official/superpowers/6.1.1/hooks/hooks.json`
+  - `/Users/example/.claude/plugins/marketplaces/claude-plugins-official/plugins/security-guidance/hooks/hooks.json`
+  - `/Users/example/.claude/plugins/marketplaces/claude-plugins-official/plugins/hookify/hooks/hooks.json`
+  - `/Users/example/.claude/plugins/marketplaces/claude-plugins-official/plugins/learning-output-style/hooks/hooks.json`
+  - `/Users/example/code/projects/{sample-untracked,sample-monorepo,sample-notes,sample-workspace}/.claude/settings.json`
 - CLI (read-only): `claude --version` → `2.1.215`, `claude --help`, `claude doctor`
 - **Binary (read-only static analysis):**
-  `/Users/maverick/.local/share/claude/versions/2.1.215` (247 MB, commit `316ce99628e8`).
+  `/Users/example/.local/share/claude/versions/2.1.215` (247 MB, commit `316ce99628e8`).
   Extracted via `python3` regex over a `latin-1` decode of the file — **read-only; the binary was
   never executed for this purpose and never modified.** Yielded: the canonical 30-event array
   (§4.0), the 18-event matcher-supporting set and 5-event `if`-eligible set (§4.0), the hook

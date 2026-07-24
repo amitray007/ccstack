@@ -50,7 +50,7 @@ Adjacent env vars (not settings keys, but they beat every settings key â€” see Â
 
 ### 1.1 Live values on this machine
 
-From `/Users/maverick/.claude/settings.json` (user scope):
+From `/Users/example/.claude/settings.json` (user scope):
 
 ```json
 {

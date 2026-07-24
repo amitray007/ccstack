@@ -98,7 +98,7 @@ Each unit: list + 400px detail panel + effect-status chip, read-only. No mutatio
 | **R4u** | MCP | 4-state server status enum; trust state shown on the scope selector |
 | **R5u** | Hooks | 30 events; union across scopes with per-entry provenance; dedup counts match `--debug hooks` |
 | **R6u** | Memory | Effective stack for a directory, `@import` resolution, `paths:` rules |
-| **R7u** | Agents + commands | Both listed; **duplicate-name detector** flags the 4 live collisions in `wok`, reporting ambiguity without guessing a winner |
+| **R7u** | Agents + commands | Both listed; **duplicate-name detector** flags the 4 live collisions in `sample-workspace`, reporting ambiguity without guessing a winner |
 
 **Cross-cutting acceptance for every read unit:** an empty surface renders as *"supported,
 nothing here yet"* with a create affordance — never a blank panel (5 surfaces are empty on this

@@ -213,7 +213,7 @@ Consequences for ccstack:
 
 - The primary key is `meta.name`, not the path. Two files in one directory declaring the same
   `meta.name` **silently collide** — `Map.set()` keeps whichever the loader reached last, with
-  no warning. Same class of bug as the four agent name collisions in `wok`
+  no warning. Same class of bug as the four agent name collisions in `sample-workspace`
   (`README.md` §1.5), and ccstack should detect and report it identically: name the ambiguity,
   never guess the winner.
 - Renaming a workflow means editing **inside the file**, not `git mv`. A rename UI that moves the
@@ -252,7 +252,7 @@ Plugin workflows obey the same 512 KiB cap and the same `meta` parser, and are a
 
 ### 3.1 The real corpus — Anthropic's `code-modernization` plugin
 
-`/Users/maverick/.claude/plugins/marketplaces/claude-plugins-official/plugins/code-modernization/workflows/`
+`/Users/example/.claude/plugins/marketplaces/claude-plugins-official/plugins/code-modernization/workflows/`
 
 | File | Lines | `meta.name` | Phases |
 |---|---:|---|---:|
@@ -395,7 +395,7 @@ warning that `meta.name` — not the filename — decides the command (§2.5), a
 existing workflow of that name first.
 
 **`scriptPath` may point anywhere.** In the corpus it points at
-`/Users/maverick/code/discussions/workflow-improvement-audit/audit.workflow.js` — a
+`/Users/example/code/projects/workflow-lab/audit.workflow.js` — a
 hand-authored file in an ordinary project directory, in neither the config nor the runtime tree.
 Workflows can be run from arbitrary paths via `{scriptPath}` without ever being installed.
 ccstack must treat `scriptPath` as **informational**: display it, resolve it for a "reveal in
@@ -664,7 +664,7 @@ learn from the docs.
    destructive file-move fallback is the only option. ccstack must not imply parity.
 
 7. **Duplicate `meta.name` collides silently** via `Map.set()` — same failure class as the four
-   `wok` agent collisions, and equally invisible.
+   `sample-workspace` agent collisions, and equally invisible.
 
 8. **`workflowsPaths` does not suppress the default plugin scan**, whereas the analogous
    `commands` / `agents` / `output-styles` fields do. An easy place to write a wrong scanner.

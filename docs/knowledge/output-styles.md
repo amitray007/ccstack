@@ -31,7 +31,7 @@ rule (≥ 2.1.178):** the style closest to the working directory wins — the *o
 personal-beats-project rule, so the two cannot share a resolver.
 
 **No local corpus on this machine.** `~/.claude/output-styles/` does not exist, and the brief's
-named example source (`claude-code-analysis/setup/output-styles/`) holds only a `.gitignore`. Every
+named example source (`research-sandbox/setup/output-styles/`) holds only a `.gitignore`. Every
 example below is quoted from the official docs or written-and-executed in a `CLAUDE_CONFIG_DIR`
 sandbox — never a fabricated "found" file.
 

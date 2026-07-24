@@ -252,7 +252,7 @@ only with the deferred AI phases (`future-scope.md` FS-6).
 surface in the app, not a to-do list for the owner. Ships as a first-class nav destination.
 
 **Why.** Three real defects were found, all invisible from the CLI:
-- 4 agent name collisions in `wok/.claude/agents/` (only one of each pair loads, chosen by
+- 4 agent name collisions in `sample-workspace/.claude/agents/` (only one of each pair loads, chosen by
   filesystem read order — ccstack must report the ambiguity, never guess a winner)
 - `defaultMode: "auto"` silently dropping the owner's `Bash(python:*)` / `Bash(node:*)` rules
 - a stale `enabledPlugins` key pointing at a renamed marketplace
@@ -367,7 +367,7 @@ into ccstack-owned settings files; `claude mcp add|remove` shelled out for user/
 the full ancestor chain from cwd upward is **deferred** — see `future-scope.md` FS-1.
 
 **Why.** Nested scopes are real on this machine (`~/code/projects/.claude/settings.local.json`
-sits above ~50 repos; `scaleup-studio` has nested `.mcp.json` and a nested project). But
+sits above ~50 repos; `sample-monorepo` has nested `.mcp.json` and a nested project). But
 supporting them expands the scanner, the fixture matrix, and the scope-selector UI at the same
 time as the foundation is being laid. Ship the common case first.
 

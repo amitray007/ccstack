@@ -62,10 +62,10 @@ Collision rules:
 Four of the 53 personal skills are symlinks to a directory outside `~/.claude/skills`:
 
 ```
-/Users/maverick/.claude/skills/find-skills       -> ../../.agents/skills/find-skills
-/Users/maverick/.claude/skills/opentui           -> ../../.agents/skills/opentui
-/Users/maverick/.claude/skills/emil-design-eng   -> ../../.agents/skills/emil-design-eng
-/Users/maverick/.claude/skills/review-animations -> ../../.agents/skills/review-animations
+/Users/example/.claude/skills/find-skills       -> ../../.agents/skills/find-skills
+/Users/example/.claude/skills/opentui           -> ../../.agents/skills/opentui
+/Users/example/.claude/skills/emil-design-eng   -> ../../.agents/skills/emil-design-eng
+/Users/example/.claude/skills/review-animations -> ../../.agents/skills/review-animations
 ```
 
 Claude Code follows the symlink and reads `SKILL.md` from the target; if the same target is
@@ -289,7 +289,7 @@ Substitution runs **once**; emitted output is not rescanned. Disable fleet-wide 
 
 ### 6.1 Example A — the gnarly one: block scalar + four dead keys
 
-`/Users/maverick/.claude/skills/autoplan/SKILL.md`
+`/Users/example/.claude/skills/autoplan/SKILL.md`
 
 ```yaml
 ---
@@ -340,7 +340,7 @@ Every hazard in one file:
 
 ### 6.2 Example B — functional frontmatter hooks (real and load-bearing)
 
-`/Users/maverick/.claude/skills/careful/SKILL.md`
+`/Users/example/.claude/skills/careful/SKILL.md`
 
 ```yaml
 ---
@@ -377,7 +377,7 @@ just "skill disabled".
 
 ### 6.3 Example C — a shipped bug in an official Anthropic plugin
 
-`/Users/maverick/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/skills/claude-automation-recommender/SKILL.md`
+`/Users/example/.claude/plugins/cache/claude-plugins-official/claude-code-setup/1.0.0/skills/claude-automation-recommender/SKILL.md`
 declares `tools: Read, Glob, Grep, Bash`. `tools` is an **agent** field; the skill field is
 `allowed-tools`. It is silently ignored — the skill gets no pre-approval. ccstack should flag
 `tools` on a skill as a likely typo for `allowed-tools`, **suggest** the fix, and never auto-apply

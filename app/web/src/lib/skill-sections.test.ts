@@ -106,14 +106,14 @@ describe("buildSkillSections — project scope grouping", () => {
   test("project skills group separately from personal, keyed by project label", () => {
     const skills = [
       makeSkill("a", { kind: "personal" }),
-      makeSkill("b", { kind: "project", label: "wok" }),
-      makeSkill("c", { kind: "project", label: "wok" }),
+      makeSkill("b", { kind: "project", label: "sample-workspace" }),
+      makeSkill("c", { kind: "project", label: "sample-workspace" }),
     ];
     const sections = buildSkillSections(skills);
     expect(sections.length).toBe(2);
-    const wok = sections.find((s) => s.heading === "wok")!;
-    expect(wok.items.length).toBe(2);
-    expect(wok.isPlugin).toBe(false);
+    const project = sections.find((s) => s.heading === "sample-workspace")!;
+    expect(project.items.length).toBe(2);
+    expect(project.isPlugin).toBe(false);
   });
 });
 

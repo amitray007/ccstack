@@ -115,7 +115,7 @@ rather than buried, with the attribution evidence:
 1. **Exact delta is one field.** Size 1949 → 1939 = −10 bytes; `"claude-fable-5"` (16 chars with
    quotes) → `"opus"` (6) = −10. All 16 keys, 10 plugins, 4 marketplaces, the `SubagentStart`
    tldraw hook, and `env` are untouched.
-2. **A concurrent user session did it.** PID 89424, started 19:58:55 by `Orpheus.app`:
+2. **A concurrent user session did it.** PID 89424, started 19:58:55 by `Example.app`:
    `claude --settings {...} --model opus --permission-mode bypassPermissions …`. The mtime
    (20:02:26) falls after that session started. `model` is the documented read-once key that
    `/model` and `--model` persist.
@@ -395,7 +395,7 @@ outcomes.
 ## 9. Reproducing
 
 Lab at
-`/private/tmp/claude-501/-Users-maverick-code-projects-ccstack/59d08d45-9b14-4846-b6b1-1c939447f473/scratchpad/merge-lab/`
+`/private/tmp/claude-501/-Users-example-code-projects-ccstack/59d08d45-9b14-4846-b6b1-1c939447f473/scratchpad/merge-lab/`
 (scratchpad; disposable). Layout: `cfg/` (isolated config root), `proj/` (fake project with
 `.claude/settings.json` + `settings.local.json` + `skills/`), `mkt/` (local marketplace with two
 plugins), `evidence/fired.log`, and `*.py` fixture writers.

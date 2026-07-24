@@ -3,7 +3,7 @@
 > Validated against Claude Code **2.1.215** on this machine, 2026-07-20.
 > Method: official docs (`/en/plugin-dependencies`, `/en/plugin-relevance`,
 > `/en/discover-plugins`) + `strings -a` against the 2.1.215 Mach-O binary + the live
-> corpus under `/Users/maverick/.claude/plugins/`.
+> corpus under `/Users/example/.claude/plugins/`.
 > **Where docs and reality disagree, reality is recorded and called out in §8.**
 >
 > Everything was read-only. No plugin was installed, enabled, disabled, or pruned.

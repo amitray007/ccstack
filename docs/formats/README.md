@@ -4,6 +4,8 @@
 > cross-checking official docs (code.claude.com) against the live corpus on this machine
 > (`~/.claude`, `~/.claude.json`, `~/code/projects/*`). Everything was read-only; nothing in
 > the live setup was modified. Where docs and reality disagreed, reality won and is flagged.
+> Usernames, project names, and absolute paths in the published examples are neutral placeholders;
+> the observed shapes, counts, and behavior are unchanged.
 >
 > This completes **step 1 of `docs/HANDOVER.md` → "Pending work"**. It supersedes
 > `docs/cc-surface-facts.md`, which was summary-level and is now partly wrong (see §2).
@@ -32,7 +34,7 @@ Claims were spot-verified by the orchestrator directly against the 2.1.215 Mach-
   `user-invocable-only`/`off`; both documented error strings present).
 - All **30 hook events** claimed in `hooks.md` — **confirmed**, exact-match, zero unverified.
 - All **6 handler types** (`command`, `http`, `mcp_tool`, `prompt`, `agent`) — confirmed.
-- The four **agent name collisions** in `~/code/projects/wok` — confirmed on disk.
+- The four **agent name collisions** in `~/code/projects/sample-workspace` — confirmed on disk.
 - `~/.claude.json` shape, `skillUsage`/`pluginUsage` counters, nested project scopes —
   confirmed by direct inspection.
 
@@ -95,7 +97,7 @@ ccstack owns); `claude mcp reset-project-choices` to reset approvals.
 
 ### 1.4 Nested ancestor scopes are real
 
-`~/code/projects/.claude/settings.local.json` exists — a parent of ~50 repos. `scaleup-studio`
+`~/code/projects/.claude/settings.local.json` exists — a parent of ~50 repos. `sample-monorepo`
 carries `.mcp.json` at root, `frontend/`, and `backend/`, plus a nested
 `website/.claude/settings.json`. The effective-config engine must walk the **ancestor chain
 from cwd upward**, not assume `{global, project}`. This affects the scope-selector UI (the
@@ -107,8 +109,8 @@ Every one of these is live on this machine and invisible from the CLI:
 
 | Anomaly | Instance |
 |---|---|
-| **Orphan `enabledPlugins` key** | `"frontend-design@claude-code-plugins": true` in `scaleup-studio/website` — marketplace `claude-code-plugins` doesn't exist (real name: `claude-plugins-official`); stale key from a rename |
-| **Agent name collisions** | 4 pairs in `~/code/projects/wok/.claude/agents/` (`report-validator`, `report-generator`, `github-agent`, `slack-agent`) across `oncall/` and `rm/` — genuinely different agents, only one of each loads, chosen by filesystem read order |
+| **Orphan `enabledPlugins` key** | `"frontend-design@claude-code-plugins": true` in `sample-monorepo/website` — marketplace `claude-code-plugins` doesn't exist (real name: `claude-plugins-official`); stale key from a rename |
+| **Agent name collisions** | 4 pairs in `~/code/projects/sample-workspace/.claude/agents/` (`report-validator`, `report-generator`, `github-agent`, `slack-agent`) across `oncall/` and `rm/` — genuinely different agents, only one of each loads, chosen by filesystem read order |
 | **Enabled-but-not-installed / installed-but-disabled** | both present |
 
 "Detect orphans + duplicate names" should be a named acceptance check. ccstack can fix real

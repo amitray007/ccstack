@@ -567,7 +567,7 @@ project scope, so a naive deep-merge over-reports the effective config.
 - `https://code.claude.com/docs/en/permission-modes.md` — mode interaction, plan-mode gating
 - `https://code.claude.com/docs/en/permissions.md` — managed-only locks, rule/sandbox merge
 - `https://code.claude.com/docs/en/server-managed-settings.md` — managed delivery
-- Binary `strings -a /Users/maverick/.local/share/claude/versions/2.1.215` — every sub-key
+- Binary `strings -a /Users/example/.local/share/claude/versions/2.1.215` — every sub-key
   identifier and its occurrence count; `seatbelt`/`bwrap`/`socat`/`seccomp` platform evidence
 - `merge-semantics-tests.md` §5 — the empirical deep-merge proof
 - `settings.md` §3.1 — schema key inventory; §2.5 — the superseded Low-confidence rule

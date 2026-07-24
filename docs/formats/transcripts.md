@@ -27,17 +27,17 @@ a `cwd` could be recovered from its transcripts. Confirming cases:
 
 | Real path | Encoded directory |
 |-----------|-------------------|
-| `/Users/maverick/code/projects/ccstack` | `-Users-maverick-code-projects-ccstack` |
-| `/Users/maverick/.claude/projects` | `-Users-maverick--claude-projects` |
+| `/Users/example/code/projects/ccstack` | `-Users-example-code-projects-ccstack` |
+| `/Users/example/.claude/projects` | `-Users-example--claude-projects` |
 | `/private/tmp` | `-private-tmp` |
-| `/Users/maverick/code/projects/etsy-python-sdk` | `-Users-maverick-code-projects-etsy-python-sdk` |
+| `/Users/example/code/projects/sample-sdk` | `-Users-example-code-projects-sample-sdk` |
 
 The leading `-` is just the encoding of the leading `/`.
 
 ### The encoding is LOSSY — do not try to invert it
 
 `-` is the image of `/`, `.`, `_`, and space alike, so decoding is ambiguous:
-`-Users-maverick-code-projects-etsy-python-sdk` could decode to `etsy-python-sdk`,
+`-Users-example-code-projects-sample-sdk` could decode to `sample-sdk`,
 `etsy_python_sdk`, or `etsy.python.sdk`. **ccstack must never reconstruct a path from a directory
 name.** Get the real path from the `cwd` field inside a session record (present on 100% of
 `user`, `assistant`, `attachment`, and `system` records), or by encoding known paths forward and
@@ -49,14 +49,14 @@ Three directories did not match `encode(cwd)`. They are all git worktrees:
 
 | Directory | `cwd` in its records |
 |-----------|----------------------|
-| `-Users-maverick-code-projects-orpheus--claude-worktrees-privacy-mode` | `/Users/maverick/code/projects/orpheus` |
-| `-Users-maverick-code-projects-orpheus--claude-worktrees-feat-workbench-panes` | `/Users/maverick/code/projects/orpheus` |
-| `-Users-maverick-code-projects-silo--claude-worktrees-feat-mcp-oauth` | `/Users/maverick/code/projects/silo` |
+| `-Users-example-code-projects-sample-app--claude-worktrees-privacy-mode` | `/Users/example/code/projects/sample-app` |
+| `-Users-example-code-projects-sample-app--claude-worktrees-feat-workbench-panes` | `/Users/example/code/projects/sample-app` |
+| `-Users-example-code-projects-sample-cli--claude-worktrees-feat-mcp-oauth` | `/Users/example/code/projects/sample-cli` |
 
 The directory name encodes the **worktree path**
-(`/Users/maverick/code/projects/orpheus/.claude-worktrees/privacy-mode` →
-`…orpheus--claude-worktrees-privacy-mode`, the double dash being `/` + `.`), while `cwd` records
-the **git common root**. Note `/Users/maverick/code/projects/orpheus/.claude-worktrees/privacy-mode`
+(`/Users/example/code/projects/sample-app/.claude-worktrees/privacy-mode` →
+`…sample-app--claude-worktrees-privacy-mode`, the double dash being `/` + `.`), while `cwd` records
+the **git common root**. Note `/Users/example/code/projects/sample-app/.claude-worktrees/privacy-mode`
 no longer exists on disk — the directory outlives the worktree.
 
 So the rule is: **the transcript directory is `encode(session's actual working directory)`, but

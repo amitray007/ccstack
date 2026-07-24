@@ -21,31 +21,31 @@ tends to win attention).
 | 2 | User rules | `~/.claude/rules/**/*.md` | at launch (unless `paths:`) | **absent** — no `~/.claude/rules` dir |
 | 3 | User | `~/.claude/CLAUDE.md` | at launch | **yes** — 9,222 bytes |
 | 4 | Project (ancestors → cwd) | each `CLAUDE.md` walking from filesystem root down to cwd | at launch, root-first | yes |
-| 5 | Project alt | `./.claude/CLAUDE.md` | at launch | **yes** — `scaleup-studio` has *both* `CLAUDE.md` and `.claude/CLAUDE.md` |
+| 5 | Project alt | `./.claude/CLAUDE.md` | at launch | **yes** — `sample-monorepo` has *both* `CLAUDE.md` and `.claude/CLAUDE.md` |
 | 6 | Project rules | `./.claude/rules/**/*.md` (recursive) | at launch unless `paths:` | **no `.claude/rules` dir exists in any project here** |
-| 7 | Local | `./CLAUDE.local.md` | at launch, after `CLAUDE.md` at the same level | **yes** — `silo/CLAUDE.local.md` |
+| 7 | Local | `./CLAUDE.local.md` | at launch, after `CLAUDE.md` at the same level | **yes** — `sample-cli/CLAUDE.local.md` |
 | 8 | Auto memory | `~/.claude/projects/<enc>/memory/MEMORY.md` | at launch, first 200 lines / 25KB | **yes** — 21 memory dirs |
 | 9 | Subdirectory | `CLAUDE.md` / `CLAUDE.local.md` **below** cwd | **on demand**, when Claude reads a file in that dir | yes |
 
 Live inventory across `~/code/projects/*` (16 of 40 projects carry memory files):
 
 ```
-etsy-python-sdk   CLAUDE.md
+sample-sdk   CLAUDE.md
 glyph             CLAUDE.md
 homebrew-tap                              AGENTS.md
-junction          CLAUDE.md
-orpheus           CLAUDE.md               AGENTS.md
+sample-untracked          CLAUDE.md
+sample-app           CLAUDE.md               AGENTS.md
 parallax          CLAUDE.md
 pare              CLAUDE.md
 pm                CLAUDE.md
-scaleup-studio    CLAUDE.md  .claude/CLAUDE.md
+sample-monorepo    CLAUDE.md  .claude/CLAUDE.md
 shopify-apps-scraper CLAUDE.md
-silo              CLAUDE.md  CLAUDE.local.md
+sample-cli              CLAUDE.md  CLAUDE.local.md
 stack             CLAUDE.md               AGENTS.md
-thoughts          CLAUDE.md
+sample-notes          CLAUDE.md
 tracks            CLAUDE.md               AGENTS.md
 transom           CLAUDE.md
-wok               CLAUDE.md
+sample-workspace               CLAUDE.md
 ```
 
 Ordering details that matter for a preview feature:
@@ -164,7 +164,7 @@ The docs describe it in the current load-order table and give it a live purpose 
 per-project preferences that shouldn't be checked into version control"). It is **not marked
 deprecated**. `/init` with the personal option creates it and adds it to `.gitignore`.
 
-Present here: `/Users/maverick/code/projects/silo/CLAUDE.local.md`.
+Present here: `/Users/example/code/projects/sample-cli/CLAUDE.local.md`.
 
 Caveats ccstack should surface: it does not travel across git worktrees (use a home-directory
 import instead), and it is skipped when `local` is excluded from `--setting-sources`.
@@ -198,7 +198,7 @@ trust-gated and say so in the UI.
 └── ...
 ```
 
-Real example, `/Users/maverick/.claude/projects/-Users-maverick-code-projects-orpheus/memory/`
+Real example, `/Users/example/.claude/projects/-Users-example-code-projects-sample-app/memory/`
 (filenames only — contents are private):
 
 ```
@@ -303,7 +303,7 @@ preview will disagree with `/context` in exactly the monorepos where the preview
 
 6. **Precedence within a directory when both `./CLAUDE.md` and `./.claude/CLAUDE.md` exist** is
    not explicitly documented — the docs present them as alternatives ("either"), but
-   `scaleup-studio` has **both**. Whether both load, and in what order, is **unverified**. This is
+   `sample-monorepo` has **both**. Whether both load, and in what order, is **unverified**. This is
    directly checkable with `/context` in that project and is worth resolving before shipping the
    preview.
 

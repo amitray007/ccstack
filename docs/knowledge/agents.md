@@ -188,15 +188,15 @@ lever for plugin agents, all-or-nothing) · move the file (destructive fallback)
 
 ## Honest constraints
 
-- **4 real name collisions are live** in `~/code/projects/wok/.claude/agents/` — `report-validator`,
+- **4 real name collisions are live** in `~/code/projects/sample-workspace/.claude/agents/` — `report-validator`,
   `report-generator`, `github-agent`, `slack-agent` each exist in both the `oncall/` and `rm/`
   subfolders, are **genuinely different agents**, and **only one of each pair loads, chosen by
   filesystem read order** (undefined behaviour). Example, confirmed on disk:
   ```yaml
-  # wok/.claude/agents/oncall/report-validator.md
+  # sample-workspace/.claude/agents/oncall/report-validator.md
   name: report-validator
   description: "Validate report format compliance and fix issues"
-  # wok/.claude/agents/rm/report-validator.md
+  # sample-workspace/.claude/agents/rm/report-validator.md
   name: report-validator
   description: "Validate RM report format compliance and fix issues"   # different agent, same name
   ```

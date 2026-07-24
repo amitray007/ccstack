@@ -7,8 +7,8 @@
 > before and after — `~/.claude/settings.json` sha256 `245c8627…` unchanged, and no
 > `~/.claude/commands/`, `workflows/`, or `agent-memory/` directory was created.
 >
-> Corpus: **20 command files** in real load paths (18 in `~/code/projects/wok/.claude/commands/`,
-> 1 in `orpheus`, plus the official-marketplace plugin commands). `~/.claude/commands/` **does not
+> Corpus: **20 command files** in real load paths (18 in `~/code/projects/sample-workspace/.claude/commands/`,
+> 1 in `sample-app`, plus the official-marketplace plugin commands). `~/.claude/commands/` **does not
 > exist** on this machine — the user has zero personal commands.
 >
 > Primary sources: <https://code.claude.com/docs/en/skills> (the format lives on the *skills*
@@ -122,7 +122,7 @@ gstack generator that produces most of the inert keys only emits `SKILL.md`. Rou
 correspondingly lower, but the [§7](#7-how-ccstack-must-write-a-command) rules still apply.
 
 **A command with no frontmatter at all is valid and common.**
-`/Users/maverick/code/projects/wok/.claude/commands/dev/pr-sweep.md` opens directly with
+`/Users/example/code/projects/sample-workspace/.claude/commands/dev/pr-sweep.md` opens directly with
 `# /dev:pr-sweep` — no `---` fence anywhere. It loads fine, with an empty description. ccstack's
 reader must not treat missing frontmatter as an error, and its editor must be able to *add* a
 fence to a file that has none without disturbing the body.
@@ -239,7 +239,7 @@ the field is absent. (The same rule applies to `agents` and `output-styles`; see
 [`plugins.md`](./plugins.md).)
 
 Live corpus: 42 command files under
-`/Users/maverick/.claude/plugins/marketplaces/claude-plugins-official/plugins/*/commands/`, plus
+`/Users/example/.claude/plugins/marketplaces/claude-plugins-official/plugins/*/commands/`, plus
 `compound-engineering-plugin/src/commands/`. None of the installed plugins on this machine use
 the inline-`content` form, so that path is **unexercised locally** — schema-derived only,
 confidence **Medium**.
@@ -250,7 +250,7 @@ confidence **Medium**.
 
 ### 6.1 The canonical shape
 
-`/Users/maverick/code/projects/wok/.claude/commands/reflect.md`
+`/Users/example/code/projects/sample-workspace/.claude/commands/reflect.md`
 
 ```yaml
 ---
@@ -268,7 +268,7 @@ the skills corpus. Both parse. **ccstack must preserve whichever form the file u
 
 ### 6.2 Namespaced, and with no frontmatter at all
 
-`/Users/maverick/code/projects/wok/.claude/commands/dev/pr-sweep.md` → `/dev:pr-sweep`
+`/Users/example/code/projects/sample-workspace/.claude/commands/dev/pr-sweep.md` → `/dev:pr-sweep`
 
 ```markdown
 # /dev:pr-sweep
@@ -279,12 +279,12 @@ against the state file...
 
 No `---` fence. Loads with an empty description, which means it contributes a **name-only** entry
 to the listing and the model has no basis to auto-invoke it. ccstack should surface this as an
-advisory ("no description — Claude cannot auto-invoke this"), not an error. The `wok` corpus has
+advisory ("no description — Claude cannot auto-invoke this"), not an error. The `sample-workspace` corpus has
 17 such files: this is the *dominant* local style, not an edge case.
 
 ### 6.3 A command that is a thin shim over an agent
 
-`/Users/maverick/code/projects/orpheus/.claude/commands/audit-claude-env-vars.md` — `description`
+`/Users/example/code/projects/sample-app/.claude/commands/audit-claude-env-vars.md` — `description`
 only, body delegates to a subagent of the same name. Relevant to ccstack because renaming or
 disabling the command silently strips the documented entry point to an agent that still exists.
 Toggle warnings should mention body-referenced agents, the same way `skills.md` §6.2 warns that
@@ -299,7 +299,7 @@ frontmatter regexes, same real-YAML-parser requirement, same leniency toward mis
 frontmatter. Two additions:
 
 1. **Walk `commands/` recursively** and build the name by joining path segments with `:`. A
-   flat `readdir` misses 17 of the 18 files in the `wok` corpus.
+   flat `readdir` misses 17 of the 18 files in the `sample-workspace` corpus.
 2. **Only `.md` is loaded.** Confidence **Medium** (inferred from the skill loader's file
    filter; not probed for commands specifically). Report non-`.md` files in a `commands/`
    directory as ignored rather than hiding them.
@@ -378,7 +378,7 @@ ccstack should offer this as a one-click action. It is nearly lossless:
 git-based undo stays meaningful. Do it as its own commit, never bundled with a content edit.
 
 **When *not* to migrate:** plugin-cache commands (not the user's files), and any command whose
-value is purely its namespace (`/dev:*`, `/oncall:*`, `/rm:*` in `wok` — 17 files whose colon
+value is purely its namespace (`/dev:*`, `/oncall:*`, `/rm:*` in `sample-workspace` — 17 files whose colon
 names are the organising principle). For those the correct advice is "leave it"; converting 17
 namespaced commands to 17 flat skill directories is a downgrade. ccstack should **not** offer
 bulk-convert-all.
@@ -423,7 +423,7 @@ bulk-convert-all.
    an inline-`content` form with no file on disk. A directory-walk-only scanner is wrong in both
    directions. Schema-derived; **Medium** confidence (unexercised in the local corpus).
 
-7. **Frontmatter is optional and usually absent in practice** — 17 of 18 files in the `wok`
+7. **Frontmatter is optional and usually absent in practice** — 17 of 18 files in the `sample-workspace`
    corpus have none. A reader that assumes a `---` fence fails on the dominant local style.
 
 8. **`hide-from-slash-command-tool` ships in Anthropic's own official plugin commands** (2

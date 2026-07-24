@@ -149,7 +149,7 @@ goes through `hookSpecificOutput.additionalContext`. **Limit: 10,000 chars per o
 
 ### On-disk — a real example from this machine
 
-`/Users/maverick/.claude/settings.json` (the owner's live user scope, harvested read-only):
+`/Users/example/.claude/settings.json` (the owner's live user scope, harvested read-only):
 
 ```json
 {
@@ -160,7 +160,7 @@ goes through `hookSpecificOutput.additionalContext`. **Limit: 10,000 chars per o
         "hooks": [
           {
             "type": "command",
-            "command": "sh '/Users/maverick/skills/tldraw-offline/inject-server-context.sh' SubagentStart"
+            "command": "sh '/Users/example/skills/tldraw-offline/inject-server-context.sh' SubagentStart"
           }
         ]
       }
@@ -287,7 +287,7 @@ free oracle for this engine, and the cheapest acceptance test ccstack has.
   If `disableAllHooks` is true anywhere effective, **the whole set is inert** — surface that loudly
   at the top of the screen. Workspace trust gates first-run execution (but `-p`/non-TTY skips the
   trust dialog).
-- **A live misconfiguration in the corpus:** `thoughts/.claude/settings.json` sets
+- **A live misconfiguration in the corpus:** `sample-notes/.claude/settings.json` sets
   `statusLine.refreshInterval: 1000` where the schema documents seconds — a ~17-minute refresh if
   read literally. Exactly the class of thing the app should catch.
 

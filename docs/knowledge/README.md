@@ -5,7 +5,8 @@
 > matching `docs/formats/<object>.md` — each doc links back to its source.
 >
 > Every fact here traces to `docs/formats/` (verified against Claude Code 2.1.215) or to a numbered
-> decision in `docs/decisions.md`. Nothing is invented.
+> decision in `docs/decisions.md`. Nothing is invented. Personal and project identifiers in
+> examples are anonymized without changing the underlying behavior.
 
 ## The objects, by nav group
 

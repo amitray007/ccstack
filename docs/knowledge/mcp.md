@@ -42,7 +42,7 @@ Two paths that look like sources but are **not**, and ccstack must not treat as 
 
 ## Configuration
 
-`type` is optional and **defaults to `stdio`**. Verified live: `stash/.mcp.json`'s one server omits
+`type` is optional and **defaults to `stdio`**. Verified live: `sample-service/.mcp.json`'s one server omits
 `type` and works.
 
 ### stdio transport
@@ -101,7 +101,7 @@ runtime (`NODE_REPL_*`, `CODEX_HOME`, a `NODE_REPL_TRUSTED_BROWSER_CLIENT_SHA256
 why `env` must round-trip byte-faithfully: it carries operational config ccstack neither
 understands nor may drop.
 
-**Project scope** — a real `.mcp.json` (`wok/.mcp.json`), showing all the traps in one file
+**Project scope** — a real `.mcp.json` (`sample-workspace/.mcp.json`), showing all the traps in one file
 (**token redacted**):
 
 ```json
@@ -118,8 +118,8 @@ understands nor may drop.
 }
 ```
 
-`scaleup-studio/.mcp.json` does it correctly — `${GOOGLE_DEVELOPER_KNOWLEDGE_API_KEY}`,
-`${COMPOSIO_API_KEY}`, `${POSTHOG_API_KEY}` as `${VAR}` references. **`wok` and `scaleup-studio`
+`sample-monorepo/.mcp.json` does it correctly — `${GOOGLE_DEVELOPER_KNOWLEDGE_API_KEY}`,
+`${COMPOSIO_API_KEY}`, `${POSTHOG_API_KEY}` as `${VAR}` references. **`sample-workspace` and `sample-monorepo`
 disagree on the same posthog/github pattern**: one hardcodes the bearer token, the other
 interpolates. That contrast is the single highest-value lint this surface can ship (below).
 
@@ -180,10 +180,10 @@ settings file:
 Settings-side, the same pair exists plus `enableAllProjectMcpServers` (bool). **Approval can live in
 either place, so ccstack must check both.** Do not confuse these with the rarer,
 **undocumented** `enabledMcpServers` / `disabledMcpServers` (no `json` infix) — those toggle
-*already-configured* user-scope servers per project (`orpheus` disables user-scope `node_repl`).
+*already-configured* user-scope servers per project (`sample-app` disables user-scope `node_repl`).
 
 **Empty arrays mean pending, not approved.** Every project entry here has
-`enabledMcpjsonServers: []` and `disabledMcpjsonServers: []`, yet `claude mcp list` from `wok` shows
+`enabledMcpjsonServers: []` and `disabledMcpjsonServers: []`, yet `claude mcp list` from `sample-workspace` shows
 `loco … ⏸ Pending approval` while `github`/`sentry`/`shopify-dev-mcp` show Connected — because those
 three also resolve from a higher scope or as connectors and need no `.mcp.json` approval. So
 **status is a 4-state enum**: `approved` (in enabled list) · `rejected` (in disabled list) ·
@@ -249,7 +249,7 @@ success when the scoped registry actually changed.
   CLI and destroys fields. ccstack **must never write it** (D3), and must exclude it from any backup
   or export.
 - **Ship the hardcoded-credential lint.** Two of four real project files here
-  (`wok`, and per the format research `scaleup-studio` historically) carry literal bearer tokens in
+  (`sample-workspace`, and per the format research `sample-monorepo` historically) carry literal bearer tokens in
   `headers`. Flag any hardcoded credential and offer "extract to `${VAR}`". This is a genuine,
   present finding — not hypothetical.
 - **Pending vs rejected look identical in the data** (absence vs presence in a list) but mean
@@ -286,4 +286,4 @@ redacted but are not accepted by the quick-add form.
 `docs/formats/mcp.md` (§2 precedence, §3 `ServerDef`, §4 trust gate, §6 write-safety, §7 CLI, §8
 effect timing). `app/server/src/core/surface.ts` (`"mcp-project"` → EditableConfig; `"claude-json"`
 → ReadOnlyPolicy). Decisions D3 (never write `~/.claude.json`), D7 (drift → Audit). Real data:
-`~/.claude.json` `mcpServers`; `{wok,scaleup-studio,stash,thoughts}/.mcp.json`.
+`~/.claude.json` `mcpServers`; `{sample-workspace,sample-monorepo,sample-service,sample-notes}/.mcp.json`.

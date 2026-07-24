@@ -83,7 +83,7 @@ whole managed tier as *optional and absent by default*, and must never create it
 
 `~/.claude.json` is a **separate** global-config store (MCP user servers, per-project state,
 `permissionExplainerEnabled`, onboarding flags). It is **not** governed by this schema. Present
-on this machine at `/Users/maverick/.claude.json`. Do not conflate the two.
+on this machine at `/Users/example/.claude.json`. Do not conflate the two.
 
 ---
 
@@ -577,7 +577,7 @@ add a directory.
 
 ### 5.1 `~/.claude/settings.json` (real, unmodified)
 
-Path: `/Users/maverick/.claude/settings.json`
+Path: `/Users/example/.claude/settings.json`
 
 ```json
 {
@@ -591,7 +591,7 @@ Path: `/Users/maverick/.claude/settings.json`
     "SubagentStart": [
       { "matcher": "tldraw-offline",
         "hooks": [ { "type": "command",
-                     "command": "sh '/Users/maverick/skills/tldraw-offline/inject-server-context.sh' SubagentStart" } ] }
+                     "command": "sh '/Users/example/skills/tldraw-offline/inject-server-context.sh' SubagentStart" } ] }
     ]
   },
   "worktree": { "baseRef": "fresh" },
@@ -620,7 +620,7 @@ with no enabled plugin** — a real state ccstack must render without treating i
 
 ### 5.2 Schema drift — `settings.json.caudex-backup`
 
-Path: `/Users/maverick/.claude/settings.json.caudex-backup`. An older shape. Differences worth
+Path: `/Users/example/.claude/settings.json.caudex-backup`. An older shape. Differences worth
 noting:
 
 - Key **order differs** and 8 plugins are listed instead of 10, in a different order — proof
@@ -874,7 +874,7 @@ with `config` as the prompt.
 - <https://code.claude.com/docs/en/hooks>
 - <https://code.claude.com/docs/en/server-managed-settings>
 - <https://code.claude.com/docs/en/authentication>
-- Local: `/Users/maverick/.claude/settings.json`,
-  `/Users/maverick/.claude/settings.json.caudex-backup`,
-  `/Users/maverick/code/projects/*/.claude/settings*.json` (11 files)
+- Local: `/Users/example/.claude/settings.json`,
+  `/Users/example/.claude/settings.json.caudex-backup`,
+  `/Users/example/code/projects/*/.claude/settings*.json` (11 files)
 - CLI: `claude --version`, `claude --help`, `claude doctor` (all read-only)

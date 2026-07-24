@@ -301,7 +301,7 @@
   </p>
   <div class="finds">
     <div class="f">
-      <div class="h"><span class="sev hi">breaks work</span><span class="t">Four agent names collide in <code>wok</code></span><span class="src">agents.md §1.2</span></div>
+      <div class="h"><span class="sev hi">breaks work</span><span class="t">Four agent names collide in <code>sample-workspace</code></span><span class="src">agents.md §1.2</span></div>
       <p class="b"><code>report-validator</code>, <code>report-generator</code>, <code>github-agent</code> and <code>slack-agent</code> each exist twice, under <code>oncall/</code> and <code>rm/</code>. They are genuinely different agents, but <b>only one of each pair ever loads</b> — chosen by filesystem read order. The app reports the ambiguity and offers a rename; it never guesses a winner, because the winner is undefined.</p>
     </div>
     <div class="f">
@@ -310,7 +310,7 @@
     </div>
     <div class="f">
       <div class="h"><span class="sev md">dangling</span><span class="t">A plugin is enabled from a marketplace that no longer exists</span><span class="src">plugins.md §7.4</span></div>
-      <p class="b"><code>frontend-design@claude-code-plugins</code> is set to true in <code>scaleup-studio/website</code>, but that marketplace was renamed to <code>claude-plugins-official</code>. The key does nothing. The app flags orphaned references and offers to remove the stale key.</p>
+      <p class="b"><code>frontend-design@claude-code-plugins</code> is set to true in <code>sample-monorepo/website</code>, but that marketplace was renamed to <code>claude-plugins-official</code>. The key does nothing. The app flags orphaned references and offers to remove the stale key.</p>
     </div>
   </div>
 </section>

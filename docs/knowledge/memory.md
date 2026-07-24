@@ -111,7 +111,7 @@ these or it will disagree with `/context` exactly where the preview matters most
 
 ### On-disk — a real auto-memory directory
 
-`/Users/maverick/.claude/projects/-Users-maverick-code-projects-orpheus/memory/` (filenames only —
+`/Users/example/.claude/projects/-Users-example-code-projects-sample-app/memory/` (filenames only —
 contents private):
 
 ```
@@ -217,7 +217,7 @@ and auto memory. Its directory-specific effective preview:
   conversation's auto memory (a `fork` does; a subagent with `memory: true` gets its own directory).
 - **Unverified, doc-derived:** `@import` cycle handling (implement your own detection regardless);
   whether the 4-hop limit is per-root or global; whether both `./CLAUDE.md` and `./.claude/CLAUDE.md`
-  load when both exist (`scaleup-studio` has both — checkable with `/context`). The rules/import
+  load when both exist (`sample-monorepo` has both — checkable with `/context`). The rules/import
   engine has **no real local corpus** — build synthetic fixtures.
 
 ## Build status

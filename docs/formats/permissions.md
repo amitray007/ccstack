@@ -316,7 +316,7 @@ dialog is accepted. **`deny` and `ask` are never gated** — they only restrict.
 **Trusting a parent directory does not apply a nested project's allow rules.** This matters
 directly here: `~/code/projects/.claude/settings.local.json` exists (README §1.4) as a parent of
 ~50 repos. Trust granted at `~/code/projects` does **not** propagate to
-`~/code/projects/orpheus`.
+`~/code/projects/sample-app`.
 
 ### 5.1 `settings.local.json` — the subtle case
 
@@ -356,7 +356,7 @@ entirely inert. Specifically:
 
 ### 6.1 User scope
 
-`/Users/maverick/.claude/settings.json`:
+`/Users/example/.claude/settings.json`:
 
 ```json
 "permissions": { "allow": [], "defaultMode": "auto" }
@@ -371,11 +371,11 @@ Only **5 files** carry a `permissions` key at all:
 
 | File | Contents |
 |---|---|
-| `~/code/projects/claude-code-analysis/.claude/settings.local.json` | 19 allow, `defaultMode: "acceptEdits"` |
-| `~/code/projects/claude-code-analysis/proxy-logger/.claude/settings.local.json` | 1 allow, empty `deny`, empty `ask` |
-| `~/code/projects/orpheus/.claude/settings.local.json` | 21 allow |
+| `~/code/projects/research-sandbox/.claude/settings.local.json` | 19 allow, `defaultMode: "acceptEdits"` |
+| `~/code/projects/research-sandbox/proxy-logger/.claude/settings.local.json` | 1 allow, empty `deny`, empty `ask` |
+| `~/code/projects/sample-app/.claude/settings.local.json` | 21 allow |
 | `~/code/projects/portfolio/.claude/settings.local.json` | 2 allow |
-| `~/code/projects/wok/.claude/settings.json` | **empty `allow` array** |
+| `~/code/projects/sample-workspace/.claude/settings.json` | **empty `allow` array** |
 
 ### 6.3 Rule-shape frequency — **43 rules total, all in `allow`**
 
@@ -410,7 +410,7 @@ Only **5 files** carry a `permissions` key at all:
    These came from "Yes, don't ask again" (2.1.202+ escapes gitignore metacharacters). **ccstack
    must round-trip these byte-faithfully and must not "helpfully" unescape them.**
 4. **Two dangerous-looking rules are live:** `Bash(rm:*)` and `Bash(curl:*)` in
-   `claude-code-analysis`. Both are exactly the shapes the docs warn about (`curl` argument
+   `research-sandbox`. Both are exactly the shapes the docs warn about (`curl` argument
    constraints are fragile; `rm:*` is unbounded). **This is a real finding for the owner and a
    day-one acceptance check for ccstack's linter.** ccstack should flag them — and must not
    auto-remove them.
@@ -585,7 +585,7 @@ effective set. Treat this document's §3 as the operative description.
   classifier, mode availability
 - `https://code.claude.com/docs/en/sandboxing.md` — permission/sandbox interaction (§3)
 - `https://code.claude.com/docs/en/server-managed-settings.md` — managed tier
-- Binary `strings -a /Users/maverick/.local/share/claude/versions/2.1.215` — all managed-only
+- Binary `strings -a /Users/example/.local/share/claude/versions/2.1.215` — all managed-only
   key names, provenance vocabulary, trust-gate message
 - Live corpus: `~/.claude/settings.json`, 13 files under `~/code/projects/*/.claude/`
 - `settings.md` §4 (grammar), `merge-semantics-tests.md` §4/§6/§8 (empirical merge + trust)

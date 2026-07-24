@@ -109,7 +109,7 @@ The two enabled servers, verbatim from
 
 Both `enabledPlugins` entries in `~/.claude/settings.json` are `true`
 (`rust-analyzer-lsp@claude-plugins-official`, `swift-lsp@claude-plugins-official`), and both
-commands resolve on `PATH` here (`/Users/maverick/.cargo/bin/rust-analyzer`,
+commands resolve on `PATH` here (`/Users/example/.cargo/bin/rust-analyzer`,
 `/usr/bin/sourcekit-lsp`) — so no dead-server drift on this machine, though the check still matters.
 
 ### How ccstack's type model represents it

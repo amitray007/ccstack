@@ -88,18 +88,18 @@ describe("sandbox safety helpers", () => {
   });
 
   test("sandbox paths resolve with sandbox-specific source semantics", () => {
-    const userSettings = "/Users/maverick/.claude/settings.json";
+    const userSettings = "/Users/example/.claude/settings.json";
     const projectSettings = "/code/project/.claude/settings.json";
     expect(resolveSandboxPath("/tmp/build", projectSettings, "project", "/code/project"))
       .toBe("/tmp/build");
     expect(resolveSandboxPath("~/.ssh", projectSettings, "project", "/code/project", "/home/tester"))
       .toBe("/home/tester/.ssh");
     expect(resolveSandboxPath("~/secrets", userSettings, "user"))
-      .toBe("/Users/maverick/secrets");
+      .toBe("/Users/example/secrets");
     expect(resolveSandboxPath("./output", projectSettings, "project", "/code/project"))
       .toBe("/code/project/output");
     expect(resolveSandboxPath("output", userSettings, "user"))
-      .toBe("/Users/maverick/.claude/output");
+      .toBe("/Users/example/.claude/output");
   });
 
   test("unknown fields are surfaced without treating supported advanced fields as unknown", () => {

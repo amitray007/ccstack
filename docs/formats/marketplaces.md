@@ -2,7 +2,7 @@
 
 > Validated against Claude Code **2.1.215** on this machine, 2026-07-20.
 > Method: official docs + the 5 real marketplaces under
-> `/Users/maverick/.claude/plugins/marketplaces/` (including the 257-entry
+> `/Users/example/.claude/plugins/marketplaces/` (including the 257-entry
 > `anthropics/claude-plugins-official`) + non-mutating `claude plugin marketplace` probes.
 > **Where docs and reality disagree, reality is recorded and called out in §8.**
 >
@@ -41,11 +41,11 @@ A marketplace at `acme-corp/plugin-catalog` can list a plugin fetched from
 machine use exactly this path:
 
 ```
-/Users/maverick/.claude/plugins/marketplaces/claude-plugins-official/.claude-plugin/marketplace.json
-/Users/maverick/.claude/plugins/marketplaces/compound-engineering-plugin/.claude-plugin/marketplace.json
-/Users/maverick/.claude/plugins/marketplaces/impeccable/.claude-plugin/marketplace.json
-/Users/maverick/.claude/plugins/marketplaces/marketingskills/.claude-plugin/marketplace.json
-/Users/maverick/.claude/plugins/marketplaces/shopify-ai-toolkit/.claude-plugin/marketplace.json
+/Users/example/.claude/plugins/marketplaces/claude-plugins-official/.claude-plugin/marketplace.json
+/Users/example/.claude/plugins/marketplaces/compound-engineering-plugin/.claude-plugin/marketplace.json
+/Users/example/.claude/plugins/marketplaces/impeccable/.claude-plugin/marketplace.json
+/Users/example/.claude/plugins/marketplaces/marketingskills/.claude-plugin/marketplace.json
+/Users/example/.claude/plugins/marketplaces/shopify-ai-toolkit/.claude-plugin/marketplace.json
 ```
 
 Two repos also ship sibling catalogs for other harnesses —
@@ -118,7 +118,7 @@ uses top-level is Anthropic's own. Parsers must read both:
 `description ?? metadata?.description`, same for `version`.
 
 `marketingskills` — minimal real marketplace, and the model for a self-hosted single-plugin
-catalog (`/Users/maverick/.claude/plugins/marketplaces/marketingskills/.claude-plugin/marketplace.json`):
+catalog (`/Users/example/.claude/plugins/marketplaces/marketingskills/.claude-plugin/marketplace.json`):
 ```json
 {
   "name": "marketingskills",
@@ -402,7 +402,7 @@ To make a marketplace available without users running `add`, declare it in
 ```
 At project scope, team members are prompted to install when they trust the folder.
 
-**Live corpus** — `/Users/maverick/.claude/settings.json`:
+**Live corpus** — `/Users/example/.claude/settings.json`:
 ```json
 "extraKnownMarketplaces": {
   "compound-engineering-plugin": { "source": { "source": "git",   "url": "https://github.com/EveryInc/compound-engineering-plugin.git" } },
@@ -420,18 +420,18 @@ Note also `"source": "git"` here vs the documented plugin-source name `"url"` �
 
 ### 4.5 `known_marketplaces.json` — runtime state
 
-`/Users/maverick/.claude/plugins/known_marketplaces.json` — a flat map, **no `version`
+`/Users/example/.claude/plugins/known_marketplaces.json` — a flat map, **no `version`
 wrapper** (unlike `installed_plugins.json`):
 ```json
 {
   "claude-plugins-official": {
     "source": { "source": "github", "repo": "anthropics/claude-plugins-official" },
-    "installLocation": "/Users/maverick/.claude/plugins/marketplaces/claude-plugins-official",
+    "installLocation": "/Users/example/.claude/plugins/marketplaces/claude-plugins-official",
     "lastUpdated": "2026-07-20T13:17:43.439Z"
   },
   "compound-engineering-plugin": {
     "source": { "source": "git", "url": "https://github.com/EveryInc/compound-engineering-plugin.git" },
-    "installLocation": "/Users/maverick/.claude/plugins/marketplaces/compound-engineering-plugin",
+    "installLocation": "/Users/example/.claude/plugins/marketplaces/compound-engineering-plugin",
     "lastUpdated": "2026-06-19T13:10:43.036Z"
   }
 }
@@ -524,11 +524,11 @@ a seed-managed marketplace.
   { "name": "claude-plugins-official",
     "source": "github",
     "repo": "anthropics/claude-plugins-official",
-    "installLocation": "/Users/maverick/.claude/plugins/marketplaces/claude-plugins-official" },
+    "installLocation": "/Users/example/.claude/plugins/marketplaces/claude-plugins-official" },
   { "name": "compound-engineering-plugin",
     "source": "git",
     "url": "https://github.com/EveryInc/compound-engineering-plugin.git",
-    "installLocation": "/Users/maverick/.claude/plugins/marketplaces/compound-engineering-plugin" }
+    "installLocation": "/Users/example/.claude/plugins/marketplaces/compound-engineering-plugin" }
 ]
 ```
 `source` is **flattened to a string** and source-specific fields are hoisted to the top
@@ -544,7 +544,7 @@ three; `ref` appears here only when the marketplace was added pinned. Note also 
 Validation, verified live:
 ```
 $ claude plugin validate ~/.claude/plugins/marketplaces/impeccable
-Validating marketplace manifest: /Users/maverick/.claude/plugins/marketplaces/impeccable/.claude-plugin/marketplace.json
+Validating marketplace manifest: /Users/example/.claude/plugins/marketplaces/impeccable/.claude-plugin/marketplace.json
 ✔ Validation passed
 ```
 
@@ -637,7 +637,7 @@ entirely — which would also make `claude plugin init` fail before writing).
 
 ### 7.3 `blocklist.json`
 
-`/Users/maverick/.claude/plugins/blocklist.json` (mode `-rw-------`):
+`/Users/example/.claude/plugins/blocklist.json` (mode `-rw-------`):
 ```json
 {
   "fetchedAt": "2026-04-06T09:40:45.056Z",
@@ -674,7 +674,7 @@ is a fetched-and-cached remote kill switch, not user config.
 
 ### 7.4 `plugin-catalog-cache.json`
 
-`/Users/maverick/.claude/plugins/plugin-catalog-cache.json` — 366 KB, mode `-rw-------`,
+`/Users/example/.claude/plugins/plugin-catalog-cache.json` — 366 KB, mode `-rw-------`,
 also undocumented:
 ```
 { "version": <int>, "fetchedAt": <ISO8601>,

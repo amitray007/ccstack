@@ -107,7 +107,7 @@ Real API record (personal skill, abbreviated):
 ```json
 {
   "surface": { "tier": "EditableConfig", "kind": "skill", "scope": "user",
-               "path": "/Users/maverick/.claude/skills/autoplan/SKILL.md", "isSymlink": false },
+               "path": "/Users/example/.claude/skills/autoplan/SKILL.md", "isSymlink": false },
   "invocationName": "autoplan",
   "source": { "kind": "personal" },
   "override": { "state": "on", "winningSource": null, "contributingSources": [],

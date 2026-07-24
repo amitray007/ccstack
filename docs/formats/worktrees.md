@@ -2,7 +2,7 @@
 
 > Validated against Claude Code **2.1.215** on this machine, 2026-07-20.
 > Method: official docs (`/en/worktrees`, `/en/hooks`) + `strings -a` against the
-> 2.1.215 Mach-O binary + the live corpus under `/Users/maverick/code/projects/`.
+> 2.1.215 Mach-O binary + the live corpus under `/Users/example/code/projects/`.
 > **Where docs and reality disagree, reality is recorded and called out in §7.**
 >
 > Everything here was read-only. **No git worktree was created in any of the user's
@@ -26,7 +26,7 @@ Companion docs: `hooks.md` §4.6 (hook events), `transcripts.md` §1 (path encod
 Two independent reasons, both specific to this owner:
 
 1. **The `worktree` settings object is live in their config.**
-   `/Users/maverick/.claude/settings.json` carries `"worktree": {"baseRef": "fresh"}` —
+   `/Users/example/.claude/settings.json` carries `"worktree": {"baseRef": "fresh"}` —
    a real, non-default-shaped value ccstack must render and round-trip.
 2. **The owner is worktree-heavy by policy.** Their global operating manual mandates
    *"one worktree per parallel agent, always"* and *"never run parallel builder/reviewer
@@ -91,7 +91,7 @@ config/secrets.json
 **No `.worktreeinclude` exists anywhere on this machine.** Verified:
 
 ```bash
-find /Users/maverick/code/projects -maxdepth 3 -name ".worktreeinclude"   # → no results
+find /Users/example/code/projects -maxdepth 3 -name ".worktreeinclude"   # → no results
 ```
 
 So the example above is the documented one, not an observed one. Given the owner runs
@@ -379,9 +379,9 @@ All three apply regardless of whether the worktree came from `--worktree`,
 
 | Fact | Value |
 |---|---|
-| `worktree` settings object | `{"baseRef": "fresh"}` in `/Users/maverick/.claude/settings.json` (user scope) |
+| `worktree` settings object | `{"baseRef": "fresh"}` in `/Users/example/.claude/settings.json` (user scope) |
 | Any project-scope `worktree` key | **none found** |
-| `.worktreeinclude` files | **none** anywhere under `/Users/maverick/code/projects` |
+| `.worktreeinclude` files | **none** anywhere under `/Users/example/code/projects` |
 | `WorktreeCreate` / `WorktreeRemove` hooks | **none** |
 | Repos with `.claude/worktrees/` | 4 |
 
@@ -389,23 +389,23 @@ Repos with worktree directories:
 
 | Repo | `.claude/worktrees/` contents | `worktrees` in `.gitignore`? |
 |---|---|:--:|
-| `/Users/maverick/code/projects/orpheus` | `02-registry`, `03-routing`, `04-proxy`, `05-providers`, `06-picker`, … | **yes** |
-| `/Users/maverick/code/projects/junction` | `agent-a6b3fc4a08883f8fd` | **no** |
-| `/Users/maverick/code/projects/sym` | *(empty)* | **yes** |
-| `/Users/maverick/code/projects/silo` | *(empty)* | **yes** |
+| `/Users/example/code/projects/sample-app` | `02-registry`, `03-routing`, `04-proxy`, `05-providers`, `06-picker`, … | **yes** |
+| `/Users/example/code/projects/sample-untracked` | `agent-a6b3fc4a08883f8fd` | **no** |
+| `/Users/example/code/projects/sample-library` | *(empty)* | **yes** |
+| `/Users/example/code/projects/sample-cli` | *(empty)* | **yes** |
 
 Two things worth reading off this table:
 
-1. **`orpheus` shows the owner's documented workflow in the wild** — five
+1. **`sample-app` shows the owner's documented workflow in the wild** — five
    numbered, hand-named worktrees, exactly the "one worktree per parallel unit"
    pattern from their operating manual. These are `--worktree`-style named
    worktrees, which the periodic sweep **never** removes.
-2. **`junction`'s `agent-…` worktree is a subagent worktree** (the `agent-` prefix plus
-   a hex session id), and **`junction` does not gitignore `.claude/worktrees/`** — so
+2. **`sample-untracked`'s `agent-…` worktree is a subagent worktree** (the `agent-` prefix plus
+   a hex session id), and **`sample-untracked` does not gitignore `.claude/worktrees/`** — so
    that worktree's contents show up as untracked files in the main checkout. The docs
    explicitly recommend the gitignore entry. This is a real, actionable, currently-live
    config defect that ccstack could flag on day one, and it is invisible from the CLI.
-   The other three repos get it right, which makes `junction` a genuine outlier rather
+   The other three repos get it right, which makes `sample-untracked` a genuine outlier rather
    than a stylistic choice.
 
 ---
@@ -500,7 +500,7 @@ Ranked by value-to-cost, all computable from files ccstack already reads:
 
 | # | Check | Live hit on this machine? |
 |---|---|:--:|
-| 1 | `.claude/worktrees/` exists but is not gitignored | **YES — `junction`** |
+| 1 | `.claude/worktrees/` exists but is not gitignored | **YES — `sample-untracked`** |
 | 2 | `.worktreeinclude` present **and** a `WorktreeCreate` hook configured → file is inert | no |
 | 3 | `.worktreeinclude` pattern matches only tracked files → silent no-op | n/a (no such files) |
 | 4 | `baseRef: "fresh"` on a repo with no `origin` remote → silently behaves as `"head"` | not surveyed |
@@ -508,7 +508,7 @@ Ranked by value-to-cost, all computable from files ccstack already reads:
 | 6 | Repo has worktrees but no `.worktreeinclude`, and has gitignored `.env*` files | **likely — worth surveying** |
 
 Check 1 is real, live, and currently costing the owner untracked-file noise in
-`junction`. It alone justifies the surface.
+`sample-untracked`. It alone justifies the surface.
 
 ---
 
@@ -539,7 +539,7 @@ syntax for v1 and say so.
   `baseRef` only; ccstack must read the other three or risk stripping them.
 - **Three of the four keys are safe to edit; `bgIsolation: "none"` needs a warning**
   because it removes an isolation guarantee the owner's own rules depend on.
-- **One live defect found**: `junction` does not gitignore `.claude/worktrees/`.
+- **One live defect found**: `sample-untracked` does not gitignore `.claude/worktrees/`.
 - **Worktrees do not get their own memory or their own transcript grouping** — one
   repo, one memory store, group on `cwd`. Cross-referenced, not restated.
 - **One genuine unknown**: the array-merge rule for `symlinkDirectories`/`sparsePaths`,
